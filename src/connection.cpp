@@ -91,19 +91,21 @@ Connection::~Connection() { closeSocket(); }
 
 void Connection::accept(Protocol_ptr protocol)
 {
+	std::lock_guard<std::recursive_mutex> lockClass(connectionLock);
 	this->protocol = protocol;
-	g_dispatcher.addTask([=]() { protocol->onConnect(); });
+	// set the state before onConnect can run on the dispatcher and send through this connection
 	connectionState = CONNECTION_STATE_GAMEWORLD_AUTH;
+	g_dispatcher.addTask([=]() { protocol->onConnect(); });
 	accept();
 }
 
 void Connection::accept()
 {
+	std::lock_guard<std::recursive_mutex> lockClass(connectionLock);
+
 	if (connectionState == CONNECTION_STATE_PENDING) {
 		connectionState = CONNECTION_STATE_REQUEST_CHARLIST;
 	}
-
-	std::lock_guard<std::recursive_mutex> lockClass(connectionLock);
 
 	boost::system::error_code error;
 	if (auto endpoint = socket.remote_endpoint(error); !error) {
