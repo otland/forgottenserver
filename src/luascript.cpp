@@ -3537,7 +3537,15 @@ ScriptEnvironment* tfs::lua::getScriptEnv()
 	return &scriptEnv[scriptEnvIndex];
 }
 
-bool tfs::lua::reserveScriptEnv() { return ++scriptEnvIndex < static_cast<int32_t>(scriptEnv.size()); }
+bool tfs::lua::reserveScriptEnv()
+{
+	if (scriptEnvIndex + 1 >= static_cast<int32_t>(scriptEnv.size())) {
+		return false;
+	}
+
+	++scriptEnvIndex;
+	return true;
+}
 
 void tfs::lua::resetScriptEnv()
 {
