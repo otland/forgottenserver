@@ -52,3 +52,11 @@ jobs:
         with:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ghcr.io/${{ github.repository }}:latest
+
+      # The published image uses LuaJIT; make sure the Lua build of the image keeps working too.
+      - name: Build with Lua
+        uses: docker/build-push-action@v7
+        if: github.event_name == 'pull_request'
+        with:
+          push: false
+          build-args: LUA_RUNTIME=lua

@@ -25,6 +25,7 @@ jobs:
         id: update
         run: |
           vcpkg/vcpkg x-update-baseline
+          .github/scripts/lua-pins.sh update
           if git diff --quiet -- vcpkg.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -39,7 +40,7 @@ jobs:
         if: steps.update.outputs.changed == 'true'
         run: |
           git checkout -b vcpkg-update-baseline-${{ steps.update.outputs.short }}
-          git add vcpkg.json
+          git add vcpkg.json cmake/LuaVersions.cmake
           git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git commit -m "Update vcpkg baseline to ${{ steps.update.outputs.short }}"
