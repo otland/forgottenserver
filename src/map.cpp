@@ -707,8 +707,7 @@ bool Map::getPathMatching(const Creature& creature, const Position& targetPos, s
 	// Pruning by sight assumes the straight route is walkable, but items that only block pathfinding (crates,
 	// chests) don't block sight. Retry with a full search for players and NPCs, whose paths are requested by
 	// user actions; monsters keep the cheaper pruned search.
-	return sightClear && !creature.getMonster() &&
-	       searchPath(creature, targetPos, dirList, pathCondition, fpp, false);
+	return sightClear && !creature.getMonster() && searchPath(creature, targetPos, dirList, pathCondition, fpp, false);
 }
 
 bool Map::searchPath(const Creature& creature, const Position& targetPos, std::vector<Direction>& dirList,
