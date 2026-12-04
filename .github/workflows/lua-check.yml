@@ -35,8 +35,8 @@ jobs:
 
       - name: Test Lua syntax
         run: |
-          if command -v luac >/dev/null; then check="luac -p"; else check="luajit -b"; fi
-          find data/ config.lua.dist -name '*.lua*' -print0 | xargs -0 -I{} $check {} /dev/null
+          if command -v luajit >/dev/null; then lua=luajit; else lua=lua; fi
+          find data/ config.lua.dist -name '*.lua*' -print0 | xargs -0 $lua .github/scripts/check-lua-syntax.lua
 
   lint:
     runs-on: ubuntu-latest
