@@ -41,7 +41,7 @@ std::unique_lock<std::mutex> g_loaderUniqueLock(g_loaderLock);
 
 void startupErrorMessage(const std::string& errorStr)
 {
-	std::cout << "> ERROR: \n" << errorStr << std::endl;
+	std::cout << "> ERROR: " << errorStr << std::endl;
 	g_loaderSignal.notify_all();
 }
 

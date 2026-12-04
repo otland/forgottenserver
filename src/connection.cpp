@@ -37,7 +37,7 @@ void ConnectionManager::closeAll()
 			std::error_code error;
 			connection->socket.shutdown(asio::ip::tcp::socket::shutdown_both, error);
 			connection->socket.close(error);
-		} catch (std::error_code&) {
+		} catch (std::system_error&) {
 		}
 	}
 	connections.clear();

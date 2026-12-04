@@ -16,63 +16,70 @@ namespace OTB {
 class MappedFile
 {
 public:
-    using container_type = std::vector<char>;
-    using iterator = container_type::const_iterator;
+	using container_type = std::vector<char>;
+	using iterator = container_type::const_iterator;
 
-    MappedFile() = default;
+	MappedFile() = default;
 
-    explicit MappedFile(const std::filesystem::path& path)
-    {
-        open(path);
-    }
+	explicit MappedFile(const std::filesystem::path& path)
+	{
+		open(path);
+	}
 
-    bool open(const std::filesystem::path& path)
-    {
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            return false;
-        }
+	bool open(const std::filesystem::path& path)
+	{
+		std::ifstream file(path, std::ios::binary);
+		if (!file) {
+			return false;
+		}
 
-        data_ = {
-            std::istreambuf_iterator<char>(file),
-            std::istreambuf_iterator<char>()
-        };
+		std::error_code ec;
+		const auto size = std::filesystem::file_size(path, ec);
+		if (ec) {
+			return false;
+		}
 
-        return true;
-    }
+		data_.resize(size);
+		if (!file.read(data_.data(), static_cast<std::streamsize>(size))) {
+			data_.clear();
+			return false;
+		}
 
-    [[nodiscard]]
-    bool is_open() const noexcept
-    {
-        return !data_.empty();
-    }
+		return true;
+	}
 
-    [[nodiscard]]
-    iterator begin() const noexcept
-    {
-        return data_.begin();
-    }
+	[[nodiscard]]
+	bool is_open() const noexcept
+	{
+		return !data_.empty();
+	}
 
-    [[nodiscard]]
-    iterator end() const noexcept
-    {
-        return data_.end();
-    }
+	[[nodiscard]]
+	iterator begin() const noexcept
+	{
+		return data_.begin();
+	}
 
-    [[nodiscard]]
-    const char* data() const noexcept
-    {
-        return data_.data();
-    }
+	[[nodiscard]]
+	iterator end() const noexcept
+	{
+		return data_.end();
+	}
 
-    [[nodiscard]]
-    std::size_t size() const noexcept
-    {
-        return data_.size();
-    }
+	[[nodiscard]]
+	const char* data() const noexcept
+	{
+		return data_.data();
+	}
+
+	[[nodiscard]]
+	std::size_t size() const noexcept
+	{
+		return data_.size();
+	}
 
 private:
-    container_type data_;
+	container_type data_;
 };
 
 using ContentIt  = MappedFile::iterator;
