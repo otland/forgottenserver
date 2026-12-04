@@ -6,25 +6,27 @@ function closingDoor.onStepOut(creature, item, position, fromPosition)
 		return true
 	end
 
-	local newPosition = {x = position.x + 1, y = position.y, z = position.z}
-	local query = Tile(newPosition):queryAdd(creature, FLAG_IGNOREBLOCKCREATURE)
-	if query ~= RETURNVALUE_NOERROR or query == RETURNVALUE_NOTENOUGHROOM then
-		newPosition.x = newPosition.x - 1
-		newPosition.y = newPosition.y + 1
-		query = Tile(newPosition):queryAdd(creature, FLAG_IGNOREBLOCKCREATURE)
+	-- Push the items on the door east or south, to the first of the two that takes them, or else onto the tile the
+	-- creature stepped to. An item that fits nowhere stays on the door.
+	local candidates = {Position(position.x + 1, position.y, position.z), Position(position.x, position.y + 1, position.z)}
+	local toPosition = creature:getPosition()
+	if toPosition.z == position.z and position:getDistance(toPosition) == 1 then
+		candidates[#candidates + 1] = toPosition
 	end
 
-	if query == RETURNVALUE_NOERROR or query ~= RETURNVALUE_NOTENOUGHROOM then
-		doRelocate(position, newPosition)
+	local targets = {}
+	for _, candidate in ipairs(candidates) do
+		targets[#targets + 1] = Tile(candidate)
 	end
 
-	local i, tileItem, tileCount = 1, true, tile:getThingCount()
-	while tileItem and i < tileCount do
-		tileItem = tile:getThing(i)
-		if tileItem and tileItem:getUniqueId() ~= item.uid and tileItem:getType():isMovable() then
-			tileItem:remove()
-		else
-			i = i + 1
+	for i = tile:getThingCount() - 1, 0, -1 do
+		local thing = tile:getThing(i)
+		if thing and thing:isItem() and thing:getUniqueId() ~= item.uid and thing:getType():isMovable() then
+			for _, target in ipairs(targets) do
+				if target:queryAdd(thing) == RETURNVALUE_NOERROR and thing:moveTo(target:getPosition()) then
+					break
+				end
+			end
 		end
 	end
 
