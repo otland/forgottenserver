@@ -590,6 +590,11 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 			}
 		}
 
+		if (hasBitSet(FLAG_PATHFINDING, flags) && hasFlag(TILESTATE_NOFIELDBLOCKPATH)) {
+			// like the client, don't route paths over items that block pathfinding (e.g. crates, chests)
+			return RETURNVALUE_NOTPOSSIBLE;
+		}
+
 		if (!hasBitSet(FLAG_IGNOREBLOCKITEM, flags)) {
 			// If the FLAG_IGNOREBLOCKITEM bit isn't set we dont have to iterate every single item
 			if (hasFlag(TILESTATE_BLOCKSOLID)) {

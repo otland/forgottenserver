@@ -280,6 +280,11 @@ private:
 	                           int32_t maxRangeX, int32_t minRangeY, int32_t maxRangeY, int32_t minRangeZ,
 	                           int32_t maxRangeZ, bool onlyPlayers) const;
 
+	// A* search used by getPathMatching; pruneBySight skips nodes off the direct route to the target
+	bool searchPath(const Creature& creature, const Position& targetPos, std::vector<Direction>& dirList,
+	                const FrozenPathingConditionCall& pathCondition, const FindPathParams& fpp,
+	                bool pruneBySight) const;
+
 	friend class Game;
 	friend class IOMap;
 };
