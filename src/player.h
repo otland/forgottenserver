@@ -754,6 +754,8 @@ public:
 			client->sendItems();
 		}
 	}
+	// Coalesces item count updates: adding or removing many items in one task sends a single list.
+	void scheduleSendItems();
 	void openSavedContainers();
 	void sendQuiverUpdate(bool sendAll = false)
 	{
@@ -1327,6 +1329,7 @@ private:
 	bool ghostMode = false;
 	bool pzLocked = false;
 	bool isConnecting = false;
+	bool sendItemsScheduled = false;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
 	bool randomizeMount = false;
