@@ -49,7 +49,6 @@ jobs:
 
     env:
       VCPKG_DEFAULT_TRIPLET: ${{ matrix.triplet }}
-      VCPKG_BUILD_TYPE: release
 
     steps:
       - uses: actions/checkout@v7
