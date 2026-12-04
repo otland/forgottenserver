@@ -165,9 +165,33 @@ bool Condition::executeCondition(Creature*, int32_t interval)
 	return getEndTime() >= OTSYS_TIME();
 }
 
-Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param /* = 0*/,
-                                      bool buff /* = false*/, uint32_t subId /* = 0*/, bool aggressive /* = false */)
+namespace {
+
+bool isDamageCondition(ConditionType_t type)
 {
+	switch (type) {
+		case CONDITION_POISON:
+		case CONDITION_FIRE:
+		case CONDITION_ENERGY:
+		case CONDITION_DROWN:
+		case CONDITION_FREEZING:
+		case CONDITION_DAZZLED:
+		case CONDITION_CURSED:
+		case CONDITION_BLEEDING:
+			return true;
+		default:
+			return false;
+	}
+}
+
+} // namespace
+
+Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param /* = 0*/,
+                                      bool buff /* = false*/, uint32_t subId /* = 0*/,
+                                      std::optional<bool> isAggressive /* = std::nullopt*/)
+{
+	const bool aggressive = isAggressive.value_or(isDamageCondition(type));
+
 	switch (type) {
 		case CONDITION_POISON:
 		case CONDITION_FIRE:
@@ -288,7 +312,7 @@ Condition* Condition::createCondition(PropStream& propStream)
 	}
 
 	return createCondition(static_cast<ConditionId_t>(id), static_cast<ConditionType_t>(type), ticks, 0, buff != 0,
-	                       subId, aggressive);
+	                       subId, aggressive != 0);
 }
 
 bool Condition::startCondition(Creature*)
