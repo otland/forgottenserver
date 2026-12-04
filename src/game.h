@@ -444,6 +444,7 @@ public:
 	                              uint8_t effect);
 
 	void startDecay(Item* item);
+	void stopDecay(Item* item);
 
 	void sendOfflineTrainingDialog(Player* player);
 

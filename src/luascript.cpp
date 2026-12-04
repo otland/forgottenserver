@@ -7011,7 +7011,13 @@ int LuaScriptInterface::luaItemSetAttribute(lua_State* L)
 			return 1;
 		}
 
-		item->setIntAttr(attribute, tfs::lua::getNumber<int32_t>(L, 3));
+		const auto value = tfs::lua::getNumber<int32_t>(L, 3);
+		if (attribute == ITEM_ATTRIBUTE_DECAYSTATE && value == DECAYING_FALSE) {
+			// also take the item out of the decay lists, otherwise it keeps decaying
+			g_game.stopDecay(item);
+		} else {
+			item->setIntAttr(attribute, value);
+		}
 		tfs::lua::pushBoolean(L, true);
 	} else if (ItemAttributes::isStrAttrType(attribute)) {
 		item->setStrAttr(attribute, tfs::lua::getString(L, 3));
@@ -7042,6 +7048,9 @@ int LuaScriptInterface::luaItemRemoveAttribute(lua_State* L)
 
 	bool ret = attribute != ITEM_ATTRIBUTE_UNIQUEID;
 	if (ret) {
+		if (attribute == ITEM_ATTRIBUTE_DECAYSTATE) {
+			g_game.stopDecay(item);
+		}
 		item->removeAttribute(attribute);
 	} else {
 		reportErrorFunc(L, "Attempt to erase protected key \"uid\"");
