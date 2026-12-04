@@ -470,7 +470,9 @@ static int32_t scriptEnvIndex = -1;
 
 LuaScriptInterface::LuaScriptInterface(std::string interfaceName) : interfaceName(std::move(interfaceName))
 {
-	if (!g_luaEnvironment.getLuaState()) {
+	// g_luaEnvironment is itself a LuaScriptInterface: while it is being constructed, its initState() override can't
+	// be called yet. The state is created by the first other interface, once g_luaEnvironment is fully constructed.
+	if (this != &g_luaEnvironment && !g_luaEnvironment.getLuaState()) {
 		g_luaEnvironment.initState();
 	}
 }
