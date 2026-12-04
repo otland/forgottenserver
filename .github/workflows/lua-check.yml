@@ -19,16 +19,24 @@ on:
 
 jobs:
   luac:
+    name: luac (${{ matrix.lua }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The datapack has to compile on both runtimes TFS can be built with (USE_LUAJIT on/off).
+        lua: ["5.5", "luajit-2.1"]
     steps:
       - uses: actions/checkout@v7
 
       - uses: leafo/gh-actions-lua@v13
         with:
-          luaVersion: "5.4"
+          luaVersion: ${{ matrix.lua }}
 
       - name: Test Lua syntax
-        run: find data/ -name '*.lua' -print0 | xargs -0 -n1 luac -p
+        run: |
+          if command -v luac >/dev/null; then check="luac -p"; else check="luajit -b"; fi
+          find data/ config.lua.dist -name '*.lua*' -print0 | xargs -0 -I{} $check {} /dev/null
 
   lint:
     runs-on: ubuntu-latest
