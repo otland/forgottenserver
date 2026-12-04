@@ -89,11 +89,28 @@ endif ()
 find_package(Threads REQUIRED)
 find_package(PugiXML CONFIG REQUIRED)
 
-# Selects LuaJIT if user defines or auto-detected
+# Lua or LuaJIT, see cmake/LuaVersions.cmake for the versions TFS is built and released with
+include(LuaVersions)
 if (USE_LUAJIT)
     find_package(LuaJIT REQUIRED)
+    set(_tfs_lua_found "LuaJIT ${LUAJIT_VERSION_STRING}")
+    set(_tfs_lua_pinned "LuaJIT 2.1.${TFS_LUAJIT_RELVER}")
 else ()
-    find_package(Lua REQUIRED)
+    # FindLua knows Lua 5.5 only from CMake 4.3
+    if (CMAKE_VERSION VERSION_LESS 4.3)
+        find_package(Lua55 QUIET)
+    endif ()
+    if (NOT LUA_FOUND)
+        find_package(Lua REQUIRED)
+    endif ()
+    set(_tfs_lua_found "Lua ${LUA_VERSION_STRING}")
+    set(_tfs_lua_pinned "Lua ${TFS_LUA_VERSION}")
+endif ()
+message(STATUS "Using ${_tfs_lua_found} (${LUA_INCLUDE_DIR})")
+if (NOT _tfs_lua_found STREQUAL _tfs_lua_pinned)
+    message(WARNING "Found ${_tfs_lua_found}, but TFS is built and tested with ${_tfs_lua_pinned} "
+                    "(cmake/LuaVersions.cmake). Scripts may behave differently. vcpkg and the Docker image "
+                    "provide the tested version.")
 endif ()
 
 if (APPLE)
