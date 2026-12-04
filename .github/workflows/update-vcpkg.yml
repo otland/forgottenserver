@@ -35,19 +35,42 @@ jobs:
             echo "long=$(jq -r '.["builtin-baseline"]' < vcpkg.json)"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Commit updated vcpkg manifest
-        if: steps.update.outputs.changed == 'true'
-        run: |
-          git checkout -b vcpkg-update-baseline-${{ steps.update.outputs.short }}
-          git add vcpkg.json
-          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git commit -m "Update vcpkg baseline to ${{ steps.update.outputs.short }}"
-          git push origin vcpkg-update-baseline-${{ steps.update.outputs.short }}
-
-      - name: Create pull request
-        if: steps.update.outputs.changed == 'true'
-        run: |
-          gh pr create --title "Update vcpkg baseline to ${{ steps.update.outputs.short }}" --body "This PR updates the vcpkg baseline to [${{ steps.update.outputs.long }}](https://github.com/microsoft/vcpkg/tree/${{ steps.update.outputs.long }})." --base ${{ github.ref_name }} --head vcpkg-update-baseline-${{ steps.update.outputs.short }}
+      # All updates go to one branch and one pull request: a newer baseline replaces the previous update instead of
+      # opening another pull request next to it.
+      - name: Open or update the pull request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: ${{ github.ref_name }}
+          BRANCH: vcpkg-update-baseline${{ github.ref_name != 'master' && format('-{0}', github.ref_name) || '' }}
+          CHANGED: ${{ steps.update.outputs.changed }}
+          SHORT: ${{ steps.update.outputs.short }}
+          LONG: ${{ steps.update.outputs.long }}
+        run: |
+          pr=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+
+          if [ "$CHANGED" != true ]; then
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" --delete-branch --comment "The vcpkg baseline on \`$BASE\` is already up to date."
+            fi
+            exit 0
+          fi
+
+          # Leave the branch alone when it already has this baseline, so CI does not rerun for nothing.
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- vcpkg.json; then
+            echo "$BRANCH already updates the baseline to $SHORT"
+          else
+            git checkout -B "$BRANCH"
+            git add vcpkg.json
+            git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config --local user.name "github-actions[bot]"
+            git commit -m "Update vcpkg baseline to $SHORT"
+            git push --force origin "$BRANCH"
+          fi
+
+          title="Update vcpkg baseline to $SHORT"
+          body="This PR updates the vcpkg baseline to [$LONG](https://github.com/microsoft/vcpkg/tree/$LONG). It is updated in place when a newer baseline is available."
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body "$body"
+          else
+            gh pr create --base "$BASE" --head "$BRANCH" --title "$title" --body "$body"
+          fi
