@@ -23,16 +23,29 @@ on:
       - CMakePresets.json
       - vcpkg.json
 
+# A new push to a pull request supersedes the build of the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-vcpkg:
     name: ${{ matrix.os }}-${{ matrix.buildtype }}-luajit=${{ matrix.luajit }}
     runs-on: ${{ matrix.os }}-latest
     strategy:
       fail-fast: false
+      # Pushes build every combination. Pull requests build only the three that each catch something the others
+      # do not:
+      # - ubuntu-Debug-luajit=on: the build without unity build (missing includes) and the CodeQL analysis
+      # - ubuntu-Release-luajit=off: Lua instead of LuaJIT
+      # - windows-Release-luajit=on: MSVC, configured like the release binaries
+      # macOS runners queue for about an hour and often are never assigned, so macOS is only built on pushes (and
+      # by the release workflow).
       matrix:
-        os: [ubuntu, macos, windows]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu", "windows"]' || '["ubuntu", "macos", "windows"]') }}
         buildtype: [Debug, Release]
         luajit: [on, off]
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu", "buildtype":"Debug", "luajit":"off"}, {"os":"ubuntu", "buildtype":"Release", "luajit":"on"}, {"os":"windows", "buildtype":"Debug"}, {"os":"windows", "buildtype":"Release", "luajit":"off"}]' || '[]') }}
 
     env:
       VCPKG_BUILD_TYPE: release
@@ -45,7 +58,7 @@ jobs:
       # with the Xcode clang instead: Homebrew's GCC cannot parse the macOS
       # 26 SDK headers (mach/message.h uses clang-only static_assert
       # macros), so every dependency that touches them fails to compile.
-      - run: echo CXX=g++-14 >> $GITHUB_ENV
+      - run: echo CXX=g++-14 >> "$GITHUB_ENV"
         if: ${{ matrix.os == 'ubuntu' }}
 
       - name: Get CMake 4.4
@@ -75,7 +88,7 @@ jobs:
           languages: cpp
           # For more details on CodeQL's query packs, refer to: https://docs.github.com/en/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/configuring-code-scanning#using-queries-in-ql-packs
           queries: +security-extended,security-and-quality
-        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' }}
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
 
       - name: Build with CMake
         uses: lukka/run-cmake@v10
@@ -89,7 +102,7 @@ jobs:
           category: "/language:cpp"
           output: sarif-results
           upload: failure-only
-        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' }}
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
 
       # paths-ignore has no effect on a compiled language that is analysed with a
       # build, so the dependency headers under build/vcpkg_installed and the
@@ -103,14 +116,14 @@ jobs:
             -vcpkg/**
           input: sarif-results/cpp.sarif
           output: sarif-results/cpp.sarif
-        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' }}
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
 
       - name: Upload CodeQL results
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: sarif-results/cpp.sarif
           category: "/language:cpp"
-        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' }}
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
 
       # upload-artifact v4 and later reject a second upload to an existing
       # artifact name, so the binaries and the datapack have to be collected
