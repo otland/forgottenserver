@@ -29,13 +29,8 @@ constexpr size_t addressBlockLength(AddressFamily family)
 
 bool isTrustedPeer(const boost::asio::ip::address& peer)
 {
-	if (peer.is_v6()) {
-		const auto bytes = peer.to_v6().to_bytes();
-		const bool v4Mapped = std::all_of(bytes.begin(), bytes.begin() + 10, [](uint8_t byte) { return byte == 0; }) &&
-		                      bytes[10] == 0xFF && bytes[11] == 0xFF;
-		if (v4Mapped) {
-			return boost::asio::ip::address_v4{{bytes[12], bytes[13], bytes[14], bytes[15]}}.is_loopback();
-		}
+	if (peer.is_v6() && peer.to_v6().is_v4_mapped()) {
+		return boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, peer.to_v6()).is_loopback();
 	}
 	return peer.is_loopback();
 }
@@ -74,6 +69,10 @@ std::optional<Header> parseHeader(const uint8_t* data)
 	    .length = static_cast<uint16_t>((data[14] << 8) | data[15]),
 	};
 
+	if (header.length > MAX_LENGTH) {
+		return std::nullopt;
+	}
+
 	if (header.command == Command::PROXY) {
 		// Only INET and INET6 carry a usable source address. The specification allows UNSPEC (falling back to the
 		// socket address) but a local proxy relaying a client it cannot identify is a misconfiguration, and accepting
@@ -110,6 +109,17 @@ std::optional<boost::asio::ip::address> parseSourceAddress(const Header& header,
 		default:
 			return std::nullopt;
 	}
+}
+
+boost::asio::ip::address normalizeAddress(const boost::asio::ip::address& address, const boost::asio::ip::address& peer)
+{
+	if (peer.is_v6() && address.is_v4()) {
+		return boost::asio::ip::make_address_v6(boost::asio::ip::v4_mapped, address.to_v4());
+	}
+	if (peer.is_v4() && address.is_v6() && address.to_v6().is_v4_mapped()) {
+		return boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, address.to_v6());
+	}
+	return address;
 }
 
 } // namespace tfs::net::proxy_protocol

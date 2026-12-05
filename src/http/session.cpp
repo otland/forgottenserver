@@ -71,10 +71,11 @@ void Session::start()
 		return;
 	}
 
-	ip = endpoint.address().to_string();
+	peer = endpoint.address();
+	ip = peer.to_string();
 
 	// Only a proxy running on the same host is trusted to announce the original client address
-	if (proxy_protocol::isTrustedPeer(endpoint.address())) {
+	if (proxy_protocol::isTrustedPeer(peer)) {
 		read_proxy_header();
 	} else {
 		read();
@@ -119,6 +120,7 @@ void Session::on_read_proxy_header(beast::error_code ec, size_t bytes_transferre
 	auto header = proxy_protocol::parseHeader(data);
 	if (!header) {
 		fmt::print(stderr, "{}: malformed PROXY protocol header from {}\n", __FUNCTION__, ip);
+		close();
 		return;
 	}
 
@@ -165,7 +167,7 @@ void Session::apply_proxy_header()
 	if (proxyHeader.command == proxy_protocol::Command::PROXY) {
 		auto data = static_cast<const uint8_t*>(buffer.data().data());
 		if (auto address = proxy_protocol::parseSourceAddress(proxyHeader, data)) {
-			ip = address->to_string();
+			ip = proxy_protocol::normalizeAddress(*address, peer).to_string();
 		}
 		proxied = true;
 	}

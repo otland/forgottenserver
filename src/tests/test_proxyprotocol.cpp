@@ -19,9 +19,9 @@ std::vector<uint8_t> makeHeader(uint8_t command, uint8_t family, uint16_t length
 {
 	std::vector<uint8_t> header{proxy_protocol::SIGNATURE.begin(), proxy_protocol::SIGNATURE.end()};
 	header.push_back(0x20 | command);
-	header.push_back((family << 4) | STREAM);
-	header.push_back(length >> 8);
-	header.push_back(length & 0xFF);
+	header.push_back(static_cast<uint8_t>((family << 4) | STREAM));
+	header.push_back(static_cast<uint8_t>(length >> 8));
+	header.push_back(static_cast<uint8_t>(length & 0xFF));
 	return header;
 }
 
@@ -90,6 +90,11 @@ BOOST_AUTO_TEST_CASE(test_parse_header_rejects_malformed)
 	BOOST_TEST(!proxy_protocol::parseHeader(makeHeader(PROXY, INET, 11).data()));
 	BOOST_TEST(!proxy_protocol::parseHeader(makeHeader(PROXY, INET6, 35).data()));
 
+	// longer than any proxy sends
+	BOOST_TEST(proxy_protocol::parseHeader(makeHeader(PROXY, INET, proxy_protocol::MAX_LENGTH).data()).has_value());
+	BOOST_TEST(!proxy_protocol::parseHeader(makeHeader(PROXY, INET, proxy_protocol::MAX_LENGTH + 1).data()));
+	BOOST_TEST(!proxy_protocol::parseHeader(makeHeader(LOCAL, UNSPEC, 0xFFFF).data()));
+
 	// wrong version
 	auto header = makeHeader(PROXY, INET, 12);
 	header[12] = 0x11;
@@ -115,7 +120,7 @@ BOOST_AUTO_TEST_CASE(test_parse_source_address)
 {
 	// source address, destination address, source port, destination port
 	const std::vector<uint8_t> inet = {192, 168, 1, 2, 10, 0, 0, 1, 0x1F, 0x90, 0x1C, 0x36};
-	auto header = proxy_protocol::parseHeader(makeHeader(PROXY, INET, inet.size()).data());
+	auto header = proxy_protocol::parseHeader(makeHeader(PROXY, INET, static_cast<uint16_t>(inet.size())).data());
 	BOOST_REQUIRE(header);
 	auto address = proxy_protocol::parseSourceAddress(*header, inet.data());
 	BOOST_REQUIRE(address);
@@ -123,14 +128,14 @@ BOOST_AUTO_TEST_CASE(test_parse_source_address)
 
 	std::vector<uint8_t> inet6(36, 0);
 	inet6[0] = 0x20, inet6[1] = 0x01, inet6[2] = 0x0D, inet6[3] = 0xB8, inet6[15] = 0x01;
-	header = proxy_protocol::parseHeader(makeHeader(PROXY, INET6, inet6.size()).data());
+	header = proxy_protocol::parseHeader(makeHeader(PROXY, INET6, static_cast<uint16_t>(inet6.size())).data());
 	BOOST_REQUIRE(header);
 	address = proxy_protocol::parseSourceAddress(*header, inet6.data());
 	BOOST_REQUIRE(address);
 	BOOST_TEST(address->to_string() == "2001:db8::1");
 
 	// a LOCAL command carries no client address even if an address block follows
-	header = proxy_protocol::parseHeader(makeHeader(LOCAL, INET, inet.size()).data());
+	header = proxy_protocol::parseHeader(makeHeader(LOCAL, INET, static_cast<uint16_t>(inet.size())).data());
 	BOOST_REQUIRE(header);
 	BOOST_TEST(!proxy_protocol::parseSourceAddress(*header, inet.data()));
 }
@@ -145,4 +150,26 @@ BOOST_AUTO_TEST_CASE(test_is_trusted_peer)
 	BOOST_TEST(!proxy_protocol::isTrustedPeer(make_address("::ffff:10.0.0.1")));
 	BOOST_TEST(!proxy_protocol::isTrustedPeer(make_address("10.0.0.1")));
 	BOOST_TEST(!proxy_protocol::isTrustedPeer(make_address("2001:db8::1")));
+}
+
+BOOST_AUTO_TEST_CASE(test_normalize_address)
+{
+	using boost::asio::ip::make_address;
+	using proxy_protocol::normalizeAddress;
+
+	// a dual-stack listener reports IPv4 clients as IPv4-mapped IPv6 addresses, so must the proxied ones
+	BOOST_TEST(normalizeAddress(make_address("192.168.1.2"), make_address("::ffff:127.0.0.1")).to_string() ==
+	           "::ffff:192.168.1.2");
+	BOOST_TEST(normalizeAddress(make_address("192.168.1.2"), make_address("::1")).to_string() == "::ffff:192.168.1.2");
+	BOOST_TEST(normalizeAddress(make_address("::ffff:192.168.1.2"), make_address("::1")).to_string() ==
+	           "::ffff:192.168.1.2");
+
+	// an IPv4 listener reports plain IPv4 addresses
+	BOOST_TEST(normalizeAddress(make_address("192.168.1.2"), make_address("127.0.0.1")).to_string() == "192.168.1.2");
+	BOOST_TEST(normalizeAddress(make_address("::ffff:192.168.1.2"), make_address("127.0.0.1")).to_string() ==
+	           "192.168.1.2");
+
+	// IPv6 clients are left alone
+	BOOST_TEST(normalizeAddress(make_address("2001:db8::1"), make_address("::1")).to_string() == "2001:db8::1");
+	BOOST_TEST(normalizeAddress(make_address("2001:db8::1"), make_address("127.0.0.1")).to_string() == "2001:db8::1");
 }

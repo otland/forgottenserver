@@ -36,6 +36,9 @@ private:
 	boost::beast::flat_buffer buffer;
 	boost::beast::http::request<boost::beast::http::string_body> req;
 
+	// Address of the connected socket's peer, and the client address requests are handled for: the same unless a
+	// proxy announced the original client address
+	boost::asio::ip::address peer;
 	std::string ip;
 	tfs::net::proxy_protocol::Header proxyHeader{};
 	bool proxied = false;

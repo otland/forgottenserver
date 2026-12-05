@@ -13,6 +13,9 @@
 
 namespace proxy_protocol = tfs::net::proxy_protocol;
 
+static_assert(proxy_protocol::HEADER_LENGTH + proxy_protocol::MAX_LENGTH <= NETWORKMESSAGE_MAXSIZE,
+              "a PROXY protocol header must fit in the message buffer");
+
 Connection_ptr ConnectionManager::createConnection(boost::asio::io_context& io_context,
                                                    ConstServicePort_ptr servicePort)
 {
@@ -283,7 +286,7 @@ void Connection::parseProxyHeader(const boost::system::error_code& error)
 	}
 
 	auto header = proxy_protocol::parseHeader(buffer);
-	if (!header || header->length > NETWORKMESSAGE_MAXSIZE - proxy_protocol::HEADER_LENGTH) {
+	if (!header) {
 		std::cout << "[Warning - Connection::parseProxyHeader] Malformed PROXY protocol header from " << remoteAddress
 		          << std::endl;
 		close(FORCE_CLOSE);
@@ -337,7 +340,7 @@ void Connection::applyProxyHeader()
 	if (proxyHeader.command == proxy_protocol::Command::PROXY) {
 		if (auto address =
 		        proxy_protocol::parseSourceAddress(proxyHeader, msg.getBuffer() + proxy_protocol::HEADER_LENGTH)) {
-			remoteAddress = *address;
+			remoteAddress = proxy_protocol::normalizeAddress(*address, remoteAddress);
 		}
 		proxied = true;
 	}

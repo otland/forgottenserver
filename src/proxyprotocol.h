@@ -23,6 +23,10 @@ bool isTrustedPeer(const boost::asio::ip::address& peer);
 
 inline constexpr size_t HEADER_LENGTH = 16;
 
+// Largest address block + TLVs accepted after the fixed-size header. Proxies send far less (HAProxy cannot send more
+// than its buffer size, 16 KiB by default), anything longer is rejected as malformed.
+inline constexpr uint16_t MAX_LENGTH = 16384;
+
 inline constexpr std::array<uint8_t, 12> SIGNATURE = {0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D,
                                                       0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A};
 
@@ -52,12 +56,20 @@ struct Header
 bool matchesSignature(const uint8_t* data, size_t size);
 
 // Parses the fixed-size header (HEADER_LENGTH bytes). Returns nullopt if the header is malformed, including when a
-// PROXY command announces a family other than INET or INET6, or a length too short to hold its address block.
+// PROXY command announces a family other than INET or INET6, or a length too short to hold its address block or
+// longer than MAX_LENGTH.
 std::optional<Header> parseHeader(const uint8_t* data);
 
 // Returns the original client address from the address block following the header (`header.length` bytes), or
 // nullopt if the header carries no address (LOCAL command).
 std::optional<boost::asio::ip::address> parseSourceAddress(const Header& header, const uint8_t* data);
+
+// Returns `address` in the form the listening socket reports client addresses in, judged by the address of the peer
+// that connected (the proxy): a dual-stack (IPv6) listener reports IPv4 clients as IPv4-mapped IPv6 addresses
+// (::ffff:a.b.c.d), an IPv4 listener as plain IPv4 addresses. Bans and session IPs are compared as stored, so a client
+// must get the same address whether it connects directly or through the proxy.
+boost::asio::ip::address normalizeAddress(const boost::asio::ip::address& address,
+                                          const boost::asio::ip::address& peer);
 
 } // namespace tfs::net::proxy_protocol
 
