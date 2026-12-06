@@ -22,7 +22,6 @@ class AreaCombat;
 class Combat;
 class Container;
 class Creature;
-class Cylinder;
 class Spell;
 class Item;
 class LuaScriptInterface;
@@ -286,6 +285,8 @@ private:
 	static int luaGameGetOutfits(lua_State* L);
 	static int luaGameGetMounts(lua_State* L);
 	static int luaGameGetVocations(lua_State* L);
+	static int luaGameGetRuneSpells(lua_State* L);
+	static int luaGameGetInstantSpells(lua_State* L);
 
 	static int luaGameGetGameState(lua_State* L);
 	static int luaGameSetGameState(lua_State* L);
@@ -776,6 +777,7 @@ private:
 	static int luaPlayerGetContainerById(lua_State* L);
 	static int luaPlayerGetContainerIndex(lua_State* L);
 
+	static int luaPlayerGetRuneSpells(lua_State* L);
 	static int luaPlayerGetInstantSpells(lua_State* L);
 	static int luaPlayerCanCast(lua_State* L);
 
@@ -1428,7 +1430,6 @@ void pushThing(lua_State* L, Thing* thing);
 void pushVariant(lua_State* L, const LuaVariant& var);
 void pushString(lua_State* L, std::string_view value);
 void pushCallback(lua_State* L, int32_t callback);
-void pushCylinder(lua_State* L, Cylinder* cylinder);
 
 std::string popString(lua_State* L);
 int32_t popCallback(lua_State* L);
@@ -1530,6 +1531,28 @@ std::string getFieldString(lua_State* L, int32_t arg, std::string_view key);
 
 // Push
 void pushBoolean(lua_State* L, bool value);
+
+// Pushes integral and enum values as Lua integers so that Lua 5.3+ sees 5, not 5.0. Values that do not fit
+// lua_Integer, and floating-point values, are pushed as numbers. On LuaJIT both end up as the same double.
+template <typename T>
+void pushNumber(lua_State* L, T value)
+{
+	if constexpr (std::is_enum_v<T>) {
+		pushNumber(L, static_cast<std::underlying_type_t<T>>(value));
+	} else if constexpr (std::is_same_v<T, bool>) {
+		lua_pushinteger(L, value ? 1 : 0);
+	} else if constexpr (std::is_integral_v<T>) {
+		using Wide = std::conditional_t<std::is_signed_v<T>, int64_t, uint64_t>;
+		const auto wide = static_cast<Wide>(value);
+		if (std::in_range<lua_Integer>(wide)) {
+			lua_pushinteger(L, static_cast<lua_Integer>(wide));
+		} else {
+			lua_pushnumber(L, static_cast<lua_Number>(wide));
+		}
+	} else {
+		lua_pushnumber(L, static_cast<lua_Number>(value));
+	}
+}
 void pushSpell(lua_State* L, const Spell& spell);
 void pushPosition(lua_State* L, const Position& position, int32_t stackpos = 0);
 void pushOutfit(lua_State* L, const Outfit_t& outfit);

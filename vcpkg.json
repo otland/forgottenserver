@@ -60,5 +60,5 @@
     "http",
     "libmariadb"
   ],
-  "builtin-baseline": "0cf34c184ce990471435b5b9c92edcf7424930b1"
+  "builtin-baseline": "ba33ef1a2fb3c6519e819cd767bb8fd1677f1323"
 }

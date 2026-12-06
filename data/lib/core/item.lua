@@ -314,7 +314,7 @@ do
 		do
 			local stats = {}
 			-- flat buffs
-			for stat, value in pairs(abilities.stats) do
+			for stat, value in ipairs(abilities.stats) do
 				stats[stat] = {name = getStatName(stat-1)}
 				if value ~= 0 then
 					stats[stat].flat = value
@@ -322,7 +322,7 @@ do
 			end
 
 			-- percent buffs
-			for stat, value in pairs(abilities.statsPercent) do
+			for stat, value in ipairs(abilities.statsPercent) do
 				if value ~= 0 then
 					stats[stat].percent = value
 				end
@@ -351,7 +351,7 @@ do
 
 		-- skill boosts
 		do
-			for skill, value in pairs(abilities.skills) do
+			for skill, value in ipairs(abilities.skills) do
 				if value ~= 0 then
 					descriptions[#descriptions + 1] = string.format("%s %+d", getSkillName(skill-1), value)
 				end
@@ -360,7 +360,7 @@ do
 
 		-- element magic level
 		do
-			for element, value in pairs(abilities.specialMagicLevel) do
+			for element, value in ipairs(abilities.specialMagicLevel) do
 				if value ~= 0 then
 					descriptions[#descriptions + 1] = string.format("%s magic level %+d", getCombatName(2^(element-1)), value)
 				end
@@ -369,11 +369,11 @@ do
 
 		-- special skills
 		do
-			for skill, value in pairs(abilities.specialSkills) do
+			for skill, value in ipairs(abilities.specialSkills) do
 				if value ~= 0 then
 					-- add + symbol to special skill "amount" fields
 					if skill-1 < 6 and skill % 2 == 0 and not (skill-1 == SPECIALSKILL_CRITICALHITAMOUNT) then
-						value = string.format("%+d", value/100)
+						value = string.format("%+d", (math.modf(value / 100)))
 					elseif skill-1 < 6 and skill % 2 == 1 then
 						value = string.format("%+d", value)
 					elseif skill-1 >= 6 then
@@ -394,7 +394,7 @@ do
 		-- protections
 		do
 			local protections = {}
-			for element, value in pairs(abilities.absorbPercent) do
+			for element, value in ipairs(abilities.absorbPercent) do
 				if value ~= 0 then
 					protections[#protections + 1] = string.format("%s %+d%%", getCombatName(2^(element-1)), value)
 				end
@@ -699,6 +699,7 @@ do
 			end
 		end
 
+		local tooFarToRead = false
 		-- item text
 		if not isVirtual and itemType:hasAllowDistRead() then
 			local text = item:getText()
@@ -722,6 +723,7 @@ do
 					end
 				else
 					response[#response + 1] = "\nYou are too far away to read it."
+					tooFarToRead = true
 				end
 			else
 				response[#response + 1] = "\nNothing is written on it."
@@ -745,8 +747,20 @@ do
 			end
 
 			if desc and desc:len() > 0 then
-				if not (isBed and desc == "Nobody is sleeping there.") then
+				response[#response + 1] = string.format("\n%s", desc)
+			end
+		else
+			local desc = not isVirtual and item:getSpecialDescription()
+
+			if not desc or desc == "" then
+				desc = itemType:getDescription()
+			end
+
+			if desc and desc:len() > 0 then
+				if lookDistance <= 4 then
 					response[#response + 1] = string.format("\n%s", desc)
+				elseif not tooFarToRead then
+					response[#response + 1] = "\nYou are too far away to read it."
 				end
 			end
 		end
