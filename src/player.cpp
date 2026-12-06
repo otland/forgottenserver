@@ -2681,8 +2681,11 @@ ReturnValue Player::queryMaxCount(int32_t index, const Thing& thing, uint32_t co
 	}
 
 	if (index == INDEX_WHEREEVER) {
+		// Stop once room for the requested count is found: callers only need to know whether it fits,
+		// and scanning every nested container on each added item is slow for large inventories.
+		const uint32_t wanted = std::max<uint32_t>(count, 1);
 		uint32_t n = 0;
-		for (int32_t slotIndex = CONST_SLOT_FIRST; slotIndex <= CONST_SLOT_LAST; ++slotIndex) {
+		for (int32_t slotIndex = CONST_SLOT_FIRST; slotIndex <= CONST_SLOT_LAST && n < wanted; ++slotIndex) {
 			Item* inventoryItem = inventory[slotIndex];
 			if (inventoryItem) {
 				if (Container* subContainer = inventoryItem->getContainer()) {
@@ -2691,7 +2694,7 @@ ReturnValue Player::queryMaxCount(int32_t index, const Thing& thing, uint32_t co
 					n += queryCount;
 
 					// iterate through all items, including sub-containers (deep search)
-					for (ContainerIterator it = subContainer->iterator(); it.hasNext(); it.advance()) {
+					for (ContainerIterator it = subContainer->iterator(); it.hasNext() && n < wanted; it.advance()) {
 						if (Container* tmpContainer = (*it)->getContainer()) {
 							queryCount = 0;
 							tmpContainer->queryMaxCount(INDEX_WHEREEVER, *item, item->getItemCount(), queryCount,
@@ -3099,6 +3102,21 @@ bool Player::removeItemOfType(uint16_t itemId, uint32_t amount, int32_t subType,
 	return false;
 }
 
+void Player::scheduleSendItems()
+{
+	if (!client || sendItemsScheduled) {
+		return;
+	}
+
+	sendItemsScheduled = true;
+	g_dispatcher.addTask([id = getID()]() {
+		if (Player* player = g_game.getPlayerByID(id)) {
+			player->sendItemsScheduled = false;
+			player->sendItems();
+		}
+	});
+}
+
 std::map<uint32_t, uint32_t>& Player::getAllItemTypeCount(std::map<uint32_t, uint32_t>& countMap) const
 {
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; i++) {
@@ -3153,7 +3171,7 @@ void Player::postAddNotification(Thing* thing, const Thing* oldParent, int32_t i
 		updateInventoryWeight();
 		updateItemsLight();
 		sendStats();
-		sendItems();
+		scheduleSendItems();
 	}
 
 	if (const Item* item = thing->getItem()) {
@@ -3210,7 +3228,7 @@ void Player::postRemoveNotification(Thing* thing, const Thing* newParent, int32_
 		updateInventoryWeight();
 		updateItemsLight();
 		sendStats();
-		sendItems();
+		scheduleSendItems();
 	}
 
 	if (const Item* item = thing->getItem()) {
