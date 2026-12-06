@@ -103,23 +103,23 @@ void ProtocolStatus::sendStatusString()
 	pugi::xml_node players = tsqp.append_child("players");
 
 	uint32_t reportableOnlinePlayerCount = 0;
-	uint32_t maxPlayersPerIp = getNumber(ConfigManager::STATUS_COUNT_MAX_PLAYERS_PER_IP);
+	uint32_t maxPlayersPerIp = g_config.getNumber(ConfigManager::STATUS_COUNT_MAX_PLAYERS_PER_IP);
 	if (maxPlayersPerIp > 0) {
-		std::map<Connection::Address, uint32_t> playersPerIp;
+		std::map<uint32_t, uint32_t> playersPerIp;
 		for (const auto& it : g_game.getPlayers()) {
-			if (!it.second->getIP().is_unspecified()) {
+			if (it.second->getIP() != 0) {
 				++playersPerIp[it.second->getIP()];
 			}
 		}
 
-		for (auto&& [ip, players] : playersPerIp) {
-			reportableOnlinePlayerCount += std::min(players, maxPlayersPerIp);
+		for (const auto& it : playersPerIp) {
+			reportableOnlinePlayerCount += std::min(it.second, maxPlayersPerIp);
 		}
 	} else {
 		reportableOnlinePlayerCount = g_game.getPlayersOnline();
 	}
 
-	players.append_attribute("online") = std::to_string(g_game.getPlayersOnline()).c_str();
+	players.append_attribute("online") = std::to_string(reportableOnlinePlayerCount).c_str();
 	players.append_attribute("max") = std::to_string(g_config.getNumber(ConfigManager::MAX_PLAYERS)).c_str();
 	players.append_attribute("peak") = std::to_string(g_game.getPlayersRecord()).c_str();
 
