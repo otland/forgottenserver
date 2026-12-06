@@ -222,8 +222,11 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 		return;
 	}
 
-	std::forward_list<Item*> items;
-	uint16_t count = 0;
+	// Items are loaded back with Tile::internalAddThing, which appends top items after those with the same order but
+	// inserts down items at the beginning. Save top items in stack order and down items reversed so that both keep
+	// their order.
+	std::vector<Item*> items;
+	std::vector<Item*> downItems;
 	for (Item* item : *tileItems) {
 		const ItemType& it = Item::items[item->getID()];
 
@@ -233,9 +236,14 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 			continue;
 		}
 
-		items.push_front(item);
-		++count;
+		if (it.alwaysOnTop) {
+			items.push_back(item);
+		} else {
+			downItems.push_back(item);
+		}
 	}
+	items.insert(items.end(), downItems.rbegin(), downItems.rend());
+	const uint32_t count = items.size();
 
 	if (!items.empty()) {
 		const Position& tilePosition = tile->getPosition();
