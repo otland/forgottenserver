@@ -3786,9 +3786,18 @@ bool Game::internalCreatureSay(Creature* creature, SpeakClasses type, const std:
 			map.getSpectators(spectators, *pos, false, false, Map::maxClientViewportX, Map::maxClientViewportX,
 			                  Map::maxClientViewportY, Map::maxClientViewportY);
 		} else {
-			map.getSpectators(spectators, *pos, true, false, (Map::maxClientViewportX * 2) + 2,
+			// Yells reach the other surface floors, but never cross between the surface and underground.
+			// Underground, only the same floor hears them.
+			const bool underground = pos->z > 7;
+			SpectatorVec heard;
+			map.getSpectators(heard, *pos, !underground, false, (Map::maxClientViewportX * 2) + 2,
 			                  (Map::maxClientViewportX * 2) + 2, (Map::maxClientViewportY * 2) + 2,
 			                  (Map::maxClientViewportY * 2) + 2);
+			for (Creature* spectator : heard) {
+				if (underground || spectator->getPosition().z <= 7) {
+					spectators.emplace_back(spectator);
+				}
+			}
 		}
 	} else {
 		spectators = (*spectatorsPtr);
