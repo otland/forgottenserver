@@ -6,7 +6,7 @@ docker compose up
 ```
 (first copy `config.lua.dist` into `config.lua`)
 
-It uses ports 7171, 7172, 8080, 8081 and 3307. These ports must be not used by another application. 
+It uses ports 7171, 7172, 8080 and 8081. These ports must be not used by another application. 
 
 Tibia Client should log in to URL `http://127.0.0.1:8080`.
 
@@ -18,14 +18,14 @@ Database data is not stored outside docker container. Every `docker compose down
 
 #### Database management
 
-MariaDB database is running on port `3307`. You can connect to it using any database management tool with config:
-- host: `127.0.0.1`
-- port: `3307`
-- username: `root`
-- password: `root`
-- database name: `forgottenserver`
+MariaDB runs on an internal docker network (`backend`) and is not reachable from outside of docker. Only the `ots` and `phpmyadmin` containers can connect to it.
 
-There is also phpMyAdmin running in a container available on port `8081`. You can visit it: http://127.0.0.1:8081/index.php?route=/database/structure&db=forgottenserver
+phpMyAdmin is available only from your machine on port `8081`: http://127.0.0.1:8081/index.php?route=/database/structure&db=forgottenserver
+
+You can also open a MariaDB console:
+```
+docker compose exec mariadb mariadb -u root -proot forgottenserver
+```
 
 #### Docker management
 

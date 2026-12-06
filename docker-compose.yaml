@@ -18,6 +18,9 @@ services:
       - "7171:7171"
       - "7172:7172"
       - "8080:8080"
+    networks:
+      - frontend
+      - backend
     depends_on:
       mariadb:
         condition: service_healthy
@@ -31,8 +34,8 @@ services:
     volumes:
       - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
       - ./docker/data.sql:/docker-entrypoint-initdb.d/02-data.sql
-    ports:
-      - "3307:3306"
+    networks:
+      - backend
     healthcheck:
       test: ["CMD", "mariadb", "-u", "root", "-proot", "forgottenserver", "-e", "SELECT 1;"]
       interval: 1s
@@ -50,7 +53,15 @@ services:
       PMA_PASSWORD: root
       MYSQL_ROOT_PASSWORD: root
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
+    networks:
+      - frontend
+      - backend
     depends_on:
       mariadb:
         condition: service_healthy
+
+networks:
+  frontend:
+  backend:
+    internal: true
