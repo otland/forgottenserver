@@ -23,11 +23,15 @@ jobs:
           - 3306:3306
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Get latest CMake
-        # Using 'latest' branch, the latest CMake is installed.
+      - name: Get CMake 4.4
+        # Pinned to 4.4: CMake 4.5 fails to configure boost-locale 1.91 from vcpkg
+        # (source_group TREE error), fixed in vcpkg only alongside Boost 1.92.
+        # Unpin once the vcpkg baseline has a fixed boost-locale.
         uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "~4.4.0"
 
       - name: Run vcpkg
         uses: lukka/run-vcpkg@v11
