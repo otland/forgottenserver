@@ -18,7 +18,7 @@ Database data is not stored outside docker container. Every `docker compose down
 
 #### Database management
 
-MariaDB runs on an internal docker network (`backend`) and is not reachable from outside of docker. Only the `ots` and `phpmyadmin` containers can connect to it.
+MariaDB does not publish any port, so it is not reachable from outside of docker. Only containers of this compose project (`ots`, `phpmyadmin`) can connect to it.
 
 phpMyAdmin is available only from your machine on port `8081`: http://127.0.0.1:8081/index.php?route=/database/structure&db=forgottenserver
 
