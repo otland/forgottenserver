@@ -305,6 +305,11 @@ Tile* Item::getTile()
 	if (const auto parent = topParent->getParent()) {
 		topParent = parent;
 	}
+	// A container that is not on a tile (or in one) is its own top parent: asking it for its tile again would recurse
+	// forever.
+	if (topParent == this) {
+		return nullptr;
+	}
 	return topParent->getTile();
 }
 
@@ -317,6 +322,11 @@ const Tile* Item::getTile() const
 
 	if (const auto parent = topParent->getParent()) {
 		topParent = parent;
+	}
+	// A container that is not on a tile (or in one) is its own top parent: asking it for its tile again would recurse
+	// forever.
+	if (topParent == this) {
+		return nullptr;
 	}
 	return topParent->getTile();
 }
