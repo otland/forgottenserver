@@ -37,7 +37,7 @@ services:
     networks:
       - backend
     healthcheck:
-      test: ["CMD", "mariadb", "-u", "root", "-proot", "forgottenserver", "-e", "SELECT 1;"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 1s
       timeout: 1s
       retries: 60
