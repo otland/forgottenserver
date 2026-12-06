@@ -4746,6 +4746,21 @@ void Game::startDecay(Item* item)
 	}
 }
 
+void Game::stopDecay(Item* item)
+{
+	if (item->getDecaying() == DECAYING_TRUE) {
+		// Each entry in the decay lists holds a reference to the item (see startDecay).
+		size_t entries = toDecayItems.remove(item);
+		for (auto& bucket : decayItems) {
+			entries += bucket.remove(item);
+		}
+		for (size_t i = 0; i < entries; ++i) {
+			ReleaseItem(item);
+		}
+	}
+	item->setDecaying(DECAYING_FALSE);
+}
+
 void Game::internalDecayItem(Item* item)
 {
 	const int32_t decayTo = item->getDecayTo();
@@ -4770,13 +4785,19 @@ void Game::checkDecay()
 	g_scheduler.addEvent(createSchedulerTask(EVENT_DECAYINTERVAL, [this]() { checkDecay(); }));
 	size_t bucket = (lastBucket + 1) % EVENT_DECAY_BUCKETS;
 
-	auto it = decayItems[bucket].begin(), end = decayItems[bucket].end();
-	while (it != end) {
+	// Scripts that run while an item decays may stop the decay of other items, which removes them from the decay
+	// lists. Take this bucket's items out first so that cannot invalidate the iteration.
+	std::list<Item*> items;
+	items.swap(decayItems[bucket]);
+
+	while (!items.empty()) {
+		auto it = items.begin();
 		Item* item = *it;
-		if (!item->canDecay()) {
+		// The decay state is cleared when an item stops decaying while this bucket is being processed.
+		if (!item->canDecay() || item->getDecaying() != DECAYING_TRUE) {
 			item->setDecaying(DECAYING_FALSE);
 			ReleaseItem(item);
-			it = decayItems[bucket].erase(it);
+			items.erase(it);
 			continue;
 		}
 
@@ -4786,21 +4807,20 @@ void Game::checkDecay()
 		duration -= decreaseTime;
 		item->decreaseDuration(decreaseTime);
 
+		size_t newBucket = bucket;
+		if (duration > 0 && duration < EVENT_DECAYINTERVAL * EVENT_DECAY_BUCKETS) {
+			newBucket = (bucket + ((duration + EVENT_DECAYINTERVAL / 2) / 1000)) % EVENT_DECAY_BUCKETS;
+			if (newBucket == bucket) {
+				duration = 0;
+			}
+		}
+
 		if (duration <= 0) {
-			it = decayItems[bucket].erase(it);
+			items.erase(it);
 			internalDecayItem(item);
 			ReleaseItem(item);
-		} else if (duration < EVENT_DECAYINTERVAL * EVENT_DECAY_BUCKETS) {
-			it = decayItems[bucket].erase(it);
-			size_t newBucket = (bucket + ((duration + EVENT_DECAYINTERVAL / 2) / 1000)) % EVENT_DECAY_BUCKETS;
-			if (newBucket == bucket) {
-				internalDecayItem(item);
-				ReleaseItem(item);
-			} else {
-				decayItems[newBucket].push_back(item);
-			}
 		} else {
-			++it;
+			decayItems[newBucket].splice(decayItems[newBucket].end(), items, it);
 		}
 	}
 

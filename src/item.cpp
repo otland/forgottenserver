@@ -248,7 +248,11 @@ void Item::setID(uint16_t newid)
 	removeAttribute(ITEM_ATTRIBUTE_CORPSEOWNER);
 
 	if (newDuration > 0 && (!prevIt.stopTime || !hasAttribute(ITEM_ATTRIBUTE_DURATION))) {
-		setDecaying(DECAYING_FALSE);
+		// An item that is decaying stays in the decay lists and goes on decaying with the new duration. Its state
+		// has to say so, or starting its decay again would add it to the lists twice.
+		if (getDecaying() != DECAYING_TRUE) {
+			setDecaying(DECAYING_FALSE);
+		}
 		setDuration(newDuration);
 	}
 }
