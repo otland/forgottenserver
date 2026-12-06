@@ -89,8 +89,11 @@ public:
 	void setTicks(int32_t newTicks);
 	bool isAggressive() const { return aggressive; }
 
+	// Without isAggressive, damage conditions are aggressive and all others are not. An aggressive condition keeps a
+	// monster from going idle, which would stop its conditions from ticking.
 	static Condition* createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param = 0,
-	                                  bool buff = false, uint32_t subId = 0, bool aggressive = false);
+	                                  bool buff = false, uint32_t subId = 0,
+	                                  std::optional<bool> isAggressive = std::nullopt);
 	static Condition* createCondition(PropStream& propStream);
 
 	virtual bool setParam(ConditionParam_t param, int32_t value);
