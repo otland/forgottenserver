@@ -1522,7 +1522,6 @@ void ProtocolGame::parseMarketCreateOffer(NetworkMessage& msg)
 	g_dispatcher.addTask([=, playerID = player->getID()]() {
 		g_game.playerCreateMarketOffer(playerID, type, spriteId, amount, price, anonymous);
 	});
-	sendStoreBalance();
 }
 
 void ProtocolGame::parseMarketCancelOffer(NetworkMessage& msg)
@@ -1531,7 +1530,6 @@ void ProtocolGame::parseMarketCancelOffer(NetworkMessage& msg)
 	uint16_t counter = msg.get<uint16_t>();
 	g_dispatcher.addTask(
 	    [=, playerID = player->getID()]() { g_game.playerCancelMarketOffer(playerID, timestamp, counter); });
-	sendStoreBalance();
 }
 
 void ProtocolGame::parseMarketAcceptOffer(NetworkMessage& msg)
