@@ -10,7 +10,8 @@ function dumpLevel(input, level)
 		local str = '{ \n'
 		local lines = {}
 
-		for k, v in pairs(input) do
+		for key, v in pairs(input) do
+			local k = key
 			if type(k) ~= 'number' then
 				k = '"' .. k .. '"'
 			end

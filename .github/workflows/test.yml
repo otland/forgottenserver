@@ -9,7 +9,13 @@ concurrency:
 
 jobs:
   test:
+    name: test-luajit=${{ matrix.luajit }}
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        luajit: [on, off]
 
     services:
       db:
@@ -55,6 +61,26 @@ jobs:
           buildPreset: vcpkg
           buildPresetAdditionalArgs: "['--config', 'Debug']"
           configurePreset: vcpkg
-          configurePresetAdditionalArgs: "['-DBUILD_TESTING=ON']"
+          configurePresetAdditionalArgs: "['-DBUILD_TESTING=ON', '-DUSE_LUAJIT=${{ matrix.luajit }}']"
           testPreset: vcpkg
           testPresetAdditionalArgs: "['--build-config', 'Debug', '--output-on-failure']"
+
+      # Boot the server with the shipped datapack and stop it right after startup. A script that fails to
+      # load does not stop the server, so the log is checked for Lua errors instead of the exit code.
+      - name: Load datapack
+        run: |
+          sed -e 's/^mysqlPass = ""/mysqlPass = "forgottenserver"/' config.lua.dist > config.lua
+          cat > data/scripts/zz_ci_shutdown.lua <<'LUA'
+          local shutdown = GlobalEvent("CiShutdown")
+          function shutdown.onStartup()
+          	addEvent(function() Game.setGameState(GAME_STATE_SHUTDOWN) end, 1000)
+          	return true
+          end
+          shutdown:register()
+          LUA
+          timeout 300 ./build/Debug/tfs 2>&1 | tee tfs.log
+          grep -q "Forgotten Server Online" tfs.log || { echo "::error::server did not start"; exit 1; }
+          if grep -nE "Lua Script Error|\[error\]" tfs.log; then
+            echo "::error::datapack produced Lua errors"
+            exit 1
+          fi
