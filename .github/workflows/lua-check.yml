@@ -1,0 +1,52 @@
+name: Lua syntax check and lint
+
+on:
+  push:
+    branches:
+      - master
+      - v*
+
+    paths:
+      - .github/workflows/lua-check.yml
+      - config.lua.dist
+      - "data/**.lua"
+
+  pull_request:
+    paths:
+      - .github/workflows/lua-check.yml
+      - config.lua.dist
+      - "data/**.lua"
+
+jobs:
+  luac:
+    name: luac (${{ matrix.lua }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The datapack has to compile on both runtimes TFS can be built with (USE_LUAJIT on/off).
+        lua: ["5.5", "luajit-2.1"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: ${{ matrix.lua }}
+
+      - name: Test Lua syntax
+        run: |
+          if command -v luajit >/dev/null; then lua=luajit; else lua=lua; fi
+          find data/ config.lua.dist -name '*.lua*' -print0 | xargs -0 $lua .github/scripts/check-lua-syntax.lua
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leafo/gh-actions-lua@v13
+      - uses: leafo/gh-actions-luarocks@v6
+
+      - name: Install Luacheck
+        run: luarocks install luacheck
+
+      - name: Run Luacheck
+        run: luacheck data config.lua.dist || true

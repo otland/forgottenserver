@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -14,8 +14,6 @@
 
 extern Game g_game;
 extern Monsters g_monsters;
-extern Events* g_events;
-extern ConfigManager g_config;
 
 int32_t Monster::despawnRange;
 int32_t Monster::despawnRadius;
@@ -78,12 +76,7 @@ void Monster::setName(const std::string& name)
 
 	// NOTE: Due to how client caches known creatures, it is not feasible to send creature update to everyone that has
 	// ever met it
-	SpectatorVec spectators;
-	g_game.map.getSpectators(spectators, position, true, true);
-	for (Creature* spectator : spectators) {
-		assert(dynamic_cast<Player*>(spectator) != nullptr);
-		static_cast<Player*>(spectator)->sendUpdateTileCreature(this);
-	}
+	g_game.updateKnownCreature(this);
 }
 
 const std::string& Monster::getNameDescription() const
@@ -115,36 +108,11 @@ bool Monster::canWalkOnFieldType(CombatType_t combatType) const
 
 void Monster::onAttackedCreatureDisappear(bool) { attackTicks = 0; }
 
-void Monster::onCreatureAppear(Creature* creature, bool isLogin)
+void Monster::onCreatureAppear(Creature* creature, bool, MagicEffectClasses)
 {
-	Creature::onCreatureAppear(creature, isLogin);
-
-	if (mType->info.creatureAppearEvent != -1) {
-		// onCreatureAppear(self, creature)
-		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
-		if (!scriptInterface->reserveScriptEnv()) {
-			std::cout << "[Error - Monster::onCreatureAppear] Call stack overflow" << std::endl;
-			return;
-		}
-
-		ScriptEnvironment* env = scriptInterface->getScriptEnv();
-		env->setScriptId(mType->info.creatureAppearEvent, scriptInterface);
-
-		lua_State* L = scriptInterface->getLuaState();
-		scriptInterface->pushFunction(mType->info.creatureAppearEvent);
-
-		LuaScriptInterface::pushUserdata<Monster>(L, this);
-		LuaScriptInterface::setMetatable(L, -1, "Monster");
-
-		LuaScriptInterface::pushUserdata<Creature>(L, creature);
-		LuaScriptInterface::setCreatureMetatable(L, -1, creature);
-
-		if (scriptInterface->callFunction(2)) {
-			return;
-		}
-	}
-
 	if (creature == this) {
+		setLastPosition(getPosition());
+
 		// We just spawned lets look around to see who is there.
 		if (isSummon()) {
 			isMasterInRange = canSee(getMaster()->getPosition());
@@ -155,6 +123,31 @@ void Monster::onCreatureAppear(Creature* creature, bool isLogin)
 	} else {
 		onCreatureEnter(creature);
 	}
+
+	if (mType->info.creatureAppearEvent != -1) {
+		// onCreatureAppear(self, creature)
+		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
+		if (!tfs::lua::reserveScriptEnv()) {
+			std::cout << "[Error - Monster::onCreatureAppear] Call stack overflow" << std::endl;
+			return;
+		}
+
+		ScriptEnvironment* env = tfs::lua::getScriptEnv();
+		env->setScriptId(mType->info.creatureAppearEvent, scriptInterface);
+
+		lua_State* L = scriptInterface->getLuaState();
+		scriptInterface->pushFunction(mType->info.creatureAppearEvent);
+
+		tfs::lua::pushUserdata(L, this);
+		tfs::lua::setMetatable(L, -1, "Monster");
+
+		tfs::lua::pushUserdata(L, creature);
+		tfs::lua::setCreatureMetatable(L, -1, creature);
+
+		if (scriptInterface->callFunction(2)) {
+			return;
+		}
+	}
 }
 
 void Monster::onRemoveCreature(Creature* creature, bool isLogout)
@@ -164,22 +157,22 @@ void Monster::onRemoveCreature(Creature* creature, bool isLogout)
 	if (mType->info.creatureDisappearEvent != -1) {
 		// onCreatureDisappear(self, creature)
 		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
-		if (!scriptInterface->reserveScriptEnv()) {
+		if (!tfs::lua::reserveScriptEnv()) {
 			std::cout << "[Error - Monster::onCreatureDisappear] Call stack overflow" << std::endl;
 			return;
 		}
 
-		ScriptEnvironment* env = scriptInterface->getScriptEnv();
+		ScriptEnvironment* env = tfs::lua::getScriptEnv();
 		env->setScriptId(mType->info.creatureDisappearEvent, scriptInterface);
 
 		lua_State* L = scriptInterface->getLuaState();
 		scriptInterface->pushFunction(mType->info.creatureDisappearEvent);
 
-		LuaScriptInterface::pushUserdata<Monster>(L, this);
-		LuaScriptInterface::setMetatable(L, -1, "Monster");
+		tfs::lua::pushUserdata(L, this);
+		tfs::lua::setMetatable(L, -1, "Monster");
 
-		LuaScriptInterface::pushUserdata<Creature>(L, creature);
-		LuaScriptInterface::setCreatureMetatable(L, -1, creature);
+		tfs::lua::pushUserdata(L, creature);
+		tfs::lua::setCreatureMetatable(L, -1, creature);
 
 		if (scriptInterface->callFunction(2)) {
 			return;
@@ -205,25 +198,25 @@ void Monster::onCreatureMove(Creature* creature, const Tile* newTile, const Posi
 	if (mType->info.creatureMoveEvent != -1) {
 		// onCreatureMove(self, creature, oldPosition, newPosition)
 		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
-		if (!scriptInterface->reserveScriptEnv()) {
+		if (!tfs::lua::reserveScriptEnv()) {
 			std::cout << "[Error - Monster::onCreatureMove] Call stack overflow" << std::endl;
 			return;
 		}
 
-		ScriptEnvironment* env = scriptInterface->getScriptEnv();
+		ScriptEnvironment* env = tfs::lua::getScriptEnv();
 		env->setScriptId(mType->info.creatureMoveEvent, scriptInterface);
 
 		lua_State* L = scriptInterface->getLuaState();
 		scriptInterface->pushFunction(mType->info.creatureMoveEvent);
 
-		LuaScriptInterface::pushUserdata<Monster>(L, this);
-		LuaScriptInterface::setMetatable(L, -1, "Monster");
+		tfs::lua::pushUserdata(L, this);
+		tfs::lua::setMetatable(L, -1, "Monster");
 
-		LuaScriptInterface::pushUserdata<Creature>(L, creature);
-		LuaScriptInterface::setCreatureMetatable(L, -1, creature);
+		tfs::lua::pushUserdata(L, creature);
+		tfs::lua::setCreatureMetatable(L, -1, creature);
 
-		LuaScriptInterface::pushPosition(L, oldPos);
-		LuaScriptInterface::pushPosition(L, newPos);
+		tfs::lua::pushPosition(L, oldPos);
+		tfs::lua::pushPosition(L, newPos);
 
 		if (scriptInterface->callFunction(4)) {
 			return;
@@ -258,8 +251,8 @@ void Monster::onCreatureMove(Creature* creature, const Tile* newTile, const Posi
 				const Position& followPosition = followCreature->getPosition();
 				const Position& position = getPosition();
 
-				int32_t offset_x = Position::getDistanceX(followPosition, position);
-				int32_t offset_y = Position::getDistanceY(followPosition, position);
+				int32_t offset_x = followPosition.getDistanceX(position);
+				int32_t offset_y = followPosition.getDistanceY(position);
 				if ((offset_x > 1 || offset_y > 1) && mType->info.changeTargetChance > 0) {
 					Direction dir = getDirectionTo(position, followPosition);
 					const Position& checkPosition = getNextPosition(dir, position);
@@ -287,25 +280,25 @@ void Monster::onCreatureSay(Creature* creature, SpeakClasses type, const std::st
 	if (mType->info.creatureSayEvent != -1) {
 		// onCreatureSay(self, creature, type, message)
 		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
-		if (!scriptInterface->reserveScriptEnv()) {
+		if (!tfs::lua::reserveScriptEnv()) {
 			std::cout << "[Error - Monster::onCreatureSay] Call stack overflow" << std::endl;
 			return;
 		}
 
-		ScriptEnvironment* env = scriptInterface->getScriptEnv();
+		ScriptEnvironment* env = tfs::lua::getScriptEnv();
 		env->setScriptId(mType->info.creatureSayEvent, scriptInterface);
 
 		lua_State* L = scriptInterface->getLuaState();
 		scriptInterface->pushFunction(mType->info.creatureSayEvent);
 
-		LuaScriptInterface::pushUserdata<Monster>(L, this);
-		LuaScriptInterface::setMetatable(L, -1, "Monster");
+		tfs::lua::pushUserdata(L, this);
+		tfs::lua::setMetatable(L, -1, "Monster");
 
-		LuaScriptInterface::pushUserdata<Creature>(L, creature);
-		LuaScriptInterface::setCreatureMetatable(L, -1, creature);
+		tfs::lua::pushUserdata(L, creature);
+		tfs::lua::setCreatureMetatable(L, -1, creature);
 
-		lua_pushnumber(L, type);
-		LuaScriptInterface::pushString(L, text);
+		tfs::lua::pushNumber(L, type);
+		tfs::lua::pushString(L, text);
 
 		scriptInterface->callVoidFunction(4);
 	}
@@ -494,9 +487,8 @@ void Monster::onCreatureLeave(Creature* creature)
 		updateIdleStatus();
 
 		if (!isSummon() && targetList.empty()) {
-			int32_t walkToSpawnRadius = g_config.getNumber(ConfigManager::DEFAULT_WALKTOSPAWNRADIUS);
-			if (walkToSpawnRadius > 0 &&
-			    !Position::areInRange(position, masterPos, walkToSpawnRadius, walkToSpawnRadius)) {
+			int32_t walkToSpawnRadius = getNumber(ConfigManager::DEFAULT_WALKTOSPAWNRADIUS);
+			if (walkToSpawnRadius > 0 && !position.isInRange(masterPos, walkToSpawnRadius, walkToSpawnRadius)) {
 				walkToSpawn();
 			}
 		}
@@ -525,13 +517,11 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 
 				if (++it != resultList.end()) {
 					const Position& targetPosition = target->getPosition();
-					int32_t minRange =
-					    Position::getDistanceX(myPos, targetPosition) + Position::getDistanceY(myPos, targetPosition);
+					int32_t minRange = myPos.getDistanceX(targetPosition) + myPos.getDistanceY(targetPosition);
 					do {
 						const Position& pos = (*it)->getPosition();
 
-						int32_t distance = Position::getDistanceX(myPos, pos) + Position::getDistanceY(myPos, pos);
-						if (distance < minRange) {
+						if (int32_t distance = myPos.getDistanceX(pos) + myPos.getDistanceY(pos); distance < minRange) {
 							target = *it;
 							minRange = distance;
 						}
@@ -545,8 +535,7 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 					}
 
 					const Position& pos = creature->getPosition();
-					int32_t distance = Position::getDistanceX(myPos, pos) + Position::getDistanceY(myPos, pos);
-					if (distance < minRange) {
+					if (int32_t distance = myPos.getDistanceX(pos) + myPos.getDistanceY(pos); distance < minRange) {
 						target = creature;
 						minRange = distance;
 					}
@@ -586,21 +575,55 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 	return false;
 }
 
-void Monster::onFollowCreatureComplete(const Creature* creature)
+void Monster::goToFollowCreature()
 {
-	if (creature) {
-		auto it = std::find(targetList.begin(), targetList.end(), creature);
-		if (it != targetList.end()) {
-			Creature* target = (*it);
-			targetList.erase(it);
+	if (!followCreature) {
+		return;
+	}
 
-			if (hasFollowPath) {
-				targetList.push_front(target);
-			} else if (!isSummon()) {
-				targetList.push_back(target);
-			} else {
-				target->decrementReferenceCounter();
+	FindPathParams fpp;
+	getPathSearchParams(followCreature, fpp);
+
+	if (!isSummon()) {
+		Direction dir = DIRECTION_NONE;
+
+		if (isFleeing()) {
+			getDistanceStep(followCreature->getPosition(), dir, true);
+		} else { // maxTargetDist > 1
+			if (!getDistanceStep(followCreature->getPosition(), dir)) {
+				// if we can't get anything then let the A* calculate
+				updateFollowCreaturePath(fpp);
+				return;
 			}
+		}
+
+		if (dir != DIRECTION_NONE) {
+			listWalkDir.clear();
+			listWalkDir.push_back(dir);
+
+			hasFollowPath = true;
+			startAutoWalk();
+		}
+	} else {
+		updateFollowCreaturePath(fpp);
+	}
+
+	onFollowCreatureComplete();
+}
+
+void Monster::onFollowCreatureComplete()
+{
+	auto it = std::find(targetList.begin(), targetList.end(), followCreature);
+	if (it != targetList.end()) {
+		Creature* target = (*it);
+		targetList.erase(it);
+
+		if (hasFollowPath) {
+			targetList.push_front(target);
+		} else if (!isSummon()) {
+			targetList.push_back(target);
+		} else {
+			target->decrementReferenceCounter();
 		}
 	}
 }
@@ -656,11 +679,22 @@ bool Monster::selectTarget(Creature* creature)
 	}
 
 	if (isHostile() || isSummon()) {
-		if (setAttackedCreature(creature) && !isSummon()) {
-			g_dispatcher.addTask([id = getID()]() { g_game.checkCreatureAttack(id); });
+		if (canAttackCreature(creature)) {
+			setAttackedCreature(creature);
+
+			if (isHostile()) {
+				g_dispatcher.addTask([id = getID()]() { g_game.checkCreatureAttack(id); });
+			}
+		} else {
+			removeAttackedCreature();
 		}
 	}
-	return setFollowCreature(creature);
+
+	if (isFollowingCreature(creature) || canFollowCreature(creature)) {
+		setFollowCreature(creature);
+		return true;
+	}
+	return false;
 }
 
 void Monster::setIdle(bool idle)
@@ -695,10 +729,7 @@ void Monster::updateIdleStatus()
 
 void Monster::onAddCondition(ConditionType_t type)
 {
-	if (type == CONDITION_FIRE || type == CONDITION_ENERGY || type == CONDITION_POISON) {
-		updateMapCache();
-	}
-
+	Creature::onAddCondition(type);
 	updateIdleStatus();
 }
 
@@ -706,7 +737,6 @@ void Monster::onEndCondition(ConditionType_t type)
 {
 	if (type == CONDITION_FIRE || type == CONDITION_ENERGY || type == CONDITION_POISON) {
 		ignoreFieldDamage = false;
-		updateMapCache();
 	}
 
 	updateIdleStatus();
@@ -718,22 +748,22 @@ void Monster::onThink(uint32_t interval)
 
 	if (mType->info.thinkEvent != -1) {
 		// onThink(self, interval)
-		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
-		if (!scriptInterface->reserveScriptEnv()) {
+		if (!tfs::lua::reserveScriptEnv()) {
 			std::cout << "[Error - Monster::onThink] Call stack overflow" << std::endl;
 			return;
 		}
 
-		ScriptEnvironment* env = scriptInterface->getScriptEnv();
+		LuaScriptInterface* scriptInterface = mType->info.scriptInterface;
+		ScriptEnvironment* env = tfs::lua::getScriptEnv();
 		env->setScriptId(mType->info.thinkEvent, scriptInterface);
 
 		lua_State* L = scriptInterface->getLuaState();
 		scriptInterface->pushFunction(mType->info.thinkEvent);
 
-		LuaScriptInterface::pushUserdata<Monster>(L, this);
-		LuaScriptInterface::setMetatable(L, -1, "Monster");
+		tfs::lua::pushUserdata(L, this);
+		tfs::lua::setMetatable(L, -1, "Monster");
 
-		lua_pushnumber(L, interval);
+		tfs::lua::pushNumber(L, interval);
 
 		if (scriptInterface->callFunction(2)) {
 			return;
@@ -741,12 +771,20 @@ void Monster::onThink(uint32_t interval)
 	}
 
 	if (!isInSpawnRange(position)) {
-		g_game.addMagicEffect(this->getPosition(), CONST_ME_POFF);
-		if (g_config.getBoolean(ConfigManager::REMOVE_ON_DESPAWN)) {
-			g_game.removeCreature(this, false);
+		if (getBoolean(ConfigManager::MONSTER_OVERSPAWN)) {
+			if (spawn) {
+				spawn->removeMonster(this);
+				spawn->startSpawnCheck();
+				spawn = nullptr;
+			}
 		} else {
-			g_game.internalTeleport(this, masterPos);
-			setIdle(true);
+			g_game.addMagicEffect(this->getPosition(), CONST_ME_POFF);
+			if (getBoolean(ConfigManager::REMOVE_ON_DESPAWN)) {
+				g_game.removeCreature(this, false);
+			} else {
+				g_game.internalTeleport(this, masterPos);
+				setIdle(true);
+			}
 		}
 	} else {
 		updateIdleStatus();
@@ -764,7 +802,7 @@ void Monster::onThink(uint32_t interval)
 						setFollowCreature(getMaster());
 					}
 				} else if (attackedCreature == this) {
-					setFollowCreature(nullptr);
+					removeFollowCreature();
 				} else if (followCreature != attackedCreature) {
 					// This happens just after a master orders an attack, so lets follow it as well.
 					setFollowCreature(attackedCreature);
@@ -792,7 +830,7 @@ void Monster::doAttacking(uint32_t interval)
 		return;
 	}
 
-	bool updateLook = true;
+	bool lookUpdated = false;
 	bool resetTicks = interval != 0;
 	attackTicks += interval;
 
@@ -808,9 +846,9 @@ void Monster::doAttacking(uint32_t interval)
 
 		if (canUseSpell(myPos, targetPos, spellBlock, interval, inRange, resetTicks)) {
 			if (spellBlock.chance >= static_cast<uint32_t>(uniform_random(1, 100))) {
-				if (updateLook) {
+				if (!lookUpdated) {
 					updateLookDirection();
-					updateLook = false;
+					lookUpdated = true;
 				}
 
 				minCombatValue = spellBlock.minCombatValue;
@@ -829,7 +867,8 @@ void Monster::doAttacking(uint32_t interval)
 		}
 	}
 
-	if (updateLook) {
+	// ensure ranged creatures turn to player
+	if (!lookUpdated && lastMeleeAttack == 0 && !isFleeing()) {
 		updateLookDirection();
 	}
 
@@ -842,8 +881,7 @@ bool Monster::canUseAttack(const Position& pos, const Creature* target) const
 {
 	if (isHostile()) {
 		const Position& targetPos = target->getPosition();
-		uint32_t distance =
-		    std::max<uint32_t>(Position::getDistanceX(pos, targetPos), Position::getDistanceY(pos, targetPos));
+		uint32_t distance = std::max<uint32_t>(pos.getDistanceX(targetPos), pos.getDistanceY(targetPos));
 		for (const spellBlock_t& spellBlock : mType->info.attackSpells) {
 			if (spellBlock.range != 0 && distance <= spellBlock.range) {
 				return g_game.isSightClear(pos, targetPos, true);
@@ -875,8 +913,7 @@ bool Monster::canUseSpell(const Position& pos, const Position& targetPos, const 
 		}
 	}
 
-	if (sb.range != 0 &&
-	    std::max<uint32_t>(Position::getDistanceX(pos, targetPos), Position::getDistanceY(pos, targetPos)) > sb.range) {
+	if (sb.range != 0 && std::max<uint32_t>(pos.getDistanceX(targetPos), pos.getDistanceY(targetPos)) > sb.range) {
 		inRange = false;
 		return false;
 	}
@@ -988,11 +1025,13 @@ void Monster::onThinkDefense(uint32_t interval)
 
 			Monster* summon = Monster::createMonster(summonBlock.name);
 			if (summon) {
-				if (g_game.placeCreature(summon, getPosition(), false, summonBlock.force)) {
+				if (g_game.placeCreature(summon, getPosition(), false, summonBlock.force, summonBlock.effect)) {
 					summon->setDropLoot(false);
 					summon->setSkillLoss(false);
 					summon->setMaster(this);
-					g_game.addMagicEffect(getPosition(), CONST_ME_MAGIC_BLUE);
+					if (summonBlock.masterEffect != CONST_ME_NONE) {
+						g_game.addMagicEffect(getPosition(), summonBlock.masterEffect);
+					}
 				} else {
 					delete summon;
 				}
@@ -1035,14 +1074,13 @@ bool Monster::walkToSpawn()
 		return false;
 	}
 
-	int32_t distance =
-	    std::max<int32_t>(Position::getDistanceX(position, masterPos), Position::getDistanceY(position, masterPos));
+	int32_t distance = std::max(position.getDistanceX(masterPos), position.getDistanceY(masterPos));
 	if (distance == 0) {
 		return false;
 	}
 
 	listWalkDir.clear();
-	if (!getPathTo(masterPos, listWalkDir, 0, std::max<int32_t>(0, distance - 5), true, true, distance)) {
+	if (!getPathTo(masterPos, listWalkDir, 0, std::max(0, distance - 5), true, true, distance)) {
 		return false;
 	}
 
@@ -1172,21 +1210,25 @@ bool Monster::getNextStep(Direction& direction, uint32_t& flags)
 			result = getRandomStep(getPosition(), direction);
 		}
 	} else if ((isSummon() && isMasterInRange) || followCreature || walkingToSpawn) {
-		randomStepping = false;
-		result = Creature::getNextStep(direction, flags);
-		if (result) {
-			flags |= FLAG_PATHFINDING;
+		if (!hasFollowPath && getMaster() && !getMaster()->getPlayer()) {
+			randomStepping = true;
+			result = getRandomStep(getPosition(), direction);
 		} else {
-			if (ignoreFieldDamage) {
-				ignoreFieldDamage = false;
-				updateMapCache();
-			}
-			// target dancing
-			if (attackedCreature && attackedCreature == followCreature) {
-				if (isFleeing()) {
-					result = getDanceStep(getPosition(), direction, false, false);
-				} else if (mType->info.staticAttackChance < static_cast<uint32_t>(uniform_random(1, 100))) {
-					result = getDanceStep(getPosition(), direction);
+			randomStepping = false;
+			result = Creature::getNextStep(direction, flags);
+			if (result) {
+				flags |= FLAG_PATHFINDING;
+			} else {
+				if (ignoreFieldDamage) {
+					ignoreFieldDamage = false;
+				}
+				// target dancing
+				if (attackedCreature && attackedCreature == followCreature) {
+					if (isFleeing()) {
+						result = getDanceStep(getPosition(), direction, false, false);
+					} else if (mType->info.staticAttackChance < static_cast<uint32_t>(uniform_random(1, 100))) {
+						result = getDanceStep(getPosition(), direction);
+					}
 				}
 			}
 		}
@@ -1211,10 +1253,7 @@ bool Monster::getNextStep(Direction& direction, uint32_t& flags)
 
 bool Monster::getRandomStep(const Position& creaturePos, Direction& direction) const
 {
-	static std::vector<Direction> dirList{DIRECTION_NORTH, DIRECTION_WEST, DIRECTION_EAST, DIRECTION_SOUTH};
-	std::shuffle(dirList.begin(), dirList.end(), getRandomGenerator());
-
-	for (Direction dir : dirList) {
+	for (Direction dir : getShuffleDirections()) {
 		if (canWalkTo(creaturePos, dir)) {
 			direction = dir;
 			return true;
@@ -1231,19 +1270,19 @@ bool Monster::getDanceStep(const Position& creaturePos, Direction& direction, bo
 	assert(attackedCreature);
 	const Position& centerPos = attackedCreature->getPosition();
 
-	int_fast32_t offset_x = Position::getOffsetX(creaturePos, centerPos);
-	int_fast32_t offset_y = Position::getOffsetY(creaturePos, centerPos);
+	int32_t offset_x = creaturePos.getOffsetX(centerPos);
+	int32_t offset_y = creaturePos.getOffsetY(centerPos);
 
-	int_fast32_t distance_x = std::abs(offset_x);
-	int_fast32_t distance_y = std::abs(offset_y);
+	int32_t distance_x = std::abs(offset_x);
+	int32_t distance_y = std::abs(offset_y);
 
-	uint32_t centerToDist = std::max<uint32_t>(distance_x, distance_y);
+	int32_t centerToDist = std::max(distance_x, distance_y);
 
 	std::vector<Direction> dirList;
 	dirList.reserve(4);
 
 	if (!keepDistance || offset_y >= 0) {
-		uint32_t tmpDist = std::max<uint32_t>(distance_x, std::abs((creaturePos.getY() - 1) - centerPos.getY()));
+		int32_t tmpDist = std::max(distance_x, std::abs((creaturePos.getY() - 1) - centerPos.getY()));
 		if (tmpDist == centerToDist && canWalkTo(creaturePos, DIRECTION_NORTH)) {
 			bool result = true;
 
@@ -1259,7 +1298,7 @@ bool Monster::getDanceStep(const Position& creaturePos, Direction& direction, bo
 	}
 
 	if (!keepDistance || offset_y <= 0) {
-		uint32_t tmpDist = std::max<uint32_t>(distance_x, std::abs((creaturePos.getY() + 1) - centerPos.getY()));
+		int32_t tmpDist = std::max(distance_x, std::abs((creaturePos.getY() + 1) - centerPos.getY()));
 		if (tmpDist == centerToDist && canWalkTo(creaturePos, DIRECTION_SOUTH)) {
 			bool result = true;
 
@@ -1275,7 +1314,7 @@ bool Monster::getDanceStep(const Position& creaturePos, Direction& direction, bo
 	}
 
 	if (!keepDistance || offset_x <= 0) {
-		uint32_t tmpDist = std::max<uint32_t>(std::abs((creaturePos.getX() + 1) - centerPos.getX()), distance_y);
+		int32_t tmpDist = std::max(std::abs((creaturePos.getX() + 1) - centerPos.getX()), distance_y);
 		if (tmpDist == centerToDist && canWalkTo(creaturePos, DIRECTION_EAST)) {
 			bool result = true;
 
@@ -1291,7 +1330,7 @@ bool Monster::getDanceStep(const Position& creaturePos, Direction& direction, bo
 	}
 
 	if (!keepDistance || offset_x >= 0) {
-		uint32_t tmpDist = std::max<uint32_t>(std::abs((creaturePos.getX() - 1) - centerPos.getX()), distance_y);
+		int32_t tmpDist = std::max(std::abs((creaturePos.getX() - 1) - centerPos.getX()), distance_y);
 		if (tmpDist == centerToDist && canWalkTo(creaturePos, DIRECTION_WEST)) {
 			bool result = true;
 
@@ -1307,7 +1346,6 @@ bool Monster::getDanceStep(const Position& creaturePos, Direction& direction, bo
 	}
 
 	if (!dirList.empty()) {
-		std::shuffle(dirList.begin(), dirList.end(), getRandomGenerator());
 		direction = dirList[uniform_random(0, dirList.size() - 1)];
 		return true;
 	}
@@ -1318,10 +1356,10 @@ bool Monster::getDistanceStep(const Position& targetPos, Direction& direction, b
 {
 	const Position& creaturePos = getPosition();
 
-	int_fast32_t dx = Position::getDistanceX(creaturePos, targetPos);
-	int_fast32_t dy = Position::getDistanceY(creaturePos, targetPos);
+	int32_t dx = creaturePos.getDistanceX(targetPos);
+	int32_t dy = creaturePos.getDistanceY(targetPos);
 
-	int32_t distance = std::max<int32_t>(dx, dy);
+	int32_t distance = std::max(dx, dy);
 
 	if (!flee && (distance > mType->info.targetDistance || !g_game.isSightClear(creaturePos, targetPos, true))) {
 		return false; // let the A* calculate it
@@ -1330,8 +1368,8 @@ bool Monster::getDistanceStep(const Position& targetPos, Direction& direction, b
 		             // in that position)
 	}
 
-	int_fast32_t offsetx = Position::getOffsetX(creaturePos, targetPos);
-	int_fast32_t offsety = Position::getOffsetY(creaturePos, targetPos);
+	int32_t offsetx = creaturePos.getOffsetX(targetPos);
+	int32_t offsety = creaturePos.getOffsetY(targetPos);
 
 	if (dx <= 1 && dy <= 1) {
 		// seems like a target is near, it this case we need to slow down our movements (as a monster)
@@ -1817,10 +1855,6 @@ bool Monster::canWalkTo(Position pos, Direction direction) const
 {
 	pos = getNextPosition(direction, pos);
 	if (isInSpawnRange(pos)) {
-		if (getWalkCache(pos) == 0) {
-			return false;
-		}
-
 		Tile* tile = g_game.map.getTile(pos);
 		if (tile && !tile->getTopVisibleCreature(this) &&
 		    tile->queryAdd(0, *this, 1, FLAG_PATHFINDING) == RETURNVALUE_NOERROR) {
@@ -1832,7 +1866,7 @@ bool Monster::canWalkTo(Position pos, Direction direction) const
 
 void Monster::death(Creature*)
 {
-	setAttackedCreature(nullptr);
+	removeAttackedCreature();
 
 	for (Creature* summon : summons) {
 		summon->changeHealth(-summon->getHealth());
@@ -1881,7 +1915,7 @@ bool Monster::isInSpawnRange(const Position& pos) const
 		return true;
 	}
 
-	if (Position::getDistanceZ(pos, masterPos) > Monster::despawnRange) {
+	if (pos.getDistanceZ(masterPos) > Monster::despawnRange) {
 		return false;
 	}
 
@@ -1901,75 +1935,39 @@ bool Monster::getCombatValues(int32_t& min, int32_t& max)
 
 void Monster::updateLookDirection()
 {
-	Direction newDir = getDirection();
-
-	if (attackedCreature) {
-		const Position& pos = getPosition();
-		const Position& attackedCreaturePos = attackedCreature->getPosition();
-		int_fast32_t offsetx = Position::getOffsetX(attackedCreaturePos, pos);
-		int_fast32_t offsety = Position::getOffsetY(attackedCreaturePos, pos);
-
-		int32_t dx = std::abs(offsetx);
-		int32_t dy = std::abs(offsety);
-		if (dx > dy) {
-			// look EAST/WEST
-			if (offsetx < 0) {
-				newDir = DIRECTION_WEST;
-			} else {
-				newDir = DIRECTION_EAST;
-			}
-		} else if (dx < dy) {
-			// look NORTH/SOUTH
-			if (offsety < 0) {
-				newDir = DIRECTION_NORTH;
-			} else {
-				newDir = DIRECTION_SOUTH;
-			}
-		} else {
-			Direction dir = getDirection();
-			if (offsetx < 0 && offsety < 0) {
-				if (dir == DIRECTION_SOUTH) {
-					newDir = DIRECTION_WEST;
-				} else if (dir == DIRECTION_NORTH) {
-					newDir = DIRECTION_WEST;
-				} else if (dir == DIRECTION_EAST) {
-					newDir = DIRECTION_NORTH;
-				}
-			} else if (offsetx < 0 && offsety > 0) {
-				if (dir == DIRECTION_NORTH) {
-					newDir = DIRECTION_WEST;
-				} else if (dir == DIRECTION_SOUTH) {
-					newDir = DIRECTION_WEST;
-				} else if (dir == DIRECTION_EAST) {
-					newDir = DIRECTION_SOUTH;
-				}
-			} else if (offsetx > 0 && offsety < 0) {
-				if (dir == DIRECTION_SOUTH) {
-					newDir = DIRECTION_EAST;
-				} else if (dir == DIRECTION_NORTH) {
-					newDir = DIRECTION_EAST;
-				} else if (dir == DIRECTION_WEST) {
-					newDir = DIRECTION_NORTH;
-				}
-			} else {
-				if (dir == DIRECTION_NORTH) {
-					newDir = DIRECTION_EAST;
-				} else if (dir == DIRECTION_SOUTH) {
-					newDir = DIRECTION_EAST;
-				} else if (dir == DIRECTION_WEST) {
-					newDir = DIRECTION_SOUTH;
-				}
-			}
-		}
+	if (!attackedCreature) {
+		return;
 	}
 
-	g_game.internalCreatureTurn(this, newDir);
+	auto lookDirection = DIRECTION_NONE;
+
+	const auto& currentPosition = getPosition();
+	const auto& targetPosition = attackedCreature->getPosition();
+
+	auto offsetX = targetPosition.getOffsetX(currentPosition);
+	auto absOffsetX = std::abs(offsetX);
+
+	auto offsetY = targetPosition.getOffsetY(currentPosition);
+	auto absOffsetY = std::abs(offsetY);
+
+	if (absOffsetX > absOffsetY) {
+		// Target is farther on the horizontal axis
+		lookDirection = (offsetX < 0) ? DIRECTION_WEST : DIRECTION_EAST;
+	} else if (absOffsetY > absOffsetX) {
+		// Target is farther on the vertical axis
+		lookDirection = (offsetY < 0) ? DIRECTION_NORTH : DIRECTION_SOUTH;
+	} else {
+		// Target is equally far on both axes, prioritize horizontal direction
+		lookDirection = (offsetX < 0) ? DIRECTION_WEST : DIRECTION_EAST;
+	}
+
+	g_game.internalCreatureTurn(this, lookDirection);
 }
 
 void Monster::dropLoot(Container* corpse, Creature*)
 {
 	if (corpse && lootDrop) {
-		g_events->eventMonsterOnDropLoot(this, corpse);
+		tfs::events::monster::onDropLoot(this, corpse);
 	}
 }
 
@@ -1981,7 +1979,6 @@ void Monster::drainHealth(Creature* attacker, int32_t damage)
 
 	if (damage > 0 && randomStepping) {
 		ignoreFieldDamage = true;
-		updateMapCache();
 	}
 
 	if (isInvisible()) {
@@ -2023,6 +2020,9 @@ void Monster::getPathSearchParams(const Creature* creature, FindPathParams& fpp)
 	fpp.maxTargetDist = mType->info.targetDistance;
 
 	if (isSummon()) {
+		if (followCreature && followCreature == getMaster()) {
+			fpp.summonTargetMaster = true;
+		}
 		if (getMaster() == creature) {
 			fpp.maxTargetDist = 2;
 			fpp.fullPathSearch = true;

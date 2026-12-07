@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -13,7 +13,6 @@ extern Game g_game;
 extern LuaEnvironment g_luaEnvironment;
 
 uint32_t Npc::npcAutoID = 0x20000000;
-NpcScriptInterface* Npc::scriptInterface = nullptr;
 
 void Npcs::reload()
 {
@@ -21,9 +20,6 @@ void Npcs::reload()
 	for (const auto& it : npcs) {
 		it.second->closeAllShopWindows();
 	}
-
-	delete Npc::scriptInterface;
-	Npc::scriptInterface = nullptr;
 
 	for (const auto& it : npcs) {
 		it.second->reload();
@@ -39,8 +35,7 @@ Npc* Npc::createNpc(const std::string& name)
 	return npc.release();
 }
 
-Npc::Npc(const std::string& name) :
-    Creature(), filename("data/npc/" + name + ".xml"), npcEventHandler(nullptr), masterRadius(-1), loaded(false)
+Npc::Npc(const std::string& name) : Creature(), filename("data/npc/" + name + ".xml"), masterRadius(-1), loaded(false)
 {
 	reset();
 }
@@ -59,11 +54,6 @@ bool Npc::load()
 
 	reset();
 
-	if (!scriptInterface) {
-		scriptInterface = new NpcScriptInterface();
-		scriptInterface->loadNpcLib("data/npc/lib/npc.lua");
-	}
-
 	loaded = loadFromXml();
 	return loaded;
 }
@@ -80,8 +70,7 @@ void Npc::reset()
 	focusCreature = 0;
 	speechBubble = SPEECHBUBBLE_NONE;
 
-	delete npcEventHandler;
-	npcEventHandler = nullptr;
+	npcEventHandler.reset();
 
 	parameters.clear();
 	shopPlayerSet.clear();
@@ -96,7 +85,8 @@ void Npc::reload()
 	SpectatorVec players;
 	g_game.map.getSpectators(players, getPosition(), true, true);
 	for (const auto& player : players) {
-		spectators.insert(player->getPlayer());
+		assert(dynamic_cast<Player*>(player) != nullptr);
+		spectators.insert(static_cast<Player*>(player));
 	}
 
 	const bool hasSpectators = !spectators.empty();
@@ -207,12 +197,11 @@ bool Npc::loadFromXml()
 
 	pugi::xml_attribute scriptFile = npcNode.attribute("script");
 	if (scriptFile) {
-		npcEventHandler = new NpcEventsHandler(scriptFile.as_string(), this);
-		if (!npcEventHandler->isLoaded()) {
-			delete npcEventHandler;
-			npcEventHandler = nullptr;
+		auto handler = std::make_unique<NpcEventsHandler>(scriptFile.as_string(), this);
+		if (!handler->isLoaded()) {
 			return false;
 		}
+		npcEventHandler = std::move(handler);
 	}
 	return true;
 }
@@ -234,15 +223,27 @@ std::string Npc::getDescription(int32_t) const
 	return descr;
 }
 
-void Npc::onCreatureAppear(Creature* creature, bool isLogin)
+void Npc::goToFollowCreature()
 {
-	Creature::onCreatureAppear(creature, isLogin);
+	if (!followCreature) {
+		return;
+	}
 
+	FindPathParams fpp;
+	getPathSearchParams(followCreature, fpp);
+	updateFollowCreaturePath(fpp);
+}
+
+void Npc::onCreatureAppear(Creature* creature, bool, MagicEffectClasses)
+{
 	if (creature == this) {
+		setLastPosition(getPosition());
+
 		SpectatorVec players;
 		g_game.map.getSpectators(players, getPosition(), true, true);
 		for (const auto& player : players) {
-			spectators.insert(player->getPlayer());
+			assert(dynamic_cast<Player*>(player) != nullptr);
+			spectators.insert(static_cast<Player*>(player));
 		}
 
 		const bool hasSpectators = !spectators.empty();
@@ -354,7 +355,7 @@ void Npc::doSayToPlayer(Player* player, const std::string& text)
 	}
 }
 
-void Npc::onPlayerTrade(Player* player, int32_t callback, uint16_t itemId, uint8_t count, uint8_t amount,
+void Npc::onPlayerTrade(Player* player, int32_t callback, uint16_t itemId, uint8_t count, uint16_t amount,
                         bool ignore /* = false*/, bool inBackpacks /* = false*/)
 {
 	if (npcEventHandler) {
@@ -447,34 +448,16 @@ bool Npc::canWalkTo(const Position& fromPos, Direction dir) const
 	return true;
 }
 
-bool Npc::getRandomStep(Direction& dir) const
+bool Npc::getRandomStep(Direction& direction) const
 {
-	std::vector<Direction> dirList;
-	dirList.reserve(4);
-
 	const Position& creaturePos = getPosition();
-	if (canWalkTo(creaturePos, DIRECTION_NORTH)) {
-		dirList.push_back(DIRECTION_NORTH);
+	for (Direction dir : getShuffleDirections()) {
+		if (canWalkTo(creaturePos, dir)) {
+			direction = dir;
+			return true;
+		}
 	}
-
-	if (canWalkTo(creaturePos, DIRECTION_SOUTH)) {
-		dirList.push_back(DIRECTION_SOUTH);
-	}
-
-	if (canWalkTo(creaturePos, DIRECTION_EAST)) {
-		dirList.push_back(DIRECTION_EAST);
-	}
-
-	if (canWalkTo(creaturePos, DIRECTION_WEST)) {
-		dirList.push_back(DIRECTION_WEST);
-	}
-
-	if (dirList.empty()) {
-		return false;
-	}
-
-	dir = dirList[uniform_random(0, dirList.size() - 1)];
-	return true;
+	return false;
 }
 
 bool Npc::doMoveTo(const Position& pos, int32_t minTargetDist /* = 1*/, int32_t maxTargetDist /* = 1*/,
@@ -492,8 +475,8 @@ void Npc::turnToCreature(Creature* creature)
 {
 	const Position& creaturePos = creature->getPosition();
 	const Position& myPos = getPosition();
-	const auto dx = Position::getOffsetX(myPos, creaturePos);
-	const auto dy = Position::getOffsetY(myPos, creaturePos);
+	const auto dx = myPos.getOffsetX(creaturePos);
+	const auto dy = myPos.getOffsetY(creaturePos);
 
 	float tan;
 	if (dx != 0) {
@@ -543,8 +526,6 @@ void Npc::closeAllShopWindows()
 	}
 }
 
-NpcScriptInterface* Npc::getScriptInterface() { return scriptInterface; }
-
 NpcScriptInterface::NpcScriptInterface() : LuaScriptInterface("Npc interface")
 {
 	libLoaded = false;
@@ -553,15 +534,15 @@ NpcScriptInterface::NpcScriptInterface() : LuaScriptInterface("Npc interface")
 
 bool NpcScriptInterface::initState()
 {
-	luaState = g_luaEnvironment.getLuaState();
-	if (!luaState) {
+	L = g_luaEnvironment.getLuaState();
+	if (!L) {
 		return false;
 	}
 
 	registerFunctions();
 
-	lua_newtable(luaState);
-	eventTableRef = luaL_ref(luaState, LUA_REGISTRYINDEX);
+	lua_newtable(L);
+	eventTableRef = luaL_ref(L, LUA_REGISTRYINDEX);
 	runningEventId = EVENT_ID_USER;
 	return true;
 }
@@ -591,38 +572,38 @@ bool NpcScriptInterface::loadNpcLib(const std::string& file)
 void NpcScriptInterface::registerFunctions()
 {
 	// npc exclusive functions
-	lua_register(luaState, "selfSay", NpcScriptInterface::luaActionSay);
-	lua_register(luaState, "selfMove", NpcScriptInterface::luaActionMove);
-	lua_register(luaState, "selfMoveTo", NpcScriptInterface::luaActionMoveTo);
-	lua_register(luaState, "selfTurn", NpcScriptInterface::luaActionTurn);
-	lua_register(luaState, "selfFollow", NpcScriptInterface::luaActionFollow);
-	lua_register(luaState, "getDistanceTo", NpcScriptInterface::luagetDistanceTo);
-	lua_register(luaState, "doNpcSetCreatureFocus", NpcScriptInterface::luaSetNpcFocus);
-	lua_register(luaState, "getNpcCid", NpcScriptInterface::luaGetNpcCid);
-	lua_register(luaState, "getNpcParameter", NpcScriptInterface::luaGetNpcParameter);
-	lua_register(luaState, "openShopWindow", NpcScriptInterface::luaOpenShopWindow);
-	lua_register(luaState, "closeShopWindow", NpcScriptInterface::luaCloseShopWindow);
-	lua_register(luaState, "doSellItem", NpcScriptInterface::luaDoSellItem);
+	lua_register(L, "selfSay", NpcScriptInterface::luaActionSay);
+	lua_register(L, "selfMove", NpcScriptInterface::luaActionMove);
+	lua_register(L, "selfMoveTo", NpcScriptInterface::luaActionMoveTo);
+	lua_register(L, "selfTurn", NpcScriptInterface::luaActionTurn);
+	lua_register(L, "selfFollow", NpcScriptInterface::luaActionFollow);
+	lua_register(L, "getDistanceTo", NpcScriptInterface::luagetDistanceTo);
+	lua_register(L, "doNpcSetCreatureFocus", NpcScriptInterface::luaSetNpcFocus);
+	lua_register(L, "getNpcCid", NpcScriptInterface::luaGetNpcCid);
+	lua_register(L, "getNpcParameter", NpcScriptInterface::luaGetNpcParameter);
+	lua_register(L, "openShopWindow", NpcScriptInterface::luaOpenShopWindow);
+	lua_register(L, "closeShopWindow", NpcScriptInterface::luaCloseShopWindow);
+	lua_register(L, "doSellItem", NpcScriptInterface::luaDoSellItem);
 
 	// metatable
-	registerMethod("Npc", "getParameter", NpcScriptInterface::luaNpcGetParameter);
-	registerMethod("Npc", "setFocus", NpcScriptInterface::luaNpcSetFocus);
+	tfs::lua::registerMethod(L, "Npc", "getParameter", NpcScriptInterface::luaNpcGetParameter);
+	tfs::lua::registerMethod(L, "Npc", "setFocus", NpcScriptInterface::luaNpcSetFocus);
 
-	registerMethod("Npc", "openShopWindow", NpcScriptInterface::luaNpcOpenShopWindow);
-	registerMethod("Npc", "closeShopWindow", NpcScriptInterface::luaNpcCloseShopWindow);
+	tfs::lua::registerMethod(L, "Npc", "openShopWindow", NpcScriptInterface::luaNpcOpenShopWindow);
+	tfs::lua::registerMethod(L, "Npc", "closeShopWindow", NpcScriptInterface::luaNpcCloseShopWindow);
 }
 
 int NpcScriptInterface::luaActionSay(lua_State* L)
 {
 	// selfSay(words[, target])
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (!npc) {
 		return 0;
 	}
 
-	const std::string& text = getString(L, 1);
+	const std::string& text = tfs::lua::getString(L, 1);
 	if (lua_gettop(L) >= 2) {
-		Player* target = getPlayer(L, 2);
+		Player* target = tfs::lua::getPlayer(L, 2);
 		if (target) {
 			npc->doSayToPlayer(target, text);
 			return 0;
@@ -636,9 +617,9 @@ int NpcScriptInterface::luaActionSay(lua_State* L)
 int NpcScriptInterface::luaActionMove(lua_State* L)
 {
 	// selfMove(direction)
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (npc) {
-		g_game.internalMoveCreature(npc, getNumber<Direction>(L, 1));
+		g_game.internalMoveCreature(npc, tfs::lua::getNumber<Direction>(L, 1));
 	}
 	return 0;
 }
@@ -648,34 +629,36 @@ int NpcScriptInterface::luaActionMoveTo(lua_State* L)
 	// selfMoveTo(x, y, z[, minTargetDist = 1[, maxTargetDist = 1[, fullPathSearch = true[, clearSight = true[,
 	// maxSearchDist = 0]]]]]) selfMoveTo(position[, minTargetDist = 1[, maxTargetDist = 1[, fullPathSearch = true[,
 	// clearSight = true[, maxSearchDist = 0]]]]])
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (!npc) {
 		return 0;
 	}
 
 	Position position;
 	int32_t argsStart = 2;
-	if (isTable(L, 1)) {
-		position = getPosition(L, 1);
+	if (lua_istable(L, 1)) {
+		position = tfs::lua::getPosition(L, 1);
 	} else {
-		position.x = getNumber<uint16_t>(L, 1);
-		position.y = getNumber<uint16_t>(L, 2);
-		position.z = getNumber<uint8_t>(L, 3);
+		position.x = tfs::lua::getNumber<uint16_t>(L, 1);
+		position.y = tfs::lua::getNumber<uint16_t>(L, 2);
+		position.z = tfs::lua::getNumber<uint8_t>(L, 3);
 		argsStart = 4;
 	}
 
-	pushBoolean(L, npc->doMoveTo(position, getNumber<int32_t>(L, argsStart, 1), getNumber<int32_t>(L, argsStart + 1, 1),
-	                             getBoolean(L, argsStart + 2, true), getBoolean(L, argsStart + 3, true),
-	                             getNumber<int32_t>(L, argsStart + 4, 0)));
+	tfs::lua::pushBoolean(
+	    L,
+	    npc->doMoveTo(position, tfs::lua::getNumber<int32_t>(L, argsStart, 1),
+	                  tfs::lua::getNumber<int32_t>(L, argsStart + 1, 1), tfs::lua::getBoolean(L, argsStart + 2, true),
+	                  tfs::lua::getBoolean(L, argsStart + 3, true), tfs::lua::getNumber<int32_t>(L, argsStart + 4, 0)));
 	return 1;
 }
 
 int NpcScriptInterface::luaActionTurn(lua_State* L)
 {
 	// selfTurn(direction)
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (npc) {
-		g_game.internalCreatureTurn(npc, getNumber<Direction>(L, 1));
+		g_game.internalCreatureTurn(npc, tfs::lua::getNumber<Direction>(L, 1));
 	}
 	return 0;
 }
@@ -683,33 +666,40 @@ int NpcScriptInterface::luaActionTurn(lua_State* L)
 int NpcScriptInterface::luaActionFollow(lua_State* L)
 {
 	// selfFollow(player)
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (!npc) {
-		pushBoolean(L, false);
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	pushBoolean(L, npc->setFollowCreature(getPlayer(L, 1)));
+	auto followedPlayer = tfs::lua::getPlayer(L, 1);
+	if (followedPlayer) {
+		npc->setFollowCreature(followedPlayer);
+		tfs::lua::pushBoolean(L, npc->canFollowCreature(followedPlayer));
+	} else {
+		npc->removeFollowCreature();
+		tfs::lua::pushBoolean(L, true);
+	}
 	return 1;
 }
 
 int NpcScriptInterface::luagetDistanceTo(lua_State* L)
 {
 	// getDistanceTo(uid)
-	ScriptEnvironment* env = getScriptEnv();
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
 
 	Npc* npc = env->getNpc();
 	if (!npc) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_THING_NOT_FOUND));
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_THING_NOT_FOUND));
 		lua_pushnil(L);
 		return 1;
 	}
 
-	uint32_t uid = getNumber<uint32_t>(L, -1);
+	uint32_t uid = tfs::lua::getNumber<uint32_t>(L, -1);
 
 	Thing* thing = env->getThingByUID(uid);
 	if (!thing) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_THING_NOT_FOUND));
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_THING_NOT_FOUND));
 		lua_pushnil(L);
 		return 1;
 	}
@@ -717,11 +707,9 @@ int NpcScriptInterface::luagetDistanceTo(lua_State* L)
 	const Position& thingPos = thing->getPosition();
 	const Position& npcPos = npc->getPosition();
 	if (npcPos.z != thingPos.z) {
-		lua_pushnumber(L, -1);
+		tfs::lua::pushNumber(L, -1);
 	} else {
-		int32_t dist =
-		    std::max<int32_t>(Position::getDistanceX(npcPos, thingPos), Position::getDistanceY(npcPos, thingPos));
-		lua_pushnumber(L, dist);
+		tfs::lua::pushNumber(L, std::max(npcPos.getDistanceX(thingPos), npcPos.getDistanceY(thingPos)));
 	}
 	return 1;
 }
@@ -729,9 +717,9 @@ int NpcScriptInterface::luagetDistanceTo(lua_State* L)
 int NpcScriptInterface::luaSetNpcFocus(lua_State* L)
 {
 	// doNpcSetCreatureFocus(cid)
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (npc) {
-		npc->setCreatureFocus(getCreature(L, -1));
+		npc->setCreatureFocus(tfs::lua::getCreature(L, -1));
 	}
 	return 0;
 }
@@ -739,9 +727,9 @@ int NpcScriptInterface::luaSetNpcFocus(lua_State* L)
 int NpcScriptInterface::luaGetNpcCid(lua_State* L)
 {
 	// getNpcCid()
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (npc) {
-		lua_pushnumber(L, npc->getID());
+		tfs::lua::pushNumber(L, npc->getID());
 	} else {
 		lua_pushnil(L);
 	}
@@ -751,17 +739,17 @@ int NpcScriptInterface::luaGetNpcCid(lua_State* L)
 int NpcScriptInterface::luaGetNpcParameter(lua_State* L)
 {
 	// getNpcParameter(paramKey)
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (!npc) {
 		lua_pushnil(L);
 		return 1;
 	}
 
-	std::string paramKey = getString(L, -1);
+	std::string paramKey = tfs::lua::getString(L, -1);
 
 	auto it = npc->parameters.find(paramKey);
 	if (it != npc->parameters.end()) {
-		LuaScriptInterface::pushString(L, it->second);
+		tfs::lua::pushString(L, it->second);
 	} else {
 		lua_pushnil(L);
 	}
@@ -772,24 +760,24 @@ int NpcScriptInterface::luaOpenShopWindow(lua_State* L)
 {
 	// openShopWindow(cid, items, onBuy callback, onSell callback)
 	int32_t sellCallback;
-	if (lua_isfunction(L, -1) == 0) {
+	if (!lua_isfunction(L, -1)) {
 		sellCallback = -1;
 		lua_pop(L, 1); // skip it - use default value
 	} else {
-		sellCallback = popCallback(L);
+		sellCallback = tfs::lua::popCallback(L);
 	}
 
 	int32_t buyCallback;
-	if (lua_isfunction(L, -1) == 0) {
+	if (!lua_isfunction(L, -1)) {
 		buyCallback = -1;
 		lua_pop(L, 1); // skip it - use default value
 	} else {
-		buyCallback = popCallback(L);
+		buyCallback = tfs::lua::popCallback(L);
 	}
 
-	if (lua_istable(L, -1) == 0) {
-		reportError(__FUNCTION__, "item list is not a table.");
-		pushBoolean(L, false);
+	if (!lua_istable(L, -1)) {
+		reportErrorFunc(L, "item list is not a table.");
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
@@ -799,36 +787,36 @@ int NpcScriptInterface::luaOpenShopWindow(lua_State* L)
 		const auto tableIndex = lua_gettop(L);
 		ShopInfo item;
 
-		item.itemId = getField<uint32_t>(L, tableIndex, "id");
-		item.subType = getField<int32_t>(L, tableIndex, "subType");
+		item.itemId = tfs::lua::getField<uint32_t>(L, tableIndex, "id");
+		item.subType = tfs::lua::getField<int32_t>(L, tableIndex, "subType");
 		if (item.subType == 0) {
-			item.subType = getField<int32_t>(L, tableIndex, "subtype");
+			item.subType = tfs::lua::getField<int32_t>(L, tableIndex, "subtype");
 			lua_pop(L, 1);
 		}
 
-		item.buyPrice = getField<int64_t>(L, tableIndex, "buy");
-		item.sellPrice = getField<int64_t>(L, tableIndex, "sell");
-		item.realName = getFieldString(L, tableIndex, "name");
+		item.buyPrice = tfs::lua::getField<int64_t>(L, tableIndex, "buy");
+		item.sellPrice = tfs::lua::getField<int64_t>(L, tableIndex, "sell");
+		item.realName = tfs::lua::getFieldString(L, tableIndex, "name");
 
 		items.push_back(item);
 		lua_pop(L, 6);
 	}
 	lua_pop(L, 1);
 
-	Player* player = getPlayer(L, -1);
+	Player* player = tfs::lua::getPlayer(L, -1);
 	if (!player) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
 	// Close any eventual other shop window currently open.
 	player->closeShopWindow(false);
 
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (!npc) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
@@ -836,24 +824,24 @@ int NpcScriptInterface::luaOpenShopWindow(lua_State* L)
 	player->setShopOwner(npc, buyCallback, sellCallback);
 	player->openShopWindow(npc, items);
 
-	pushBoolean(L, true);
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
 int NpcScriptInterface::luaCloseShopWindow(lua_State* L)
 {
 	// closeShopWindow(cid)
-	Npc* npc = getScriptEnv()->getNpc();
+	Npc* npc = tfs::lua::getScriptEnv()->getNpc();
 	if (!npc) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	Player* player = getPlayer(L, 1);
+	Player* player = tfs::lua::getPlayer(L, 1);
 	if (!player) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
@@ -878,40 +866,40 @@ int NpcScriptInterface::luaCloseShopWindow(lua_State* L)
 		npc->removeShopPlayer(player);
 	}
 
-	pushBoolean(L, true);
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
 int NpcScriptInterface::luaDoSellItem(lua_State* L)
 {
 	// doSellItem(cid, itemid, amount, <optional> subtype, <optional> actionid, <optional: default: 1> canDropOnMap)
-	Player* player = getPlayer(L, 1);
+	Player* player = tfs::lua::getPlayer(L, 1);
 	if (!player) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
 	uint32_t sellCount = 0;
 
-	uint32_t itemId = getNumber<uint32_t>(L, 2);
-	uint32_t amount = getNumber<uint32_t>(L, 3);
+	uint32_t itemId = tfs::lua::getNumber<uint32_t>(L, 2);
+	uint32_t amount = tfs::lua::getNumber<uint32_t>(L, 3);
 	uint32_t subType;
 
-	int32_t n = getNumber<int32_t>(L, 4, -1);
+	int32_t n = tfs::lua::getNumber<int32_t>(L, 4, -1);
 	if (n != -1) {
 		subType = n;
 	} else {
 		subType = 1;
 	}
 
-	uint32_t actionId = getNumber<uint32_t>(L, 5, 0);
-	bool canDropOnMap = getBoolean(L, 6, true);
+	uint32_t actionId = tfs::lua::getNumber<uint32_t>(L, 5, 0);
+	bool canDropOnMap = tfs::lua::getBoolean(L, 6, true);
 
 	const ItemType& it = Item::items[itemId];
 	if (it.stackable) {
 		while (amount > 0) {
-			int32_t stackCount = std::min<int32_t>(100, amount);
+			int32_t stackCount = std::min<int32_t>(ITEM_STACK_SIZE, amount);
 			Item* item = Item::CreateItem(it.id, stackCount);
 			if (item && actionId != 0) {
 				item->setActionId(actionId);
@@ -919,7 +907,7 @@ int NpcScriptInterface::luaDoSellItem(lua_State* L)
 
 			if (g_game.internalPlayerAddItem(player, item, canDropOnMap) != RETURNVALUE_NOERROR) {
 				delete item;
-				lua_pushnumber(L, sellCount);
+				tfs::lua::pushNumber(L, sellCount);
 				return 1;
 			}
 
@@ -935,7 +923,7 @@ int NpcScriptInterface::luaDoSellItem(lua_State* L)
 
 			if (g_game.internalPlayerAddItem(player, item, canDropOnMap) != RETURNVALUE_NOERROR) {
 				delete item;
-				lua_pushnumber(L, sellCount);
+				tfs::lua::pushNumber(L, sellCount);
 				return 1;
 			}
 
@@ -943,19 +931,19 @@ int NpcScriptInterface::luaDoSellItem(lua_State* L)
 		}
 	}
 
-	lua_pushnumber(L, sellCount);
+	tfs::lua::pushNumber(L, sellCount);
 	return 1;
 }
 
 int NpcScriptInterface::luaNpcGetParameter(lua_State* L)
 {
 	// npc:getParameter(key)
-	const std::string& key = getString(L, 2);
-	Npc* npc = getUserdata<Npc>(L, 1);
+	const std::string& key = tfs::lua::getString(L, 2);
+	Npc* npc = tfs::lua::getUserdata<Npc>(L, 1);
 	if (npc) {
 		auto it = npc->parameters.find(key);
 		if (it != npc->parameters.end()) {
-			pushString(L, it->second);
+			tfs::lua::pushString(L, it->second);
 		} else {
 			lua_pushnil(L);
 		}
@@ -968,11 +956,11 @@ int NpcScriptInterface::luaNpcGetParameter(lua_State* L)
 int NpcScriptInterface::luaNpcSetFocus(lua_State* L)
 {
 	// npc:setFocus(creature)
-	Creature* creature = getCreature(L, 2);
-	Npc* npc = getUserdata<Npc>(L, 1);
+	Creature* creature = tfs::lua::getCreature(L, 2);
+	Npc* npc = tfs::lua::getUserdata<Npc>(L, 1);
 	if (npc) {
 		npc->setCreatureFocus(creature);
-		pushBoolean(L, true);
+		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
 	}
@@ -982,33 +970,33 @@ int NpcScriptInterface::luaNpcSetFocus(lua_State* L)
 int NpcScriptInterface::luaNpcOpenShopWindow(lua_State* L)
 {
 	// npc:openShopWindow(cid, items, buyCallback, sellCallback)
-	if (!isTable(L, 3)) {
+	if (!lua_istable(L, 3)) {
 		reportErrorFunc(L, "item list is not a table.");
-		pushBoolean(L, false);
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	Player* player = getPlayer(L, 2);
+	Player* player = tfs::lua::getPlayer(L, 2);
 	if (!player) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	Npc* npc = getUserdata<Npc>(L, 1);
+	Npc* npc = tfs::lua::getUserdata<Npc>(L, 1);
 	if (!npc) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
 	int32_t sellCallback = -1;
-	if (LuaScriptInterface::isFunction(L, 5)) {
+	if (lua_isfunction(L, 5)) {
 		sellCallback = luaL_ref(L, LUA_REGISTRYINDEX);
 	}
 
 	int32_t buyCallback = -1;
-	if (LuaScriptInterface::isFunction(L, 4)) {
+	if (lua_isfunction(L, 4)) {
 		buyCallback = luaL_ref(L, LUA_REGISTRYINDEX);
 	}
 
@@ -1019,16 +1007,16 @@ int NpcScriptInterface::luaNpcOpenShopWindow(lua_State* L)
 		const auto tableIndex = lua_gettop(L);
 		ShopInfo item;
 
-		item.itemId = getField<uint32_t>(L, tableIndex, "id");
-		item.subType = getField<int32_t>(L, tableIndex, "subType");
+		item.itemId = tfs::lua::getField<uint32_t>(L, tableIndex, "id");
+		item.subType = tfs::lua::getField<int32_t>(L, tableIndex, "subType");
 		if (item.subType == 0) {
-			item.subType = getField<int32_t>(L, tableIndex, "subtype");
+			item.subType = tfs::lua::getField<int32_t>(L, tableIndex, "subtype");
 			lua_pop(L, 1);
 		}
 
-		item.buyPrice = getField<int64_t>(L, tableIndex, "buy");
-		item.sellPrice = getField<int64_t>(L, tableIndex, "sell");
-		item.realName = getFieldString(L, tableIndex, "name");
+		item.buyPrice = tfs::lua::getField<int64_t>(L, tableIndex, "buy");
+		item.sellPrice = tfs::lua::getField<int64_t>(L, tableIndex, "sell");
+		item.realName = tfs::lua::getFieldString(L, tableIndex, "name");
 
 		items.push_back(item);
 		lua_pop(L, 6);
@@ -1041,24 +1029,24 @@ int NpcScriptInterface::luaNpcOpenShopWindow(lua_State* L)
 	player->setShopOwner(npc, buyCallback, sellCallback);
 	player->openShopWindow(npc, items);
 
-	pushBoolean(L, true);
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
 int NpcScriptInterface::luaNpcCloseShopWindow(lua_State* L)
 {
 	// npc:closeShopWindow(player)
-	Player* player = getPlayer(L, 2);
+	Player* player = tfs::lua::getPlayer(L, 2);
 	if (!player) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	Npc* npc = getUserdata<Npc>(L, 1);
+	Npc* npc = tfs::lua::getUserdata<Npc>(L, 1);
 	if (!npc) {
-		reportErrorFunc(L, getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
-		pushBoolean(L, false);
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_CREATURE_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
@@ -1080,13 +1068,19 @@ int NpcScriptInterface::luaNpcCloseShopWindow(lua_State* L)
 		npc->removeShopPlayer(player);
 	}
 
-	pushBoolean(L, true);
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
 NpcEventsHandler::NpcEventsHandler(const std::string& file, Npc* npc) :
-    npc(npc), scriptInterface(npc->getScriptInterface())
+    scriptInterface(std::make_unique<NpcScriptInterface>()), npc(npc)
 {
+	if (!scriptInterface->loadNpcLib("data/npc/lib/npc.lua")) {
+		std::cout << "[Warning - NpcLib::NpcLib] Can not load lib: " << file << std::endl;
+		std::cout << scriptInterface->getLastLuaError() << std::endl;
+		return;
+	}
+
 	loaded = scriptInterface->loadFile("data/npc/scripts/" + file, npc) == 0;
 	if (!loaded) {
 		std::cout << "[Warning - NpcScript::NpcScript] Can not load script: " << file << std::endl;
@@ -1111,19 +1105,19 @@ void NpcEventsHandler::onCreatureAppear(Creature* creature)
 	}
 
 	// onCreatureAppear(creature)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onCreatureAppear] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(creatureAppearEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(creatureAppearEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
 	scriptInterface->pushFunction(creatureAppearEvent);
-	LuaScriptInterface::pushUserdata<Creature>(L, creature);
-	LuaScriptInterface::setCreatureMetatable(L, -1, creature);
+	tfs::lua::pushUserdata(L, creature);
+	tfs::lua::setCreatureMetatable(L, -1, creature);
 	scriptInterface->callFunction(1);
 }
 
@@ -1134,19 +1128,19 @@ void NpcEventsHandler::onCreatureDisappear(Creature* creature)
 	}
 
 	// onCreatureDisappear(creature)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onCreatureDisappear] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(creatureDisappearEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(creatureDisappearEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
 	scriptInterface->pushFunction(creatureDisappearEvent);
-	LuaScriptInterface::pushUserdata<Creature>(L, creature);
-	LuaScriptInterface::setCreatureMetatable(L, -1, creature);
+	tfs::lua::pushUserdata(L, creature);
+	tfs::lua::setCreatureMetatable(L, -1, creature);
 	scriptInterface->callFunction(1);
 }
 
@@ -1157,21 +1151,21 @@ void NpcEventsHandler::onCreatureMove(Creature* creature, const Position& oldPos
 	}
 
 	// onCreatureMove(creature, oldPos, newPos)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onCreatureMove] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(creatureMoveEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(creatureMoveEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
 	scriptInterface->pushFunction(creatureMoveEvent);
-	LuaScriptInterface::pushUserdata<Creature>(L, creature);
-	LuaScriptInterface::setCreatureMetatable(L, -1, creature);
-	LuaScriptInterface::pushPosition(L, oldPos);
-	LuaScriptInterface::pushPosition(L, newPos);
+	tfs::lua::pushUserdata(L, creature);
+	tfs::lua::setCreatureMetatable(L, -1, creature);
+	tfs::lua::pushPosition(L, oldPos);
+	tfs::lua::pushPosition(L, newPos);
 	scriptInterface->callFunction(3);
 }
 
@@ -1182,25 +1176,25 @@ void NpcEventsHandler::onCreatureSay(Creature* creature, SpeakClasses type, cons
 	}
 
 	// onCreatureSay(creature, type, msg)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onCreatureSay] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(creatureSayEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(creatureSayEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
 	scriptInterface->pushFunction(creatureSayEvent);
-	LuaScriptInterface::pushUserdata<Creature>(L, creature);
-	LuaScriptInterface::setCreatureMetatable(L, -1, creature);
-	lua_pushnumber(L, type);
-	LuaScriptInterface::pushString(L, text);
+	tfs::lua::pushUserdata(L, creature);
+	tfs::lua::setCreatureMetatable(L, -1, creature);
+	tfs::lua::pushNumber(L, type);
+	tfs::lua::pushString(L, text);
 	scriptInterface->callFunction(3);
 }
 
-void NpcEventsHandler::onPlayerTrade(Player* player, int32_t callback, uint16_t itemId, uint8_t count, uint8_t amount,
+void NpcEventsHandler::onPlayerTrade(Player* player, int32_t callback, uint16_t itemId, uint8_t count, uint16_t amount,
                                      bool ignore, bool inBackpacks)
 {
 	if (callback == -1) {
@@ -1208,24 +1202,24 @@ void NpcEventsHandler::onPlayerTrade(Player* player, int32_t callback, uint16_t 
 	}
 
 	// onBuy(player, itemid, count, amount, ignore, inbackpacks)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onPlayerTrade] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(-1, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(-1, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
-	LuaScriptInterface::pushCallback(L, callback);
-	LuaScriptInterface::pushUserdata<Player>(L, player);
-	LuaScriptInterface::setMetatable(L, -1, "Player");
-	lua_pushnumber(L, itemId);
-	lua_pushnumber(L, count);
-	lua_pushnumber(L, amount);
-	LuaScriptInterface::pushBoolean(L, ignore);
-	LuaScriptInterface::pushBoolean(L, inBackpacks);
+	tfs::lua::pushCallback(L, callback);
+	tfs::lua::pushUserdata(L, player);
+	tfs::lua::setMetatable(L, -1, "Player");
+	tfs::lua::pushNumber(L, itemId);
+	tfs::lua::pushNumber(L, count);
+	tfs::lua::pushNumber(L, amount);
+	tfs::lua::pushBoolean(L, ignore);
+	tfs::lua::pushBoolean(L, inBackpacks);
 	scriptInterface->callFunction(6);
 }
 
@@ -1236,19 +1230,19 @@ void NpcEventsHandler::onPlayerCloseChannel(Player* player)
 	}
 
 	// onPlayerCloseChannel(player)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onPlayerCloseChannel] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(playerCloseChannelEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(playerCloseChannelEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
 	scriptInterface->pushFunction(playerCloseChannelEvent);
-	LuaScriptInterface::pushUserdata<Player>(L, player);
-	LuaScriptInterface::setMetatable(L, -1, "Player");
+	tfs::lua::pushUserdata(L, player);
+	tfs::lua::setMetatable(L, -1, "Player");
 	scriptInterface->callFunction(1);
 }
 
@@ -1259,19 +1253,19 @@ void NpcEventsHandler::onPlayerEndTrade(Player* player)
 	}
 
 	// onPlayerEndTrade(player)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onPlayerEndTrade] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(playerEndTradeEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(playerEndTradeEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	lua_State* L = scriptInterface->getLuaState();
 	scriptInterface->pushFunction(playerEndTradeEvent);
-	LuaScriptInterface::pushUserdata<Player>(L, player);
-	LuaScriptInterface::setMetatable(L, -1, "Player");
+	tfs::lua::pushUserdata(L, player);
+	tfs::lua::setMetatable(L, -1, "Player");
 	scriptInterface->callFunction(1);
 }
 
@@ -1282,13 +1276,13 @@ void NpcEventsHandler::onThink()
 	}
 
 	// onThink()
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - NpcScript::onThink] Call stack overflow" << std::endl;
 		return;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
-	env->setScriptId(thinkEvent, scriptInterface);
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(thinkEvent, scriptInterface.get());
 	env->setNpc(npc);
 
 	scriptInterface->pushFunction(thinkEvent);

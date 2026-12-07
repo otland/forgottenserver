@@ -220,8 +220,7 @@ if not Modules then
 
 	-- Greeting callback function.
 	function FocusModule.onGreet(cid, message, keywords, parameters)
-		parameters.module.npcHandler:onGreet(cid)
-		return true
+		return parameters.module.npcHandler:onGreet(cid)
 	end
 
 	-- UnGreeting callback function.
@@ -517,7 +516,6 @@ if not Modules then
 			else
 				msg = msg .. ", "
 			end
-			i = i + 1
 		end
 
 		module.npcHandler:say(msg, cid)
@@ -530,7 +528,7 @@ if not Modules then
 		yesNode = nil,
 		noNode = nil,
 		noText = "",
-		maxCount = 100,
+		maxCount = ITEM_STACK_SIZE,
 		amount = 0
 	}
 

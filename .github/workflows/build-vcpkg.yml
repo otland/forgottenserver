@@ -7,196 +7,139 @@ on:
       - v*
 
     paths:
+      - .github/workflows/build-vcpkg.yml
       - cmake/**
       - src/**
       - CMakeLists.txt
+      - CMakePresets.json
+      - vcpkg.json
 
   pull_request:
     paths:
+      - .github/workflows/build-vcpkg.yml
       - cmake/**
       - src/**
       - CMakeLists.txt
+      - CMakePresets.json
+      - vcpkg.json
+
+# A new push to a pull request supersedes the build of the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  unix:
-    name: ${{ matrix.os }}-${{ matrix.cxx }}-${{ matrix.buildtype }}-luajit=${{ matrix.luajit }}
+  build-vcpkg:
+    name: ${{ matrix.os }}-${{ matrix.buildtype }}-luajit=${{ matrix.luajit }}
     runs-on: ${{ matrix.os }}-latest
     strategy:
       fail-fast: false
-      max-parallel: 10
+      # Pushes build every combination. Pull requests build only the three that each catch something the others
+      # do not:
+      # - ubuntu-Debug-luajit=on: the build without unity build (missing includes) and the CodeQL analysis
+      # - ubuntu-Release-luajit=off: Lua instead of LuaJIT
+      # - windows-Release-luajit=on: MSVC, configured like the release binaries
+      # macOS runners queue for about an hour and often are never assigned, so macOS is only built on pushes (and
+      # by the release workflow).
       matrix:
-        name: [ubuntu-gcc, ubuntu-clang, macos-clang]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu", "windows"]' || '["ubuntu", "macos", "windows"]') }}
         buildtype: [Debug, Release]
         luajit: [on, off]
-        include:
-          - name: ubuntu-gcc
-            os: ubuntu
-            cxx: g++
-            cc: gcc
-            triplet: x64-linux
-            packages: >
-              boost-asio boost-iostreams boost-system boost-filesystem boost-variant boost-lockfree
-              lua libmariadb pugixml cryptopp fmt
-          - name: ubuntu-clang
-            os: ubuntu
-            cxx: clang++
-            cc: clang
-            triplet: x64-linux
-            packages: >
-              boost-asio boost-iostreams boost-system boost-filesystem boost-variant boost-lockfree
-              lua libmariadb pugixml cryptopp fmt
-          - name: macos-clang
-            os: macos
-            cxx: clang++
-            cc: clang
-            triplet: x64-osx
-            packages: >
-              boost-asio boost-iostreams boost-system boost-filesystem boost-variant boost-lockfree
-              lua libmariadb pugixml cryptopp fmt
-        exclude:
-          - name: ubuntu-clang
-            buildtype: Release
-          - name: ubuntu-clang
-            luajit: off
-          - name: macos-clang
-            luajit: off
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu", "buildtype":"Debug", "luajit":"off"}, {"os":"ubuntu", "buildtype":"Release", "luajit":"on"}, {"os":"windows", "buildtype":"Debug"}, {"os":"windows", "buildtype":"Release", "luajit":"off"}]' || '[]') }}
+
+    env:
+      VCPKG_BUILD_TYPE: release
 
     steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
 
-      - name: Get latest CMake
-        # Using 'latest' branch, the latest CMake is installed.
+      # ubuntu-latest defaults to GCC 13, which lacks the C++23 support the
+      # tree needs, so pick the GCC 14 the image also ships. macOS builds
+      # with the Xcode clang instead: Homebrew's GCC cannot parse the macOS
+      # 26 SDK headers (mach/message.h uses clang-only static_assert
+      # macros), so every dependency that touches them fails to compile.
+      - run: echo CXX=g++-14 >> "$GITHUB_ENV"
+        if: ${{ matrix.os == 'ubuntu' }}
+
+      - name: Get CMake 4.4
+        # Pinned to 4.4: CMake 4.5 fails to configure boost-locale 1.92 from vcpkg
+        # (source_group TREE error). Unpin once the vcpkg baseline has a fixed Boost.
         uses: lukka/get-cmake@latest
-
-      - name: Ubuntu - install luajit, remove libmysqlclient-dev
-        run: |
-          sudo apt-get install libluajit-5.1-dev
-          sudo apt-get remove -y libmysqlclient-dev
-        if: contains( matrix.os, 'ubuntu')
-
-      - name: MacOS - install luajit pkgconfig
-        run: brew install luajit pkgconfig
-        if: contains( matrix.os, 'macos')
-
-      - name: Set Environment vars
-        run: |
-          echo "CXX=${{ matrix.cxx }}" >> $GITHUB_ENV
-          echo "CC=${{ matrix.cc }}" >> $GITHUB_ENV
+        with:
+          cmakeVersion: "~4.4.0"
 
       - name: Run vcpkg
-        uses: lukka/run-vcpkg@v7
+        uses: lukka/run-vcpkg@v11
+
+      # Configure before CodeQL starts tracing. The vcpkg toolchain builds the
+      # dependencies from source during project(), and everything compiled inside
+      # the tracing window ends up in the CodeQL database.
+      # The unity build is disabled on the CodeQL leg so that alerts are reported
+      # against src/*.cpp instead of the generated Unity/unity_*.cxx files.
+      - name: Configure with CMake
+        uses: lukka/run-cmake@v10
         with:
-          vcpkgArguments: ${{ matrix.packages }}
-          vcpkgDirectory: ${{ runner.workspace }}/vcpkg/
-          vcpkgTriplet: ${{ matrix.triplet }}
-          appendedCacheKey: ${{ matrix.name }}${{ matrix.buildtype }}${{ matrix.luajit }}
-          vcpkgGitCommitId: 5568f110b509a9fd90711978a7cb76bae75bb092
+          configurePreset: vcpkg
+          configurePresetAdditionalArgs: "['-DUSE_LUAJIT=${{ matrix.luajit }}', '-DENABLE_UNITY_BUILD=${{ (matrix.os == 'ubuntu' && matrix.buildtype == 'Debug') && 'OFF' || 'ON' }}']"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: cpp
+          # For more details on CodeQL's query packs, refer to: https://docs.github.com/en/code-security/code-scanning/automatically-scanning-your-code-for-vulnerabilities-and-errors/configuring-code-scanning#using-queries-in-ql-packs
+          queries: +security-extended,security-and-quality
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
 
       - name: Build with CMake
-        uses: lukka/run-cmake@v3
+        uses: lukka/run-cmake@v10
         with:
-          useVcpkgToolchainFile: true
-          buildDirectory: ${{ runner.workspace }}/build
-          cmakeListsOrSettingsJson: CMakeListsTxtAdvanced
-          cmakeAppendedArgs: '-G Ninja -DCMAKE_BUILD_TYPE="${{ matrix.buildtype }}" -DUSE_LUAJIT="${{ matrix.luajit }}"'
+          buildPreset: vcpkg
+          buildPresetAdditionalArgs: "['--config', '${{ matrix.buildtype }}']"
 
-      - name: dir
-        run: find $RUNNER_WORKSPACE
-        shell: bash
-
-      - name: Upload artifact binary
-        uses: actions/upload-artifact@v2
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v4
         with:
-          name: tfs-${{ matrix.name }}-${{ matrix.buildtype }}-luajit=${{ matrix.luajit }}-${{ github.sha }}
-          path: ${{ runner.workspace }}/build/tfs
+          category: "/language:cpp"
+          output: sarif-results
+          upload: failure-only
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
 
+      # paths-ignore has no effect on a compiled language that is analysed with a
+      # build, so the dependency headers under build/vcpkg_installed and the
+      # generated files under build/src have to be dropped from the results.
+      - name: Filter out dependency and generated code
+        uses: advanced-security/filter-sarif@v1.1
+        with:
+          patterns: |
+            +**
+            -build/**
+            -vcpkg/**
+          input: sarif-results/cpp.sarif
+          output: sarif-results/cpp.sarif
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
+
+      - name: Upload CodeQL results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: sarif-results/cpp.sarif
+          category: "/language:cpp"
+        if: ${{ matrix.os == 'ubuntu' && matrix.buildtype == 'Debug' && matrix.luajit == 'on' }}
+
+      # upload-artifact v4 and later reject a second upload to an existing
+      # artifact name, so the binaries and the datapack have to be collected
+      # into the workspace and uploaded by a single step.
+      # The vcpkg preset builds into ${sourceDir}/build, so the binary has to
+      # be pulled out before the workspace is pruned down to the datapack.
       - name: Prepare datapack contents
-        run: find . -maxdepth 1 ! -name data ! -name config.lua.dist ! -name key.pem ! -name LICENSE ! -name README.md ! -name schema.sql -exec rm -r {} \;
-        shell: bash
-
-      - name: Upload datapack contents
-        uses: actions/upload-artifact@v2
-        with:
-          name: tfs-${{ matrix.name }}-${{ matrix.buildtype }}-luajit=${{ matrix.luajit }}-${{ github.sha }}
-          path: ${{ github.workspace }}
-
-  windows:
-    name: ${{ matrix.os }}-${{ matrix.cxx }}-${{ matrix.buildtype }}-luajit=on
-    runs-on: ${{ matrix.os }}-latest
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        name: [windows-msvc]
-        buildtype: [Debug, Release]
-        include:
-          - name: windows-msvc
-            os: windows
-            cxx: cl.exe
-            cc: cl.exe
-            triplet: x64-windows
-            packages: >
-              boost-asio boost-iostreams boost-system boost-filesystem boost-variant boost-lockfree
-              lua luajit libmariadb pugixml cryptopp fmt
-
-    steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
-
-      - name: Get latest CMake
-        # Using 'latest' branch, the latest CMake is installed.
-        uses: lukka/get-cmake@latest
-
-      - name: Windows - remove C:/mysql*
-        run: rm -r -fo C:/mysql*
-
-      - name: Set Environment vars
         run: |
-          echo "CXX=${{ matrix.cxx }}" >> $GITHUB_ENV
-          echo "CC=${{ matrix.cc }}" >> $GITHUB_ENV
-
-      - name: Run vcpkg
-        uses: lukka/run-vcpkg@v7
-        with:
-          vcpkgArguments: ${{ matrix.packages }}
-          vcpkgDirectory: ${{ runner.workspace }}/vcpkg/
-          vcpkgTriplet: ${{ matrix.triplet }}
-          appendedCacheKey: ${{ matrix.name }}${{ matrix.buildtype }}${{ matrix.luajit }}
-          vcpkgGitCommitId: 5568f110b509a9fd90711978a7cb76bae75bb092
-
-      - name: Build with CMake
-        uses: lukka/run-cmake@v3
-        with:
-          useVcpkgToolchainFile: true
-          buildDirectory: ${{ runner.workspace }}/build
-          cmakeListsOrSettingsJson: CMakeListsTxtAdvanced
-          cmakeAppendedArgs: '-G Ninja -DCMAKE_BUILD_TYPE="${{ matrix.buildtype }}" -DUSE_LUAJIT="on"'
-
-      - name: dir
-        run: find $RUNNER_WORKSPACE
+          build=build/${{ matrix.buildtype }}
+          cp $build/tfs $build/tfs.exe $build/*.dll . 2>/dev/null || true
+          find . -mindepth 1 -maxdepth 1 ! -name data ! -name config.lua.dist ! -name key.pem ! -name LICENSE ! -name README.md ! -name schema.sql ! -name tfs ! -name tfs.exe ! -name '*.dll' -exec rm -r {} \;
+          [ -f tfs ] || [ -f tfs.exe ] || { echo "::error::no tfs binary found in $build"; exit 1; }
         shell: bash
 
-      - name: Upload artifact binary (exe)
-        uses: actions/upload-artifact@v2
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: tfs-${{ matrix.name }}-${{ matrix.buildtype }}-luajit=on-${{ github.sha }}
-          path: ${{ runner.workspace }}/build/tfs.exe
-
-      - name: Upload artifact binary (dlls)
-        uses: actions/upload-artifact@v2
-        with:
-          name: tfs-${{ matrix.name }}-${{ matrix.buildtype }}-luajit=on-${{ github.sha }}
-          path: ${{ runner.workspace }}/build/*.dll
-
-      - name: Prepare datapack contents
-        run: find . -maxdepth 1 ! -name data ! -name config.lua.dist ! -name key.pem ! -name LICENSE ! -name README.md ! -name schema.sql -exec rm -r {} \;
-        shell: bash
-
-      - name: Upload datapack contents
-        uses: actions/upload-artifact@v2
-        with:
-          name: tfs-${{ matrix.name }}-${{ matrix.buildtype }}-luajit=on-${{ github.sha }}
+          name: tfs-${{ matrix.os }}-${{ matrix.buildtype }}-luajit=${{ matrix.luajit }}-${{ github.sha }}
           path: ${{ github.workspace }}
