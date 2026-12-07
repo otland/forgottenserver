@@ -3872,8 +3872,13 @@ void Game::checkCreatures(size_t index)
 		if (creature->creatureCheck) {
 			if (!creature->isDead()) {
 				creature->onThink(EVENT_CREATURE_THINK_INTERVAL);
-				creature->onAttacking(EVENT_CREATURE_THINK_INTERVAL);
-				creature->executeConditions(EVENT_CREATURE_THINK_INTERVAL);
+				// onThink can remove the creature (e.g. a player kicked for being idle or by a script)
+				if (!creature->isRemoved()) {
+					creature->onAttacking(EVENT_CREATURE_THINK_INTERVAL);
+				}
+				if (!creature->isRemoved()) {
+					creature->executeConditions(EVENT_CREATURE_THINK_INTERVAL);
+				}
 			}
 			++it;
 		} else {
