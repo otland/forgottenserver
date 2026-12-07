@@ -283,6 +283,7 @@ void ScriptEnvironment::resetEnv()
 	callbackId = 0;
 	timerEvent = false;
 	interface = nullptr;
+	curNpc = nullptr;
 	localMap.clear();
 	tempResults.clear();
 
@@ -3982,6 +3983,9 @@ int LuaScriptInterface::luaAddEvent(lua_State* L)
 
 	eventDesc.function = luaL_ref(L, LUA_REGISTRYINDEX);
 	eventDesc.scriptId = tfs::lua::getScriptEnv()->getScriptId();
+	if (Npc* npc = tfs::lua::getScriptEnv()->getNpc()) {
+		eventDesc.npcId = npc->getID();
+	}
 
 	auto& lastTimerEventId = g_luaEnvironment.lastEventTimerId;
 	eventDesc.eventId = g_scheduler.addEvent(
@@ -18939,6 +18943,10 @@ void LuaEnvironment::executeTimerEvent(uint32_t eventIndex)
 		ScriptEnvironment* env = tfs::lua::getScriptEnv();
 		env->setTimerEvent();
 		env->setScriptId(timerEventDesc.scriptId, this);
+		if (timerEventDesc.npcId != 0) {
+			// nullptr if the NPC is gone
+			env->setNpc(g_game.getNpcByID(timerEventDesc.npcId));
+		}
 		callFunction(timerEventDesc.parameters.size());
 	} else {
 		std::cout << "[Error - LuaScriptInterface::executeTimerEvent] Call stack overflow\n";
