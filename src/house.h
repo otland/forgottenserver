@@ -56,6 +56,10 @@ public:
 
 	bool canUse(const Player* player);
 
+	// the id this door had in the map file, 0 if it was not loaded from the map
+	uint16_t getMapId() const { return mapId; }
+	void setMapId(uint16_t id) { mapId = id; }
+
 	void setAccessList(std::string_view textlist);
 	bool getAccessList(std::string& list) const;
 
@@ -66,6 +70,7 @@ private:
 
 	House* house = nullptr;
 	std::unique_ptr<AccessList> accessList;
+	uint16_t mapId = 0;
 	friend class House;
 };
 
