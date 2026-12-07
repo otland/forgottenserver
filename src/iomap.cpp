@@ -5,6 +5,8 @@
 
 #include "iomap.h"
 
+#include "bed.h"
+#include "house.h"
 #include "housetile.h"
 
 /*
@@ -30,6 +32,22 @@
         |
         |--- OTBM_ITEM_DEF (not implemented)
 */
+
+namespace {
+
+void markLoadedFromMap(Item* item)
+{
+	item->setLoadedFromMap(true);
+
+	// house tiles only save doors and beds that changed, see IOMapSerialize::saveTile
+	if (Door* door = item->getDoor()) {
+		door->setMapId(item->getID());
+	} else if (BedItem* bed = item->getBed()) {
+		bed->setMapId(item->getID());
+	}
+}
+
+} // namespace
 
 Tile* IOMap::createTile(Item*& ground, Item* item, uint16_t x, uint16_t y, uint8_t z)
 {
@@ -305,7 +323,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 						if (tile) {
 							tile->internalAddThing(item);
 							item->startDecaying();
-							item->setLoadedFromMap(true);
+							markLoadedFromMap(item);
 						} else if (item->isGroundTile()) {
 							delete ground_item;
 							ground_item = item;
@@ -313,7 +331,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 							tile = createTile(ground_item, item, x, y, z);
 							tile->internalAddThing(item);
 							item->startDecaying();
-							item->setLoadedFromMap(true);
+							markLoadedFromMap(item);
 						}
 					}
 					break;
@@ -363,7 +381,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 				if (tile) {
 					tile->internalAddThing(item);
 					item->startDecaying();
-					item->setLoadedFromMap(true);
+					markLoadedFromMap(item);
 				} else if (item->isGroundTile()) {
 					delete ground_item;
 					ground_item = item;
@@ -371,7 +389,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 					tile = createTile(ground_item, item, x, y, z);
 					tile->internalAddThing(item);
 					item->startDecaying();
-					item->setLoadedFromMap(true);
+					markLoadedFromMap(item);
 				}
 			}
 		}

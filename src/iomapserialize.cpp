@@ -233,6 +233,17 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 			continue;
 		}
 
+		// doors and beds as they are in the map are loaded from the map, saving them would override later map edits
+		if (!it.moveable && !it.forceSerialize) {
+			if (const Door* door = item->getDoor(); door && door->getMapId() == item->getID()) {
+				continue;
+			}
+
+			if (const BedItem* bed = item->getBed(); bed && bed->getMapId() == item->getID() && bed->getSleeper() == 0) {
+				continue;
+			}
+		}
+
 		items.push_front(item);
 		++count;
 	}
