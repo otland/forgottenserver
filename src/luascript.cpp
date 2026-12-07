@@ -6822,6 +6822,7 @@ int LuaScriptInterface::luaItemSetActionId(lua_State* L)
 	uint16_t actionId = tfs::lua::getNumber<uint16_t>(L, 2);
 	Item* item = tfs::lua::getUserdata<Item>(L, 1);
 	if (item) {
+		g_game.closeTradeOfChangedItem(item);
 		item->setActionId(actionId);
 		tfs::lua::pushBoolean(L, true);
 	} else {
@@ -7028,6 +7029,8 @@ int LuaScriptInterface::luaItemSetAttribute(lua_State* L)
 		return 1;
 	}
 
+	g_game.closeTradeOfChangedItem(item);
+
 	itemAttrTypes attribute;
 	if (isNumber(L, 2)) {
 		attribute = tfs::lua::getNumber<itemAttrTypes>(L, 2);
@@ -7069,6 +7072,8 @@ int LuaScriptInterface::luaItemRemoveAttribute(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
+
+	g_game.closeTradeOfChangedItem(item);
 
 	itemAttrTypes attribute;
 	if (isNumber(L, 2)) {
@@ -7128,6 +7133,8 @@ int LuaScriptInterface::luaItemSetCustomAttribute(lua_State* L)
 		return 1;
 	}
 
+	g_game.closeTradeOfChangedItem(item);
+
 	std::string key;
 	if (isNumber(L, 2)) {
 		key = std::to_string(tfs::lua::getNumber<int64_t>(L, 2));
@@ -7170,6 +7177,8 @@ int LuaScriptInterface::luaItemRemoveCustomAttribute(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
+
+	g_game.closeTradeOfChangedItem(item);
 
 	if (isNumber(L, 2)) {
 		tfs::lua::pushBoolean(L, item->removeCustomAttribute(tfs::lua::getNumber<int64_t>(L, 2)));
@@ -7360,6 +7369,8 @@ int LuaScriptInterface::luaItemSetStoreItem(lua_State* L)
 		return 1;
 	}
 
+	g_game.closeTradeOfChangedItem(item);
+
 	item->setStoreItem(tfs::lua::getBoolean(L, 2, false));
 	return 1;
 }
@@ -7384,6 +7395,8 @@ int LuaScriptInterface::luaItemSetReflect(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
+
+	g_game.closeTradeOfChangedItem(item);
 
 	Reflect reflect{
 	    tfs::lua::getField<uint16_t>(L, 3, "percent"),
@@ -7421,6 +7434,8 @@ int LuaScriptInterface::luaItemSetBoostPercent(lua_State* L)
 		lua_pushnil(L);
 		return 1;
 	}
+
+	g_game.closeTradeOfChangedItem(item);
 
 	item->setBoostPercent(tfs::lua::getNumber<CombatType_t>(L, 2), tfs::lua::getNumber<uint16_t>(L, 3));
 	tfs::lua::pushBoolean(L, true);

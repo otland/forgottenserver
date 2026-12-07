@@ -303,6 +303,8 @@ public:
 
 	bool internalStartTrade(Player* player, Player* tradePartner, Item* tradeItem);
 	void internalCloseTrade(Player* player, bool sendCancel = true);
+	// closes the trade the item, or a container holding it, is part of
+	void closeTradeOfChangedItem(const Item* item);
 	bool playerBroadcastMessage(Player* player, const std::string& text) const;
 	void broadcastMessage(const std::string& text, MessageClasses type) const;
 

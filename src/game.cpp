@@ -2988,6 +2988,34 @@ void Game::playerCloseTrade(uint32_t playerId)
 	internalCloseTrade(player);
 }
 
+void Game::closeTradeOfChangedItem(const Item* item)
+{
+	if (tradeItems.empty()) {
+		return;
+	}
+
+	for (const Thing* thing = item; thing && thing->getItem(); thing = thing->getParent()) {
+		auto it = tradeItems.find(const_cast<Item*>(thing->getItem()));
+		if (it == tradeItems.end()) {
+			continue;
+		}
+
+		Player* player = getPlayerByID(it->second);
+		if (!player) {
+			return;
+		}
+
+		// both accepted: called from onTradeAccept, right before the items are transferred
+		Player* tradePartner = player->tradePartner;
+		if (player->getTradeState() == TRADE_ACCEPT && tradePartner && tradePartner->getTradeState() == TRADE_ACCEPT) {
+			return;
+		}
+
+		internalCloseTrade(player);
+		return;
+	}
+}
+
 void Game::internalCloseTrade(Player* player, bool sendCancel /* = true*/)
 {
 	Player* tradePartner = player->tradePartner;
