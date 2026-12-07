@@ -594,6 +594,35 @@ void Player::setVarStats(stats_t stat, int32_t modifier)
 	}
 }
 
+void Player::setItemStatPercent(slots_t slot, stats_t stat, int32_t percent)
+{
+	itemStatsPercent[slot][stat] = percent;
+
+	int32_t bonus = 0;
+	if (percent != 0) {
+		bonus = static_cast<int32_t>(getDefaultStats(stat) * ((percent - 100) / 100.f));
+	}
+
+	// apply only the difference to what this slot already gives, so that the bonus is removed exactly as it was added
+	int32_t& applied = itemStatsPercentBonus[slot][stat];
+	if (bonus != applied) {
+		setVarStats(stat, bonus - applied);
+		applied = bonus;
+	}
+}
+
+void Player::updateItemStatsPercent()
+{
+	for (int32_t slot = CONST_SLOT_FIRST; slot <= CONST_SLOT_LAST; ++slot) {
+		for (int32_t stat = STAT_FIRST; stat <= STAT_LAST; ++stat) {
+			if (itemStatsPercent[slot][stat] != 0) {
+				setItemStatPercent(static_cast<slots_t>(slot), static_cast<stats_t>(stat),
+				                   itemStatsPercent[slot][stat]);
+			}
+		}
+	}
+}
+
 int32_t Player::getDefaultStats(stats_t stat) const
 {
 	switch (stat) {
@@ -1681,6 +1710,7 @@ void Player::addManaSpent(uint64_t amount)
 
 		magLevel++;
 		manaSpent = 0;
+		updateItemStatsPercent();
 
 		sendTextMessage(MESSAGE_EVENT_ADVANCE, fmt::format("You advanced to magic level {:d}.", magLevel));
 
@@ -1729,6 +1759,10 @@ void Player::removeManaSpent(uint64_t amount, bool notify /* = false*/)
 	}
 
 	manaSpent -= amount;
+
+	if (oldLevel != magLevel) {
+		updateItemStatsPercent();
+	}
 
 	uint64_t nextReqMana = vocation->getReqMana(magLevel + 1);
 	if (nextReqMana > vocation->getReqMana(magLevel)) {
@@ -1788,6 +1822,7 @@ void Player::addExperience(Creature* source, uint64_t exp, bool sendText /* = fa
 	}
 
 	if (prevLevel != level) {
+		updateItemStatsPercent();
 		health = getMaxHealth();
 		mana = getMaxMana();
 
@@ -1872,6 +1907,7 @@ void Player::removeExperience(uint64_t exp, bool sendText /* = false*/)
 	}
 
 	if (oldLevel != level) {
+		updateItemStatsPercent();
 		health = getMaxHealth();
 		mana = getMaxMana();
 
@@ -2135,6 +2171,7 @@ void Player::death(Creature* lastHitCreature)
 			}
 
 			if (oldLevel != level) {
+				updateItemStatsPercent();
 				sendTextMessage(MESSAGE_EVENT_ADVANCE,
 				                fmt::format("You were downgraded from Level {:d} to Level {:d}.", oldLevel, level));
 			}
@@ -4503,6 +4540,7 @@ bool Player::addOfflineTrainingTries(skills_t skill, uint64_t tries)
 
 			magLevel++;
 			manaSpent = 0;
+			updateItemStatsPercent();
 
 			g_creatureEvents->playerAdvance(this, SKILL_MAGLEVEL, magLevel - 1, magLevel);
 

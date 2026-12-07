@@ -8470,6 +8470,7 @@ int LuaScriptInterface::luaCreatureSetMaxHealth(lua_State* L)
 
 	Player* player = creature->getPlayer();
 	if (player) {
+		player->updateItemStatsPercent();
 		player->sendStats();
 	}
 	tfs::lua::pushBoolean(L, true);
@@ -9421,6 +9422,7 @@ int LuaScriptInterface::luaPlayerSetMaxMana(lua_State* L)
 	if (player) {
 		player->manaMax = tfs::lua::getNumber<int32_t>(L, 2);
 		player->mana = std::min<int32_t>(player->mana, player->manaMax);
+		player->updateItemStatsPercent();
 		player->sendStats();
 		tfs::lua::pushBoolean(L, true);
 	} else {
