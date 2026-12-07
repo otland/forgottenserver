@@ -14,20 +14,20 @@ constexpr Identifier wildcard = {{'\0', '\0', '\0', '\0'}};
 Loader::Loader(const std::string& fileName, const Identifier& acceptedIdentifier)
 {
 	try {
-		fileContents.open(fileName); // may throw if file does not exists
-	} catch (...) {
-		throw OTBMException(OPEN_FAILED);
+		fileContents.open(fileName);
+	} catch (const std::ios_base::failure&) {
+		throw OpenFailed{};
 	}
 
 	constexpr auto minimalSize = sizeof(Identifier) + sizeof(Node::START) + sizeof(Node::type) + sizeof(Node::END);
 	if (fileContents.size() <= minimalSize) {
-		throw OTBMException(INVALID_FILE_FORMAT);
+		throw InvalidOTBFormat{};
 	}
 
 	Identifier fileIdentifier;
 	std::copy(fileContents.begin(), fileContents.begin() + fileIdentifier.size(), fileIdentifier.begin());
 	if (fileIdentifier != acceptedIdentifier && fileIdentifier != wildcard) {
-		throw OTBMException(INVALID_FILE_FORMAT);
+		throw InvalidOTBFormat{};
 	}
 }
 
@@ -35,7 +35,7 @@ using NodeStack = std::stack<Node*, std::vector<Node*>>;
 static Node& getCurrentNode(const NodeStack& nodeStack)
 {
 	if (nodeStack.empty()) {
-		throw OTBMException(INVALID_FILE_FORMAT);
+		throw InvalidOTBFormat{};
 	}
 	return *nodeStack.top();
 }
@@ -44,7 +44,7 @@ const Node& Loader::parseTree()
 {
 	auto it = fileContents.begin() + sizeof(Identifier);
 	if (static_cast<uint8_t>(*it) != Node::START) {
-		throw OTBMException(INVALID_FILE_FORMAT);
+		throw InvalidOTBFormat{};
 	}
 	root.type = *(++it);
 	root.propsBegin = ++it;
@@ -61,7 +61,7 @@ const Node& Loader::parseTree()
 				currentNode.children.emplace_back();
 				auto& child = currentNode.children.back();
 				if (++it == fileContents.end()) {
-					throw OTBMException(INVALID_FILE_FORMAT);
+					throw InvalidOTBFormat{};
 				}
 				child.type = *it;
 				child.propsBegin = it + sizeof(Node::type);
@@ -78,7 +78,7 @@ const Node& Loader::parseTree()
 			}
 			case Node::ESCAPE: {
 				if (++it == fileContents.end()) {
-					throw OTBMException(INVALID_FILE_FORMAT);
+					throw InvalidOTBFormat{};
 				}
 				break;
 			}
@@ -88,7 +88,7 @@ const Node& Loader::parseTree()
 		}
 	}
 	if (!parseStack.empty()) {
-		throw OTBMException(INVALID_FILE_FORMAT);
+		throw InvalidOTBFormat{};
 	}
 
 	return root;

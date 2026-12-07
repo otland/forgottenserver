@@ -27,36 +27,19 @@ struct Node
 	};
 };
 
-enum OTBMExceptionType : uint8_t
+struct LoadError : std::exception
 {
-	INVALID_FILE_FORMAT,
-	OPEN_FAILED
+	const char* what() const noexcept override = 0;
 };
 
-struct OTBMException final : std::exception
+struct InvalidOTBFormat final : LoadError
 {
-	OTBMException(OTBMExceptionType t)
-	{
-		switch (t) {
-			case INVALID_FILE_FORMAT: {
-				w = "Invalid OTBM file format";
-				break;
-			}
-			case OPEN_FAILED: {
-				w = "Failed to open OTBM file";
-				break;
-			}
-			default: {
-				w = "OTBM Exception";
-				break;
-			}
-		}
-	}
+	const char* what() const noexcept override { return "Invalid OTB file format"; }
+};
 
-	const char* what() const noexcept override { return w; }
-
-private:
-	const char* w;
+struct OpenFailed final : LoadError
+{
+	const char* what() const noexcept override { return "Failed to open file"; }
 };
 
 class Loader

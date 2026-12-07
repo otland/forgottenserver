@@ -155,7 +155,7 @@ bool IOMap::loadMap(Map* map, const std::filesystem::path& fileName)
 				return false;
 			}
 		}
-	} catch (const OTB::OTBMException& err) {
+	} catch (const OTB::LoadError& err) {
 		setLastErrorString(err.what());
 		return false;
 	}
