@@ -165,9 +165,33 @@ bool Condition::executeCondition(Creature*, int32_t interval)
 	return getEndTime() >= OTSYS_TIME();
 }
 
-Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param /* = 0*/,
-                                      bool buff /* = false*/, uint32_t subId /* = 0*/, bool aggressive /* = false */)
+namespace {
+
+bool isDamageCondition(ConditionType_t type)
 {
+	switch (type) {
+		case CONDITION_POISON:
+		case CONDITION_FIRE:
+		case CONDITION_ENERGY:
+		case CONDITION_DROWN:
+		case CONDITION_FREEZING:
+		case CONDITION_DAZZLED:
+		case CONDITION_CURSED:
+		case CONDITION_BLEEDING:
+			return true;
+		default:
+			return false;
+	}
+}
+
+} // namespace
+
+Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param /* = 0*/,
+                                      bool buff /* = false*/, uint32_t subId /* = 0*/,
+                                      std::optional<bool> isAggressive /* = std::nullopt*/)
+{
+	const bool aggressive = isAggressive.value_or(isDamageCondition(type));
+
 	switch (type) {
 		case CONDITION_POISON:
 		case CONDITION_FIRE:
@@ -288,7 +312,7 @@ Condition* Condition::createCondition(PropStream& propStream)
 	}
 
 	return createCondition(static_cast<ConditionId_t>(id), static_cast<ConditionType_t>(type), ticks, 0, buff != 0,
-	                       subId, aggressive);
+	                       subId, aggressive != 0);
 }
 
 bool Condition::startCondition(Creature*)
@@ -880,6 +904,10 @@ void ConditionRegeneration::serialize(PropWriteStream& propWriteStream)
 
 bool ConditionRegeneration::executeCondition(Creature* creature, int32_t interval)
 {
+	if (!creature) {
+		return false;
+	}
+
 	internalHealthTicks += interval;
 	internalManaTicks += interval;
 
@@ -1037,6 +1065,10 @@ void ConditionSoul::serialize(PropWriteStream& propWriteStream)
 
 bool ConditionSoul::executeCondition(Creature* creature, int32_t interval)
 {
+	if (!creature) {
+		return false;
+	}
+
 	internalSoulTicks += interval;
 
 	if (Player* player = creature->getPlayer()) {
@@ -1362,6 +1394,10 @@ bool ConditionDamage::getNextDamage(int32_t& damage)
 
 bool ConditionDamage::doDamage(Creature* creature, int32_t healthChange)
 {
+	if (!creature) {
+		return false;
+	}
+
 	if (creature->isSuppress(getType()) || creature->isImmune(getType())) {
 		return false;
 	}
@@ -1409,6 +1445,9 @@ void ConditionDamage::addCondition(Creature* creature, const Condition* conditio
 
 	setTicks(condition->getTicks());
 	owner = conditionDamage.owner;
+	delayed = conditionDamage.delayed;
+	field = conditionDamage.field;
+	initDamage = conditionDamage.initDamage;
 	maxDamage = conditionDamage.maxDamage;
 	minDamage = conditionDamage.minDamage;
 	startDamage = conditionDamage.startDamage;
@@ -1433,8 +1472,9 @@ void ConditionDamage::addCondition(Creature* creature, const Condition* conditio
 		}
 
 		if (!delayed) {
-			int32_t damage;
-			if (getNextDamage(damage)) {
+			// same as startCondition: a condition with initial damage (e.g. stepping onto a field) deals it at once
+			int32_t damage = initDamage;
+			if (damage != 0 || getNextDamage(damage)) {
 				doDamage(creature, damage);
 			}
 		}
@@ -1749,6 +1789,10 @@ bool ConditionLight::startCondition(Creature* creature)
 
 bool ConditionLight::executeCondition(Creature* creature, int32_t interval)
 {
+	if (!creature) {
+		return false;
+	}
+
 	internalLightTicks += interval;
 
 	if (internalLightTicks >= lightChangeInterval) {
@@ -1978,6 +2022,10 @@ bool ConditionDrunk::setParam(ConditionParam_t param, int32_t value)
 
 bool ConditionManaShield::startCondition(Creature* creature)
 {
+	if (!creature) {
+		return false;
+	}
+
 	if (!Condition::startCondition(creature)) {
 		return false;
 	}

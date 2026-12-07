@@ -55,16 +55,16 @@ function Player:onLookInMarket(itemType)
 	end
 end
 
-function Player:onMoveItem(item, count, fromPosition, toPosition, fromCylinder, toCylinder)
+function Player:onMoveItem(item, count, fromPosition, toPosition, fromThing, toThing)
 	if hasEvent.onMoveItem then
-		return Event.onMoveItem(self, item, count, fromPosition, toPosition, fromCylinder, toCylinder)
+		return Event.onMoveItem(self, item, count, fromPosition, toPosition, fromThing, toThing)
 	end
 	return RETURNVALUE_NOERROR
 end
 
-function Player:onItemMoved(item, count, fromPosition, toPosition, fromCylinder, toCylinder)
+function Player:onItemMoved(item, count, fromPosition, toPosition, fromThing, toThing)
 	if hasEvent.onItemMoved then
-		Event.onItemMoved(self, item, count, fromPosition, toPosition, fromCylinder, toCylinder)
+		Event.onItemMoved(self, item, count, fromPosition, toPosition, fromThing, toThing)
 	end
 end
 
@@ -233,17 +233,9 @@ function Player:onGainSkillTries(skill, tries)
 end
 
 function Player:onWrapItem(item)
-	local topCylinder = item:getTopParent()
-	if not topCylinder then
-		return
-	end
-
-	local tile = Tile(topCylinder:getPosition())
-	if not tile then
-		return
-	end
-
-	local house = tile:getHouse()
+	-- only items lying on the floor, not in a container, the inventory or the store inbox
+	local tile = Tile(item:getPosition())
+	local house = tile and tile:getThingIndex(item) ~= -1 and tile:getHouse()
 	if not house then
 		self:sendCancelMessage("You can only wrap and unwrap this item inside a house.")
 		return
@@ -261,7 +253,11 @@ function Player:onWrapItem(item)
 
 	if not hasEvent.onWrapItem or Event.onWrapItem(self, item) then
 		local oldId = item:getId()
-		item:remove(1)
+		if not item:remove(1) then
+			self:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
+			return
+		end
+
 		local item = tile:addItem(wrapId)
 		if item then
 			item:setAttribute("wrapid", oldId)

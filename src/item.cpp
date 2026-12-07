@@ -248,67 +248,87 @@ void Item::setID(uint16_t newid)
 	removeAttribute(ITEM_ATTRIBUTE_CORPSEOWNER);
 
 	if (newDuration > 0 && (!prevIt.stopTime || !hasAttribute(ITEM_ATTRIBUTE_DURATION))) {
-		setDecaying(DECAYING_FALSE);
+		// An item that is decaying stays in the decay lists and goes on decaying with the new duration. Its state
+		// has to say so, or starting its decay again would add it to the lists twice.
+		if (getDecaying() != DECAYING_TRUE) {
+			setDecaying(DECAYING_FALSE);
+		}
 		setDuration(newDuration);
 	}
 }
 
-Cylinder* Item::getTopParent()
+Thing* Item::getTopParent()
 {
-	Cylinder* aux = getParent();
-	Cylinder* prevaux = dynamic_cast<Cylinder*>(this);
-	if (!aux) {
-		return prevaux;
+	auto parent = getParent();
+	auto receiver = getReceiver();
+	if (!parent) {
+		return receiver;
 	}
 
-	while (aux->hasParent()) {
-		prevaux = aux;
-		aux = aux->getParent();
+	while (parent->hasParent()) {
+		receiver = parent;
+		parent = parent->getParent();
 	}
 
-	if (prevaux) {
-		return prevaux;
+	if (receiver) {
+		return receiver;
 	}
-	return aux;
+	return parent;
 }
 
-const Cylinder* Item::getTopParent() const
+const Thing* Item::getTopParent() const
 {
-	const Cylinder* aux = getParent();
-	const Cylinder* prevaux = dynamic_cast<const Cylinder*>(this);
-	if (!aux) {
-		return prevaux;
+	auto parent = getParent();
+	auto receiver = getReceiver();
+	if (!parent) {
+		return receiver;
 	}
 
-	while (aux->hasParent()) {
-		prevaux = aux;
-		aux = aux->getParent();
+	while (parent->hasParent()) {
+		receiver = parent;
+		parent = parent->getParent();
 	}
 
-	if (prevaux) {
-		return prevaux;
+	if (receiver) {
+		return receiver;
 	}
-	return aux;
+	return parent;
 }
 
 Tile* Item::getTile()
 {
-	Cylinder* cylinder = getTopParent();
-	// get root cylinder
-	if (cylinder && cylinder->hasParent()) {
-		cylinder = cylinder->getParent();
+	auto topParent = getTopParent();
+	if (!topParent) {
+		return nullptr;
 	}
-	return dynamic_cast<Tile*>(cylinder);
+
+	if (const auto parent = topParent->getParent()) {
+		topParent = parent;
+	}
+	// A container that is not on a tile (or in one) is its own top parent: asking it for its tile again would recurse
+	// forever.
+	if (topParent == this) {
+		return nullptr;
+	}
+	return topParent->getTile();
 }
 
 const Tile* Item::getTile() const
 {
-	const Cylinder* cylinder = getTopParent();
-	// get root cylinder
-	if (cylinder && cylinder->hasParent()) {
-		cylinder = cylinder->getParent();
+	auto topParent = getTopParent();
+	if (!topParent) {
+		return nullptr;
 	}
-	return dynamic_cast<const Tile*>(cylinder);
+
+	if (const auto parent = topParent->getParent()) {
+		topParent = parent;
+	}
+	// A container that is not on a tile (or in one) is its own top parent: asking it for its tile again would recurse
+	// forever.
+	if (topParent == this) {
+		return nullptr;
+	}
+	return topParent->getTile();
 }
 
 uint16_t Item::getSubType() const
@@ -324,7 +344,18 @@ uint16_t Item::getSubType() const
 	return count;
 }
 
-const Player* Item::getHoldingPlayer() const { return dynamic_cast<const Player*>(getTopParent()); }
+const Player* Item::getHoldingPlayer() const
+{
+	const auto topParent = getTopParent();
+	if (!topParent) {
+		return nullptr;
+	}
+
+	if (const auto creature = topParent->getCreature()) {
+		return creature->getPlayer();
+	}
+	return nullptr;
+}
 
 void Item::setSubType(uint16_t n)
 {
@@ -951,12 +982,6 @@ uint32_t Item::getWeight() const
 		return weight * std::max<uint32_t>(1, getItemCount());
 	}
 	return weight;
-}
-
-std::string Item::getDescription(int32_t) const
-{
-	// item descriptions moved to lua
-	return "";
 }
 
 std::string Item::getNameDescription(const ItemType& it, const Item* item /*= nullptr*/, int32_t subType /*= -1*/,

@@ -108,9 +108,21 @@ bool Monster::canWalkOnFieldType(CombatType_t combatType) const
 
 void Monster::onAttackedCreatureDisappear(bool) { attackTicks = 0; }
 
-void Monster::onCreatureAppear(Creature* creature, bool isLogin)
+void Monster::onCreatureAppear(Creature* creature, bool, MagicEffectClasses)
 {
-	Creature::onCreatureAppear(creature, isLogin);
+	if (creature == this) {
+		setLastPosition(getPosition());
+
+		// We just spawned lets look around to see who is there.
+		if (isSummon()) {
+			isMasterInRange = canSee(getMaster()->getPosition());
+		}
+
+		updateTargetList();
+		updateIdleStatus();
+	} else {
+		onCreatureEnter(creature);
+	}
 
 	if (mType->info.creatureAppearEvent != -1) {
 		// onCreatureAppear(self, creature)
@@ -135,18 +147,6 @@ void Monster::onCreatureAppear(Creature* creature, bool isLogin)
 		if (scriptInterface->callFunction(2)) {
 			return;
 		}
-	}
-
-	if (creature == this) {
-		// We just spawned lets look around to see who is there.
-		if (isSummon()) {
-			isMasterInRange = canSee(getMaster()->getPosition());
-		}
-
-		updateTargetList();
-		updateIdleStatus();
-	} else {
-		onCreatureEnter(creature);
 	}
 }
 
@@ -297,7 +297,7 @@ void Monster::onCreatureSay(Creature* creature, SpeakClasses type, const std::st
 		tfs::lua::pushUserdata(L, creature);
 		tfs::lua::setCreatureMetatable(L, -1, creature);
 
-		lua_pushnumber(L, type);
+		tfs::lua::pushNumber(L, type);
 		tfs::lua::pushString(L, text);
 
 		scriptInterface->callVoidFunction(4);
@@ -727,7 +727,11 @@ void Monster::updateIdleStatus()
 	setIdle(idle);
 }
 
-void Monster::onAddCondition(ConditionType_t) { updateIdleStatus(); }
+void Monster::onAddCondition(ConditionType_t type)
+{
+	Creature::onAddCondition(type);
+	updateIdleStatus();
+}
 
 void Monster::onEndCondition(ConditionType_t type)
 {
@@ -759,7 +763,7 @@ void Monster::onThink(uint32_t interval)
 		tfs::lua::pushUserdata(L, this);
 		tfs::lua::setMetatable(L, -1, "Monster");
 
-		lua_pushnumber(L, interval);
+		tfs::lua::pushNumber(L, interval);
 
 		if (scriptInterface->callFunction(2)) {
 			return;
@@ -864,7 +868,7 @@ void Monster::doAttacking(uint32_t interval)
 	}
 
 	// ensure ranged creatures turn to player
-	if (!lookUpdated && lastMeleeAttack == 0) {
+	if (!lookUpdated && lastMeleeAttack == 0 && !isFleeing()) {
 		updateLookDirection();
 	}
 
@@ -1342,7 +1346,6 @@ bool Monster::getDanceStep(const Position& creaturePos, Direction& direction, bo
 	}
 
 	if (!dirList.empty()) {
-		std::shuffle(dirList.begin(), dirList.end(), getRandomGenerator());
 		direction = dirList[uniform_random(0, dirList.size() - 1)];
 		return true;
 	}
@@ -2017,6 +2020,9 @@ void Monster::getPathSearchParams(const Creature* creature, FindPathParams& fpp)
 	fpp.maxTargetDist = mType->info.targetDistance;
 
 	if (isSummon()) {
+		if (followCreature && followCreature == getMaster()) {
+			fpp.summonTargetMaster = true;
+		}
 		if (getMaster() == creature) {
 			fpp.maxTargetDist = 2;
 			fpp.fullPathSearch = true;

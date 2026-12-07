@@ -54,7 +54,8 @@ function Position:moveUpstairs()
 	local defaultPosition = self + Position.directionOffset[DIRECTION_SOUTH]
 	local toTile = Tile(defaultPosition)
 	if not toTile or not toTile:isWalkable() then
-		for direction = DIRECTION_NORTH, DIRECTION_NORTHEAST do
+		for dir = DIRECTION_NORTH, DIRECTION_NORTHEAST do
+			local direction = dir
 			if direction == DIRECTION_SOUTH then
 				direction = DIRECTION_WEST
 			end

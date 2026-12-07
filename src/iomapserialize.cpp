@@ -112,7 +112,7 @@ bool IOMapSerialize::loadContainer(PropStream& propStream, Container* container)
 	return true;
 }
 
-bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent)
+bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 {
 	uint16_t id;
 	if (!propStream.read<uint16_t>(id)) {
@@ -222,8 +222,11 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 		return;
 	}
 
-	std::forward_list<Item*> items;
-	uint16_t count = 0;
+	// Items are loaded back with Tile::internalAddThing, which appends top items after those with the same order but
+	// inserts down items at the beginning. Save top items in stack order and down items reversed so that both keep
+	// their order.
+	std::vector<Item*> items;
+	std::vector<Item*> downItems;
 	for (Item* item : *tileItems) {
 		const ItemType& it = Item::items[item->getID()];
 
@@ -233,9 +236,14 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 			continue;
 		}
 
-		items.push_front(item);
-		++count;
+		if (it.alwaysOnTop) {
+			items.push_back(item);
+		} else {
+			downItems.push_back(item);
+		}
 	}
+	items.insert(items.end(), downItems.rbegin(), downItems.rend());
+	const uint32_t count = items.size();
 
 	if (!items.empty()) {
 		const Position& tilePosition = tile->getPosition();
@@ -318,7 +326,7 @@ bool IOMapSerialize::saveHouseInfo()
 
 		std::string listText;
 		if (house->getAccessList(GUEST_LIST, listText) && !listText.empty()) {
-			if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), tfs::to_underlying(GUEST_LIST),
+			if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), std::to_underlying(GUEST_LIST),
 			                             db.escapeString(listText)))) {
 				return false;
 			}
@@ -327,7 +335,7 @@ bool IOMapSerialize::saveHouseInfo()
 		}
 
 		if (house->getAccessList(SUBOWNER_LIST, listText) && !listText.empty()) {
-			if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), tfs::to_underlying(SUBOWNER_LIST),
+			if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), std::to_underlying(SUBOWNER_LIST),
 			                             db.escapeString(listText)))) {
 				return false;
 			}

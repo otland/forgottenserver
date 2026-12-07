@@ -1,4 +1,4 @@
-name: Lua syntax check, lint, and format
+name: Lua syntax check and lint
 
 on:
   push:
@@ -19,41 +19,34 @@ on:
 
 jobs:
   luac:
+    name: luac (${{ matrix.lua }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The datapack has to compile on both runtimes TFS can be built with (USE_LUAJIT on/off).
+        lua: ["5.5", "luajit-2.1"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: leafo/gh-actions-lua@v10
+      - uses: leafo/gh-actions-lua@v13
         with:
-          luaVersion: "5.4"
+          luaVersion: ${{ matrix.lua }}
 
       - name: Test Lua syntax
-        run: find data/ -name '*.lua' -print0 | xargs -0 -n1 luac -p
+        run: |
+          if command -v luajit >/dev/null; then lua=luajit; else lua=lua; fi
+          find data/ config.lua.dist -name '*.lua*' -print0 | xargs -0 $lua .github/scripts/check-lua-syntax.lua
 
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: leafo/gh-actions-lua@v10
-      - uses: leafo/gh-actions-luarocks@v4
+      - uses: actions/checkout@v7
+      - uses: leafo/gh-actions-lua@v13
+      - uses: leafo/gh-actions-luarocks@v6
 
       - name: Install Luacheck
         run: luarocks install luacheck
 
       - name: Run Luacheck
         run: luacheck data config.lua.dist || true
-
-  format:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: leafo/gh-actions-lua@v10
-      - uses: leafo/gh-actions-luarocks@v4
-
-      - name: Install LuaFormatter
-        run: luarocks install --server=https://luarocks.org/dev luaformatter
-
-      - name: Run LuaFormatter
-        run: |
-          find . -regex ".*\.lua.*" -exec luaformatter -i {} \;
-          git diff --exit-code

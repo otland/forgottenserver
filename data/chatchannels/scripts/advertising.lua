@@ -39,8 +39,19 @@ function onSpeak(player, type, message)
 	return type
 end
 
+local function sendWelcome(playerId)
+	local player = Player(playerId)
+	if not player then
+		return
+	end
+
+	player:sendChannelMessage("", "Here you can advertise all kinds of things. Among others, you can trade items, advertise ingame events, seek characters for a quest or a hunting group, find members for your guild or look for somebody to help you with something.", MESSAGE_GUILD, CHANNEL_ADVERTISING)
+	player:sendChannelMessage("", "It goes without saying that all advertisements must conform to the Rules, e.g. it is illegal to advertise trades including real money.", MESSAGE_GUILD, CHANNEL_ADVERTISING)
+end
+
 function onJoin(player)
-	sendChannelMessage(CHANNEL_ADVERTISING, MESSAGE_GUILD, "Here you can advertise all kinds of things. Among others, you can trade items, advertise ingame events, seek characters for a quest or a hunting group, find members for your guild or look for somebody to help you with something.")
-	sendChannelMessage(CHANNEL_ADVERTISING, MESSAGE_GUILD, "It goes without saying that all advertisements must conform to the Rules, e.g. it is illegal to advertise trades including real money.")
+	-- onJoin runs before the player is in the channel and before the client has opened it,
+	-- so send the welcome text to the new member only, once the join has completed
+	addEvent(sendWelcome, 0, player:getId())
 	return true
 end

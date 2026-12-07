@@ -47,16 +47,18 @@ struct FindPathParams
 	bool clearSight = true;
 	bool allowDiagonal = true;
 	bool keepDistance = false;
+	bool summonTargetMaster = false;
 	int32_t maxSearchDist = 0;
 	int32_t minTargetDist = -1;
 	int32_t maxTargetDist = -1;
 };
 
-static constexpr int32_t EVENT_CREATURECOUNT = 10;
-static constexpr int32_t EVENT_CREATURE_THINK_INTERVAL = 1000;
-static constexpr int32_t EVENT_CHECK_CREATURE_INTERVAL = (EVENT_CREATURE_THINK_INTERVAL / EVENT_CREATURECOUNT);
-static constexpr uint32_t CREATURE_ID_MIN = 0x10000000;
-static constexpr uint32_t CREATURE_ID_MAX = std::numeric_limits<uint32_t>::max();
+inline constexpr int32_t EVENT_CREATURECOUNT = 10;
+inline constexpr int32_t EVENT_CREATURE_THINK_INTERVAL = 1000;
+inline constexpr int32_t EVENT_CHECK_CREATURE_INTERVAL = (EVENT_CREATURE_THINK_INTERVAL / EVENT_CREATURECOUNT);
+
+inline constexpr uint32_t CREATURE_ID_MIN = 0x10000000;
+inline constexpr uint32_t CREATURE_ID_MAX = std::numeric_limits<uint32_t>::max();
 
 class FrozenPathingConditionCall
 {
@@ -101,6 +103,7 @@ public:
 
 	virtual const std::string& getName() const = 0;
 	virtual const std::string& getNameDescription() const = 0;
+	virtual std::string getDescription(int32_t lookDistance) const = 0;
 
 	virtual CreatureType_t getType() const = 0;
 
@@ -167,7 +170,14 @@ public:
 	void setCurrentOutfit(Outfit_t outfit) { currentOutfit = outfit; }
 	const Outfit_t getDefaultOutfit() const { return defaultOutfit; }
 	bool isInvisible() const;
-	ZoneType_t getZone() const { return getTile()->getZone(); }
+	ZoneType_t getZone() const
+	{
+		const Tile* tile = getTile();
+		if (!tile) {
+			return ZONE_NORMAL;
+		}
+		return tile->getZone();
+	}
 
 	// creature icons
 	CreatureIconHashMap& getIcons() { return creatureIcons; }
@@ -199,6 +209,16 @@ public:
 	virtual void onFollowCreature(const Creature*);
 	virtual void onUnfollowCreature();
 
+	// Pathfinding functions
+	bool isFollower(const Creature* creature);
+	void addFollower(Creature* creature);
+	void removeFollower(Creature* creature);
+	void removeFollowers();
+	void releaseFollowers();
+
+	// Pathfinding events
+	void updateFollowersPaths();
+
 	// combat functions
 	Creature* getAttackedCreature() { return attackedCreature; }
 	virtual void setAttackedCreature(Creature* creature);
@@ -229,8 +249,6 @@ public:
 	virtual int32_t getDefense() const { return 0; }
 	virtual float getAttackFactor() const { return 1.0f; }
 	virtual float getDefenseFactor() const { return 1.0f; }
-
-	virtual uint8_t getSpeechBubble() const { return SPEECHBUBBLE_NONE; }
 
 	bool addCondition(Condition* condition, bool force = false);
 	bool addCombatCondition(Condition* condition);
@@ -286,17 +304,17 @@ public:
 	void setCreatureLight(LightInfo lightInfo);
 
 	virtual void onThink(uint32_t interval);
+	virtual void forceUpdatePath();
 	void onAttacking(uint32_t interval);
 	virtual void onWalk();
 	virtual bool getNextStep(Direction& dir, uint32_t& flags);
 
-	virtual void onAddTileItem(const Tile*, const Position&) {}
 	virtual void onUpdateTileItem(const Tile*, const Position&, const Item*, const ItemType&, const Item*,
 	                              const ItemType&)
 	{}
 	virtual void onRemoveTileItem(const Tile*, const Position&, const ItemType&, const Item*) {}
 
-	virtual void onCreatureAppear(Creature* creature, bool isLogin);
+	virtual void onCreatureAppear(Creature*, bool, MagicEffectClasses) {}
 	virtual void onRemoveCreature(Creature* creature, bool isLogout);
 	virtual void onCreatureMove(Creature* creature, const Tile* newTile, const Position& newPos, const Tile* oldTile,
 	                            const Position& oldPos, bool teleport);
@@ -305,8 +323,6 @@ public:
 	virtual void onFollowCreatureDisappear(bool) {}
 
 	virtual void onCreatureSay(Creature*, SpeakClasses, const std::string&) {}
-
-	virtual void onPlacedCreature() {}
 
 	virtual bool getCombatValues(int32_t&, int32_t&) { return false; }
 
@@ -325,11 +341,10 @@ public:
 	bool registerCreatureEvent(const std::string& name);
 	bool unregisterCreatureEvent(const std::string& name);
 
-	bool hasParent() const override { return getParent(); }
-	Cylinder* getParent() const override final { return tile; }
-	void setParent(Cylinder* cylinder) override final
+	Thing* getParent() const override final { return tile; }
+	void setParent(Thing* thing) override final
 	{
-		tile = static_cast<Tile*>(cylinder);
+		tile = thing->getTile();
 		position = tile->getPosition();
 	}
 
@@ -385,8 +400,10 @@ protected:
 	Creature* attackedCreature = nullptr;
 	Creature* master = nullptr;
 	Creature* followCreature = nullptr;
+	std::vector<Creature*> followers;
 
 	uint64_t lastStep = 0;
+	int64_t lastPathUpdate = 0;
 	uint32_t referenceCounter = 0;
 	uint32_t id = 0;
 	uint32_t scriptEventsBitField = 0;
@@ -413,14 +430,12 @@ protected:
 	Skulls_t skull = SKULL_NONE;
 
 	bool isInternalRemoved = false;
-	bool isUpdatingPath = false;
 	bool creatureCheck = false;
 	bool inCheckCreaturesVector = false;
 	bool skillLoss = true;
 	bool lootDrop = true;
 	bool cancelNextWalk = false;
 	bool hasFollowPath = false;
-	bool forceUpdateFollowPath = false;
 	bool hiddenHealth = false;
 	bool canUseDefense = true;
 	bool movementBlocked = false;
