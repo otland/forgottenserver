@@ -54,7 +54,10 @@ bool Monsters::loadFromXml(bool reloading /*= false*/)
 	for (auto monsterNode : doc.child("monsters").children()) {
 		std::string name = boost::algorithm::to_lower_copy<std::string>(monsterNode.attribute("name").as_string());
 		std::string file = "data/monster/" + std::string(monsterNode.attribute("file").as_string());
-		unloadedMonsters.emplace(name, file);
+		if (!unloadedMonsters.emplace(name, file).second) {
+			std::cout << "[Warning - Monsters::loadFromXml] Duplicate monster name \"" << name << "\", ignoring "
+			          << file << std::endl;
+		}
 	}
 
 	bool forceLoad = getBoolean(ConfigManager::FORCE_MONSTERTYPE_LOAD);
