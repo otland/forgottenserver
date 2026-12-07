@@ -360,6 +360,11 @@ public:
 
 	void setVarStats(stats_t stat, int32_t modifier);
 
+	// Sets the percentage bonus (e.g. 105 for +5%) that the item in the slot gives to a stat, 0 removes it.
+	void setItemStatPercent(slots_t slot, stats_t stat, int32_t percent);
+	// Recalculates the percentage bonuses of the equipped items, to be called when a base stat changes.
+	void updateItemStatsPercent();
+
 	int32_t getDefaultStats(stats_t stat) const;
 
 	void addConditionSuppressions(uint32_t conditions);
@@ -1332,6 +1337,8 @@ private:
 	bool sendItemsScheduled = false;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
+	int32_t itemStatsPercent[CONST_SLOT_LAST + 1][STAT_LAST + 1] = {};
+	int32_t itemStatsPercentBonus[CONST_SLOT_LAST + 1][STAT_LAST + 1] = {};
 	bool randomizeMount = false;
 
 	static uint32_t playerAutoID;

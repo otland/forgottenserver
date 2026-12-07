@@ -782,9 +782,7 @@ ReturnValue MoveEvent::EquipItem(MoveEvent* moveEvent, Player* player, Item* ite
 
 		if (it.abilities->statsPercent[s]) {
 			needUpdateStats = true;
-			player->setVarStats(static_cast<stats_t>(s),
-			                    static_cast<int32_t>(player->getDefaultStats(static_cast<stats_t>(s)) *
-			                                         ((it.abilities->statsPercent[s] - 100) / 100.f)));
+			player->setItemStatPercent(slot, static_cast<stats_t>(s), it.abilities->statsPercent[s]);
 		}
 	}
 
@@ -873,9 +871,7 @@ ReturnValue MoveEvent::DeEquipItem(MoveEvent*, Player* player, Item* item, slots
 
 		if (it.abilities->statsPercent[s]) {
 			needUpdateStats = true;
-			player->setVarStats(static_cast<stats_t>(s),
-			                    -static_cast<int32_t>(player->getDefaultStats(static_cast<stats_t>(s)) *
-			                                          ((it.abilities->statsPercent[s] - 100) / 100.f)));
+			player->setItemStatPercent(slot, static_cast<stats_t>(s), 0);
 		}
 	}
 
