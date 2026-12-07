@@ -231,8 +231,9 @@ public:
 
 	bool hasFlag(PlayerFlags value) const { return (group->flags & value) != 0; }
 
-	BedItem* getBedItem() { return bedItem; }
-	void setBedItem(BedItem* b) { bedItem = b; }
+	// position of the bed the offline training dialog was opened for
+	const Position& getBedPosition() const { return bedPosition; }
+	void setBedPosition(const Position& pos) { bedPosition = pos; }
 
 	void addBlessing(uint8_t blessing) { blessings.set(blessing); }
 	void removeBlessing(uint8_t blessing) { blessings.reset(blessing); }
@@ -1258,7 +1259,7 @@ private:
 
 	ProtocolGame_ptr client;
 	Connection::Address lastIP = {};
-	BedItem* bedItem = nullptr;
+	Position bedPosition;
 	Guild_ptr guild = nullptr;
 	GuildRank_ptr guildRank = nullptr;
 	Group* group = nullptr;
