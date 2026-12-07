@@ -278,6 +278,9 @@ void Map::moveCreature(Creature& creature, Tile& newTile, bool forceTeleport /* 
 		}
 	}
 
+	// the position the creature comes from, for movement scripts (fromPosition)
+	creature.setLastPosition(oldPos);
+
 	// remove the creature
 	oldTile.removeThing(&creature, 0);
 
