@@ -1445,6 +1445,9 @@ void ConditionDamage::addCondition(Creature* creature, const Condition* conditio
 
 	setTicks(condition->getTicks());
 	owner = conditionDamage.owner;
+	delayed = conditionDamage.delayed;
+	field = conditionDamage.field;
+	initDamage = conditionDamage.initDamage;
 	maxDamage = conditionDamage.maxDamage;
 	minDamage = conditionDamage.minDamage;
 	startDamage = conditionDamage.startDamage;
@@ -1469,8 +1472,9 @@ void ConditionDamage::addCondition(Creature* creature, const Condition* conditio
 		}
 
 		if (!delayed) {
-			int32_t damage;
-			if (getNextDamage(damage)) {
+			// same as startCondition: a condition with initial damage (e.g. stepping onto a field) deals it at once
+			int32_t damage = initDamage;
+			if (damage != 0 || getNextDamage(damage)) {
 				doDamage(creature, damage);
 			}
 		}

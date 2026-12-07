@@ -778,7 +778,6 @@ void Game::playerMoveCreature(Player* player, Creature* movingCreature, const Po
 
 ReturnValue Game::internalMoveCreature(Creature* creature, Direction direction, uint32_t flags /*= 0*/)
 {
-	creature->setLastPosition(creature->getPosition());
 	const Position& currentPos = creature->getPosition();
 	Position destPos = getNextPosition(direction, currentPos);
 	Player* player = creature->getPlayer();
@@ -2989,6 +2988,34 @@ void Game::playerCloseTrade(uint32_t playerId)
 	internalCloseTrade(player);
 }
 
+void Game::closeTradeOfChangedItem(const Item* item)
+{
+	if (tradeItems.empty()) {
+		return;
+	}
+
+	for (const Thing* thing = item; thing && thing->getItem(); thing = thing->getParent()) {
+		auto it = tradeItems.find(const_cast<Item*>(thing->getItem()));
+		if (it == tradeItems.end()) {
+			continue;
+		}
+
+		Player* player = getPlayerByID(it->second);
+		if (!player) {
+			return;
+		}
+
+		// both accepted: called from onTradeAccept, right before the items are transferred
+		Player* tradePartner = player->tradePartner;
+		if (player->getTradeState() == TRADE_ACCEPT && tradePartner && tradePartner->getTradeState() == TRADE_ACCEPT) {
+			return;
+		}
+
+		internalCloseTrade(player);
+		return;
+	}
+}
+
 void Game::internalCloseTrade(Player* player, bool sendCancel /* = true*/)
 {
 	Player* tradePartner = player->tradePartner;
@@ -3786,9 +3813,18 @@ bool Game::internalCreatureSay(Creature* creature, SpeakClasses type, const std:
 			map.getSpectators(spectators, *pos, false, false, Map::maxClientViewportX, Map::maxClientViewportX,
 			                  Map::maxClientViewportY, Map::maxClientViewportY);
 		} else {
-			map.getSpectators(spectators, *pos, true, false, (Map::maxClientViewportX * 2) + 2,
+			// Yells reach the other surface floors, but never cross between the surface and underground.
+			// Underground, only the same floor hears them.
+			const bool underground = pos->z > 7;
+			SpectatorVec heard;
+			map.getSpectators(heard, *pos, !underground, false, (Map::maxClientViewportX * 2) + 2,
 			                  (Map::maxClientViewportX * 2) + 2, (Map::maxClientViewportY * 2) + 2,
 			                  (Map::maxClientViewportY * 2) + 2);
+			for (Creature* spectator : heard) {
+				if (underground || spectator->getPosition().z <= 7) {
+					spectators.emplace_back(spectator);
+				}
+			}
 		}
 	} else {
 		spectators = (*spectatorsPtr);
@@ -3872,8 +3908,13 @@ void Game::checkCreatures(size_t index)
 		if (creature->creatureCheck) {
 			if (!creature->isDead()) {
 				creature->onThink(EVENT_CREATURE_THINK_INTERVAL);
-				creature->onAttacking(EVENT_CREATURE_THINK_INTERVAL);
-				creature->executeConditions(EVENT_CREATURE_THINK_INTERVAL);
+				// onThink can remove the creature (e.g. a player kicked for being idle or by a script)
+				if (!creature->isRemoved()) {
+					creature->onAttacking(EVENT_CREATURE_THINK_INTERVAL);
+				}
+				if (!creature->isRemoved()) {
+					creature->executeConditions(EVENT_CREATURE_THINK_INTERVAL);
+				}
 			}
 			++it;
 		} else {

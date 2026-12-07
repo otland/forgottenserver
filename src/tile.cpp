@@ -590,6 +590,11 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 			}
 		}
 
+		if (hasBitSet(FLAG_PATHFINDING, flags) && hasFlag(TILESTATE_NOFIELDBLOCKPATH)) {
+			// like the client, don't route paths over items that block pathfinding (e.g. crates, chests)
+			return RETURNVALUE_NOTPOSSIBLE;
+		}
+
 		if (!hasBitSet(FLAG_IGNOREBLOCKITEM, flags)) {
 			// If the FLAG_IGNOREBLOCKITEM bit isn't set we dont have to iterate every single item
 			if (hasFlag(TILESTATE_BLOCKSOLID)) {
@@ -623,7 +628,8 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 			return RETURNVALUE_NOERROR;
 		}
 
-		if (item->isStoreItem()) {
+		// store items stay out of the map, except wrapped items (e.g. decoration kits) in houses
+		if (item->isStoreItem() && !(getHouseTile() && item->hasAttribute(ITEM_ATTRIBUTE_WRAPID))) {
 			return RETURNVALUE_ITEMCANNOTBEMOVEDTHERE;
 		}
 
@@ -1434,7 +1440,7 @@ void Tile::internalAddThing(uint32_t, Thing* thing)
 		if (itemType.alwaysOnTop) {
 			bool isInserted = false;
 			for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
-				if (Item::items[(*it)->getID()].alwaysOnTopOrder >= itemType.alwaysOnTopOrder) {
+				if (Item::items[(*it)->getID()].alwaysOnTopOrder > itemType.alwaysOnTopOrder) {
 					items->insert(it, item);
 					isInserted = true;
 					break;

@@ -32,7 +32,9 @@ function onDeath(player, corpse, killer, mostDamageKiller, lastHitUnjustified, m
 	player:takeScreenshot(byPlayer and SCREENSHOT_TYPE_DEATHPVP or SCREENSHOT_TYPE_DEATHPVE)
 
 	if byPlayer then
-		killer:takeScreenshot(SCREENSHOT_TYPE_PLAYERKILL)
+		-- the killer can be a player's summon
+		local killerPlayer = killer:isPlayer() and killer or killer:getMaster()
+		killerPlayer:takeScreenshot(SCREENSHOT_TYPE_PLAYERKILL)
 	end
 
 	if mostDamageKiller and mostDamageKiller:isPlayer() then

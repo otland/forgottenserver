@@ -278,6 +278,9 @@ void Map::moveCreature(Creature& creature, Tile& newTile, bool forceTeleport /* 
 		}
 	}
 
+	// the position the creature comes from, for movement scripts (fromPosition)
+	creature.setLastPosition(oldPos);
+
 	// remove the creature
 	oldTile.removeThing(&creature, 0);
 
@@ -673,8 +676,7 @@ static uint16_t calculateHeuristic(const Position& p1, const Position& p2)
 bool Map::getPathMatching(const Creature& creature, const Position& targetPos, std::vector<Direction>& dirList,
                           const FrozenPathingConditionCall& pathCondition, const FindPathParams& fpp) const
 {
-	Position pos = creature.getPosition();
-	const Position startPos = pos;
+	const Position startPos = creature.getPosition();
 
 	// We can't walk, no need to create path.
 	if (creature.getSpeed() <= 0) {
@@ -700,11 +702,26 @@ bool Map::getPathMatching(const Creature& creature, const Position& targetPos, s
 		return false;
 	}
 
+	const bool sightClear = isSightClear(startPos, targetPos, true, true);
+	if (searchPath(creature, targetPos, dirList, pathCondition, fpp, sightClear)) {
+		return true;
+	}
+
+	// Pruning by sight assumes the straight route is walkable, but items that only block pathfinding (crates,
+	// chests) don't block sight. Retry with a full search for players and NPCs, whose paths are requested by
+	// user actions; monsters keep the cheaper pruned search.
+	return sightClear && !creature.getMonster() && searchPath(creature, targetPos, dirList, pathCondition, fpp, false);
+}
+
+bool Map::searchPath(const Creature& creature, const Position& targetPos, std::vector<Direction>& dirList,
+                     const FrozenPathingConditionCall& pathCondition, const FindPathParams& fpp,
+                     bool pruneBySight) const
+{
 	static constexpr std::array<std::pair<int, int>, 8> allNeighbors = {
 	    {{-1, 0}, {0, 1}, {1, 0}, {0, -1}, {-1, -1}, {1, -1}, {1, 1}, {-1, 1}}};
 
-	bool sightClear = isSightClear(startPos, targetPos, true, true);
-
+	const Position startPos = creature.getPosition();
+	Position pos = startPos;
 	Position endPos;
 	AStarNodes nodes(pos.x, pos.y);
 
@@ -747,7 +764,7 @@ bool Map::getPathMatching(const Creature& creature, const Position& targetPos, s
 			}
 
 			// If sight is clear we can ignore a lot of nodes.
-			if (sightClear && !fpp.keepDistance && !fpp.summonTargetMaster && fpp.minTargetDist <= 1) {
+			if (pruneBySight && !fpp.keepDistance && !fpp.summonTargetMaster && fpp.minTargetDist <= 1) {
 				int32_t startX = startPos.getX();
 				int32_t startY = startPos.getY();
 				int32_t targetX = targetPos.getX();
