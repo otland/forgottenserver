@@ -357,10 +357,10 @@ bool Monsters::deserializeSpell(const pugi::xml_node& node, spellBlock_t& sb, co
 					          << " - missing speedchange/minspeedchange value" << std::endl;
 					return false;
 				}
+			}
 
-				if (maxSpeedChange == 0) {
-					maxSpeedChange = minSpeedChange; // static speedchange value
-				}
+			if (maxSpeedChange == 0) {
+				maxSpeedChange = minSpeedChange; // static speedchange value
 			}
 
 			if (minSpeedChange < -1000) {
