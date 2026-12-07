@@ -5,8 +5,8 @@ combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_EXPLOSION)
 combat:setParameter(COMBAT_PARAM_BLOCKARMOR, true)
 
 function onGetFormulaValues(player, level, magicLevel)
-	local min = (level / 5) + (magicLevel * 1.6) + 9
-	local max = (level / 5) + (magicLevel * 2.4) + 14
+	local min = math.floor(level / 5) + (magicLevel * 1.6) + 9
+	local max = math.floor(level / 5) + (magicLevel * 2.4) + 14
 	return -min, -max
 end
 

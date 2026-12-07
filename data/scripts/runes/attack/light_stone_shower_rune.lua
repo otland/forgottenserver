@@ -7,8 +7,8 @@ combat:setArea(createCombatArea(AREA_CROSS1X1))
 function onGetFormulaValues(player, level, magicLevel)
 	level = math.min(level, 20)
 	magicLevel = math.min(magicLevel, 20)
-	local min = (level / 5) + (magicLevel * 0.3) + 2
-	local max = (level / 5) + (magicLevel * 0.45) + 3
+	local min = math.floormath.floor(level / 5) + (magicLevel * 0.3) + 2
+	local max = math.floormath.floor(level / 5) + (magicLevel * 0.45) + 3
 	return -min, -max
 end
 

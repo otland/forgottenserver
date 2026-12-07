@@ -5,8 +5,8 @@ combat:setParameter(COMBAT_PARAM_DISPEL, CONDITION_PARALYZE)
 combat:setParameter(COMBAT_PARAM_AGGRESSIVE, false)
 
 function onGetFormulaValues(player, level, magicLevel)
-	local min = (level / 5) + (magicLevel * 3.2) + 20
-	local max = (level / 5) + (magicLevel * 5.4) + 40
+	local min = math.floor(level / 5) + (magicLevel * 3.2) + 20
+	local max = math.floor(level / 5) + (magicLevel * 5.4) + 40
 	return min, max
 end
 
