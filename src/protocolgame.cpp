@@ -1992,63 +1992,33 @@ void ProtocolGame::sendSaleItemList(const std::list<ShopInfo>& shop)
 
 	std::map<uint16_t, uint32_t> saleMap;
 
-	if (shop.size() <= 5) {
-		// For very small shops it's not worth it to create the complete map
-		for (const ShopInfo& shopInfo : shop) {
-			if (shopInfo.sellPrice == 0) {
-				continue;
-			}
+	// For larger shops, count all items once instead of searching the inventory for each shop item
+	const bool useCountMap = shop.size() > 5;
+	std::map<uint32_t, uint32_t> itemCounts;
+	if (useCountMap) {
+		player->getAllItemTypeCount(itemCounts);
+	}
 
-			int8_t subtype = -1;
-
-			const ItemType& itemType = Item::items[shopInfo.itemId];
-			if (itemType.hasSubType() && !itemType.stackable) {
-				subtype = (shopInfo.subType == 0 ? -1 : shopInfo.subType);
-			}
-
-			uint32_t count = player->getItemTypeCount(shopInfo.itemId, subtype);
-			if (count > 0) {
-				saleMap[shopInfo.itemId] = count;
-			}
+	for (const ShopInfo& shopInfo : shop) {
+		if (shopInfo.sellPrice == 0) {
+			continue;
 		}
-	} else {
-		// Large shop, it's better to get a cached map of all item counts and use it We need a temporary map since the
-		// finished map should only contain items available in the shop
-		std::map<uint32_t, uint32_t> tempSaleMap;
-		player->getAllItemTypeCount(tempSaleMap);
 
-		// We must still check manually for the special items that require subtype matches (That is, fluids such as
-		// potions etc., actually these items are very few since health potions now use their own ID)
-		for (const ShopInfo& shopInfo : shop) {
-			if (shopInfo.sellPrice == 0) {
-				continue;
-			}
+		// count what the npc accepts: fluid containers of exactly this fluid (subtype 0 is an empty one), other items
+		// regardless of their charges or count
+		uint32_t count;
+		const ItemType& itemType = Item::items[shopInfo.itemId];
+		if (itemType.isFluidContainer() || itemType.isSplash()) {
+			count = player->getItemTypeCount(shopInfo.itemId, shopInfo.subType);
+		} else if (useCountMap) {
+			auto it = itemCounts.find(shopInfo.itemId);
+			count = it != itemCounts.end() ? it->second : 0;
+		} else {
+			count = player->getItemTypeCount(shopInfo.itemId);
+		}
 
-			int8_t subtype = -1;
-
-			const ItemType& itemType = Item::items[shopInfo.itemId];
-			if (itemType.hasSubType() && !itemType.stackable) {
-				subtype = (shopInfo.subType == 0 ? -1 : shopInfo.subType);
-			}
-
-			if (subtype != -1) {
-				uint32_t count;
-				if (itemType.isFluidContainer() || itemType.isSplash()) {
-					count = player->getItemTypeCount(shopInfo.itemId,
-					                                 subtype); // This shop item requires extra checks
-				} else {
-					count = subtype;
-				}
-
-				if (count > 0) {
-					saleMap[shopInfo.itemId] = count;
-				}
-			} else {
-				std::map<uint32_t, uint32_t>::const_iterator findIt = tempSaleMap.find(shopInfo.itemId);
-				if (findIt != tempSaleMap.end() && findIt->second > 0) {
-					saleMap[shopInfo.itemId] = findIt->second;
-				}
-			}
+		if (count > 0) {
+			saleMap[shopInfo.itemId] = count;
 		}
 	}
 
