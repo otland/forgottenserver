@@ -623,7 +623,8 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 			return RETURNVALUE_NOERROR;
 		}
 
-		if (item->isStoreItem()) {
+		// store items stay out of the map, except wrapped items (e.g. decoration kits) in houses
+		if (item->isStoreItem() && !(getHouseTile() && item->hasAttribute(ITEM_ATTRIBUTE_WRAPID))) {
 			return RETURNVALUE_ITEMCANNOTBEMOVEDTHERE;
 		}
 

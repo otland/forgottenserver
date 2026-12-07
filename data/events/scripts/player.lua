@@ -233,17 +233,9 @@ function Player:onGainSkillTries(skill, tries)
 end
 
 function Player:onWrapItem(item)
-	local topParent = item:getTopParent()
-	if not topParent then
-		return
-	end
-
-	local tile = Tile(topParent:getPosition())
-	if not tile then
-		return
-	end
-
-	local house = tile:getHouse()
+	-- only items lying on the floor, not in a container, the inventory or the store inbox
+	local tile = Tile(item:getPosition())
+	local house = tile and tile:getThingIndex(item) ~= -1 and tile:getHouse()
 	if not house then
 		self:sendCancelMessage("You can only wrap and unwrap this item inside a house.")
 		return
@@ -261,7 +253,11 @@ function Player:onWrapItem(item)
 
 	if not hasEvent.onWrapItem or Event.onWrapItem(self, item) then
 		local oldId = item:getId()
-		item:remove(1)
+		if not item:remove(1) then
+			self:sendCancelMessage(RETURNVALUE_NOTPOSSIBLE)
+			return
+		end
+
 		local item = tile:addItem(wrapId)
 		if item then
 			item:setAttribute("wrapid", oldId)
