@@ -862,7 +862,8 @@ bool IOLoginData::savePlayer(Player* player)
 
 	for (const auto& [cid, openContainer] : player->getOpenContainers()) {
 		if (openContainer.container == player->getStoreInbox()) {
-			if (!storageQuery.addRow(fmt::format("{:d}, {:d}, {:d}", player->getGUID(), PSTRG_STORE_INBOX_OPEN, cid + 1))) {
+			if (!storageQuery.addRow(
+			        fmt::format("{:d}, {:d}, {:d}", player->getGUID(), PSTRG_STORE_INBOX_OPEN, cid + 1))) {
 				return false;
 			}
 			break;
