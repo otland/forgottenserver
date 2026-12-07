@@ -5736,8 +5736,11 @@ void Game::playerAnswerModalWindow(uint32_t playerId, uint32_t modalWindowId, ui
 		if (button == offlineTrainingWindow.defaultEnterButton) {
 			if (choice == SKILL_SWORD || choice == SKILL_AXE || choice == SKILL_CLUB || choice == SKILL_DISTANCE ||
 			    choice == SKILL_MAGLEVEL) {
-				BedItem* bedItem = player->getBedItem();
-				if (bedItem && bedItem->sleep(player)) {
+				// The dialog can stay open for any time, so look the bed up again: it may have been removed or
+				// replaced, and the player may have lost access to it.
+				Tile* bedTile = map.getTile(player->getBedPosition());
+				BedItem* bedItem = bedTile ? bedTile->getBedItem() : nullptr;
+				if (bedItem && bedItem->canUse(player) && bedItem->sleep(player)) {
 					player->setOfflineTrainingSkill(choice);
 					return;
 				}
@@ -5746,7 +5749,7 @@ void Game::playerAnswerModalWindow(uint32_t playerId, uint32_t modalWindowId, ui
 			player->sendTextMessage(MESSAGE_EVENT_ADVANCE, "Offline training aborted.");
 		}
 
-		player->setBedItem(nullptr);
+		player->setBedPosition(Position());
 	} else {
 		for (auto creatureEvent : player->getCreatureEvents(CREATURE_EVENT_MODALWINDOW)) {
 			creatureEvent->executeModalWindow(player, modalWindowId, button, choice);

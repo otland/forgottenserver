@@ -197,7 +197,7 @@ ReturnValue Actions::internalUseItem(Player* player, const Position& pos, uint8_
 		}
 
 		if (bed->trySleep(player)) {
-			player->setBedItem(bed);
+			player->setBedPosition(bed->getPosition());
 			g_game.sendOfflineTrainingDialog(player);
 		}
 
