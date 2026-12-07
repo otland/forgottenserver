@@ -6342,6 +6342,15 @@ int LuaScriptInterface::luaNetworkMessageSkipBytes(lua_State* L)
 	int16_t number = tfs::lua::getNumber<int16_t>(L, 2);
 	NetworkMessage* message = tfs::lua::getUserdata<NetworkMessage>(L, 1);
 	if (message) {
+		// Only skip forward over bytes that are in the message. Moving back or past the end would make the next add
+		// overwrite bytes or leave a gap while the length still grows, so the message length would no longer match
+		// its content.
+		const int32_t end = NetworkMessage::INITIAL_BUFFER_POSITION + message->getLength();
+		if (number < 0 || message->getBufferPosition() + number > end) {
+			tfs::lua::pushBoolean(L, false);
+			return 1;
+		}
+
 		message->skipBytes(number);
 		tfs::lua::pushBoolean(L, true);
 	} else {
