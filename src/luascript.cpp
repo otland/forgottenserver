@@ -2493,7 +2493,6 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "NetworkMessage", "addItemId", LuaScriptInterface::luaNetworkMessageAddItemId);
 
 	registerMethod(L, "NetworkMessage", "reset", LuaScriptInterface::luaNetworkMessageReset);
-	registerMethod(L, "NetworkMessage", "seek", LuaScriptInterface::luaNetworkMessageSeek);
 	registerMethod(L, "NetworkMessage", "tell", LuaScriptInterface::luaNetworkMessageTell);
 	registerMethod(L, "NetworkMessage", "len", LuaScriptInterface::luaNetworkMessageLength);
 	registerMethod(L, "NetworkMessage", "skipBytes", LuaScriptInterface::luaNetworkMessageSkipBytes);
@@ -6313,18 +6312,6 @@ int LuaScriptInterface::luaNetworkMessageReset(lua_State* L)
 	return 1;
 }
 
-int LuaScriptInterface::luaNetworkMessageSeek(lua_State* L)
-{
-	// networkMessage:seek(position)
-	NetworkMessage* message = tfs::lua::getUserdata<NetworkMessage>(L, 1);
-	if (message && isNumber(L, 2)) {
-		tfs::lua::pushBoolean(L, message->setBufferPosition(tfs::lua::getNumber<uint16_t>(L, 2)));
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
 int LuaScriptInterface::luaNetworkMessageTell(lua_State* L)
 {
 	// networkMessage:tell()
@@ -6355,6 +6342,15 @@ int LuaScriptInterface::luaNetworkMessageSkipBytes(lua_State* L)
 	int16_t number = tfs::lua::getNumber<int16_t>(L, 2);
 	NetworkMessage* message = tfs::lua::getUserdata<NetworkMessage>(L, 1);
 	if (message) {
+		// Only skip forward over bytes that are in the message. Moving back or past the end would make the next add
+		// overwrite bytes or leave a gap while the length still grows, so the message length would no longer match
+		// its content.
+		const int32_t end = NetworkMessage::INITIAL_BUFFER_POSITION + message->getLength();
+		if (number < 0 || message->getBufferPosition() + number > end) {
+			tfs::lua::pushBoolean(L, false);
+			return 1;
+		}
+
 		message->skipBytes(number);
 		tfs::lua::pushBoolean(L, true);
 	} else {
