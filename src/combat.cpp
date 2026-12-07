@@ -586,16 +586,17 @@ void Combat::combatTileEffects(const SpectatorVec& spectators, Creature* caster,
 			}
 		}
 
-		Item* item = Item::CreateItem(itemId);
-		if (caster) {
-			item->setOwner(caster->getID());
-		}
+		if (Item* item = Item::CreateItem(itemId)) {
+			if (caster) {
+				item->setOwner(caster->getID());
+			}
 
-		ReturnValue ret = g_game.internalAddItem(tile, item);
-		if (ret == RETURNVALUE_NOERROR) {
-			g_game.startDecay(item);
-		} else {
-			delete item;
+			ReturnValue ret = g_game.internalAddItem(tile, item);
+			if (ret == RETURNVALUE_NOERROR) {
+				g_game.startDecay(item);
+			} else {
+				delete item;
+			}
 		}
 	}
 
