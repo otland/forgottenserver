@@ -731,6 +731,8 @@ inline constexpr int32_t CHANNEL_PRIVATE = 0xFFFF;
 //[10000000 - 20000000];
 inline constexpr int32_t PSTRG_RESERVED_RANGE_START = 10000000;
 inline constexpr int32_t PSTRG_RESERVED_RANGE_SIZE = 10000000;
+// container id + 1 of the open store inbox, saved and loaded by IOLoginData (the inbox is not saved as an item)
+inline constexpr int32_t PSTRG_STORE_INBOX_OPEN = PSTRG_RESERVED_RANGE_START + 1;
 
 #define IS_IN_KEYRANGE(key, range) \
 	(key >= PSTRG_##range##_START && ((key - PSTRG_##range##_START) <= PSTRG_##range##_SIZE))

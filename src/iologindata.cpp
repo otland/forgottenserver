@@ -391,11 +391,6 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 		}
 	}
 
-	for (auto& it : openContainersList) {
-		player->addContainer(it.first - 1, it.second);
-		player->onSendContainer(it.second);
-	}
-
 	// load depot items
 	itemMap.clear();
 
@@ -470,6 +465,12 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 			Item* item = pair.first;
 			int32_t pid = pair.second;
 
+			if (Container* itemContainer = item->getContainer()) {
+				if (uint8_t cid = item->getIntAttr(ITEM_ATTRIBUTE_OPENCONTAINER); cid > 0) {
+					openContainersList.emplace(cid, itemContainer);
+				}
+			}
+
 			if (pid >= 0 && pid < 100) {
 				player->getStoreInbox()->internalAddThing(item);
 			} else {
@@ -491,8 +492,22 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 	if ((result = db.storeQuery(
 	         fmt::format("SELECT `key`, `value` FROM `player_storage` WHERE `player_id` = {:d}", player->getGUID())))) {
 		do {
-			player->setStorageValue(result->getNumber<uint32_t>("key"), result->getNumber<int32_t>("value"), true);
+			const auto key = result->getNumber<uint32_t>("key");
+			const auto value = result->getNumber<int32_t>("value");
+			if (key == PSTRG_STORE_INBOX_OPEN) {
+				if (value > 0 && value <= std::numeric_limits<uint8_t>::max()) {
+					openContainersList.emplace(value, player->getStoreInbox());
+				}
+				continue;
+			}
+
+			player->setStorageValue(key, value, true);
 		} while (result->next());
+	}
+
+	for (auto& it : openContainersList) {
+		player->addContainer(it.first - 1, it.second);
+		player->onSendContainer(it.second);
 	}
 
 	// load vip list
@@ -842,6 +857,15 @@ bool IOLoginData::savePlayer(Player* player)
 	for (const auto& [key, value] : player->getStorageMap()) {
 		if (!storageQuery.addRow(fmt::format("{:d}, {:d}, {:d}", player->getGUID(), key, value))) {
 			return false;
+		}
+	}
+
+	for (const auto& [cid, openContainer] : player->getOpenContainers()) {
+		if (openContainer.container == player->getStoreInbox()) {
+			if (!storageQuery.addRow(fmt::format("{:d}, {:d}, {:d}", player->getGUID(), PSTRG_STORE_INBOX_OPEN, cid + 1))) {
+				return false;
+			}
+			break;
 		}
 	}
 
