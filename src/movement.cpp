@@ -931,7 +931,7 @@ uint32_t MoveEvent::fireStepEvent(Creature* creature, Item* item, const Position
 bool MoveEvent::executeStep(Creature* creature, Item* item, const Position& pos)
 {
 	// onStepIn(creature, item, pos, fromPosition)
-	// onStepOut(creature, item, pos, fromPosition)
+	// onStepOut(creature, item, pos, toPosition)
 	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - MoveEvent::executeStep] Call stack overflow" << std::endl;
 		return false;
@@ -947,7 +947,12 @@ bool MoveEvent::executeStep(Creature* creature, Item* item, const Position& pos)
 	tfs::lua::setCreatureMetatable(L, -1, creature);
 	tfs::lua::pushThing(L, item);
 	tfs::lua::pushPosition(L, pos);
-	tfs::lua::pushPosition(L, creature->getLastPosition());
+	if (eventType == MOVE_EVENT_STEP_OUT) {
+		// onStepOut runs after the creature has moved, so its position is where it went
+		tfs::lua::pushPosition(L, creature->getPosition());
+	} else {
+		tfs::lua::pushPosition(L, creature->getLastPosition());
+	}
 
 	return scriptInterface->callFunction(4);
 }
