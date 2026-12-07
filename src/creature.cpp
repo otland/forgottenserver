@@ -464,6 +464,7 @@ void Creature::onDeath()
 	const uint32_t inFightTicks = getNumber(ConfigManager::PZ_LOCKED);
 	int32_t mostDamage = 0;
 	std::map<Creature*, uint64_t> experienceMap;
+	std::vector<Player*> attackerPlayers;
 	for (const auto& it : damageMap) {
 		if (Creature* attacker = g_game.getCreatureByID(it.first)) {
 			CountBlock_t cb = it.second;
@@ -475,7 +476,7 @@ void Creature::onDeath()
 			if (attacker != this) {
 				uint64_t gainExp = getGainedExperience(attacker);
 				if (Player* attackerPlayer = attacker->getPlayer()) {
-					attackerPlayer->removeAttacked(getPlayer());
+					attackerPlayers.push_back(attackerPlayer);
 
 					Party* party = attackerPlayer->getParty();
 					if (party && party->getLeader() && party->isSharedExperienceActive() &&
@@ -506,6 +507,11 @@ void Creature::onDeath()
 				mostDamageUnjustified = mostDamageCreature->onKilledCreature(this, false);
 			}
 		}
+	}
+
+	// only now: onKilledCreature checks whether the killers attacked this player first
+	for (Player* attackerPlayer : attackerPlayers) {
+		attackerPlayer->removeAttacked(getPlayer());
 	}
 
 	bool droppedCorpse = dropCorpse(lastHitCreature, mostDamageCreature, lastHitUnjustified, mostDamageUnjustified);
@@ -997,10 +1003,12 @@ void Creature::onAttackedCreatureDrainHealth(Creature* target, int32_t points)
 	target->addDamagePoints(this, points);
 }
 
-bool Creature::onKilledCreature(Creature* target, bool)
+bool Creature::onKilledCreature(Creature* target, bool lastHit)
 {
+	// a summon's kill counts for its master
+	bool unjustified = false;
 	if (master) {
-		master->onKilledCreature(target);
+		unjustified = master->onKilledCreature(target, lastHit);
 	}
 
 	// scripting event - onKill
@@ -1008,7 +1016,7 @@ bool Creature::onKilledCreature(Creature* target, bool)
 	for (CreatureEvent* killEvent : killEvents) {
 		killEvent->executeOnKill(this, target);
 	}
-	return false;
+	return unjustified;
 }
 
 void Creature::onGainExperience(uint64_t gainExp, Creature* target)
