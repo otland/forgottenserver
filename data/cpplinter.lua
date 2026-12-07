@@ -452,6 +452,7 @@ Creature = {}
 ---@field save fun(self: Player)
 ---@field popupFYI fun(self: Player, message: string)
 ---@field isPzLocked fun(self: Player): boolean
+---@field setPzLocked fun(self: Player, locked: boolean): boolean
 ---@field getClient fun(self: Player): table
 ---@field getHouse fun(self: Player): House
 ---@field sendHouseWindow fun(self: Player, houseId: number)

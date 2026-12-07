@@ -2299,6 +2299,19 @@ Item* Player::getCorpse(Creature* lastHitCreature, Creature* mostDamageCreature)
 	return corpse;
 }
 
+void Player::setPzLocked(bool locked)
+{
+	if (locked) {
+		// the lock ends with the in-fight condition, so it needs one
+		pzLocked = true;
+		addCondition(
+		    Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_INFIGHT, getNumber(ConfigManager::PZ_LOCKED), 0));
+	} else {
+		pzLocked = false;
+	}
+	sendIcons();
+}
+
 void Player::addInFightTicks(bool pzlock /*= false*/)
 {
 	if (hasFlag(PlayerFlag_NotGainInFight)) {
