@@ -1,6 +1,6 @@
 local closingDoor = MoveEvent()
 
-function closingDoor.onStepOut(creature, item, position, fromPosition)
+function closingDoor.onStepOut(creature, item, position, toPosition)
 	local tile = Tile(position)
 	if tile:getCreatureCount() > 0 then
 		return true
