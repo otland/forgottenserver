@@ -239,7 +239,8 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 				continue;
 			}
 
-			if (const BedItem* bed = item->getBed(); bed && bed->getMapId() == item->getID() && bed->getSleeper() == 0) {
+			if (const BedItem* bed = item->getBed();
+			    bed && bed->getMapId() == item->getID() && bed->getSleeper() == 0) {
 				continue;
 			}
 		}
