@@ -62,6 +62,8 @@ deathLosePercent = -1
 housePriceEachSQM = 1000
 houseRentPeriod = "never"
 houseOwnedByAccount = false
+-- NOTE: with premiumToOwnHouse, an owner without a premium account loses the house at the next server start
+premiumToOwnHouse = false
 houseDoorShowPrice = true
 onlyInvitedCanMoveHouseItems = true
 
