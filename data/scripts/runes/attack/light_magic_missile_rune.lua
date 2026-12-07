@@ -4,8 +4,8 @@ combat:setParameter(COMBAT_PARAM_EFFECT, CONST_ME_ENERGYHIT)
 combat:setParameter(COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_ENERGY)
 
 function onGetFormulaValues(player, level, magicLevel)
-	local min = (level / 5) + (magicLevel * 0.4) + 3
-	local max = (level / 5) + (magicLevel * 0.8) + 5
+	local min = math.floor(level / 5) + (magicLevel * 0.4) + 3
+	local max = math.floor(level / 5) + (magicLevel * 0.8) + 5
 	return -min, -max
 end
 
