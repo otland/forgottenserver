@@ -609,7 +609,8 @@ bool Houses::loadHousesXML(const std::string& filename)
 
 void Houses::payHouses(RentPeriod_t rentPeriod) const
 {
-	if (rentPeriod == RENTPERIOD_NEVER) {
+	const bool needsPremium = getBoolean(ConfigManager::HOUSE_PREMIUM);
+	if (rentPeriod == RENTPERIOD_NEVER && !needsPremium) {
 		return;
 	}
 
@@ -621,20 +622,28 @@ void Houses::payHouses(RentPeriod_t rentPeriod) const
 		}
 
 		const uint32_t rent = house->getRent();
-		if (rent == 0 || house->getPaidUntil() > currentTime) {
+		const bool rentDue = rentPeriod != RENTPERIOD_NEVER && rent != 0 && house->getPaidUntil() <= currentTime &&
+		                     g_game.map.towns.getTown(house->getTownId());
+		if (!rentDue && !needsPremium) {
 			continue;
 		}
 
 		const uint32_t ownerId = house->getOwner();
-		const Town* town = g_game.map.towns.getTown(house->getTownId());
-		if (!town) {
-			continue;
-		}
 
 		Player player(nullptr);
 		if (!IOLoginData::loadPlayerById(&player, ownerId)) {
 			// Player doesn't exist, reset house owner
 			house->setOwner(0);
+			continue;
+		}
+
+		if (needsPremium && !player.isPremium()) {
+			house->setOwner(0, true, &player);
+			IOLoginData::savePlayer(&player);
+			continue;
+		}
+
+		if (!rentDue) {
 			continue;
 		}
 

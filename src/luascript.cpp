@@ -2263,6 +2263,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::BIND_ONLY_GLOBAL_ADDRESS);
 	registerEnumIn(L, "configKeys", ConfigManager::OPTIMIZE_DATABASE);
 	registerEnumIn(L, "configKeys", ConfigManager::MARKET_PREMIUM);
+	registerEnumIn(L, "configKeys", ConfigManager::HOUSE_PREMIUM);
 	registerEnumIn(L, "configKeys", ConfigManager::EMOTE_SPELLS);
 	registerEnumIn(L, "configKeys", ConfigManager::STAMINA_SYSTEM);
 	registerEnumIn(L, "configKeys", ConfigManager::WARN_UNSAFE_SCRIPTS);
