@@ -82,6 +82,19 @@ bool Monsters::reload()
 	return loadFromXml(true);
 }
 
+void Monsters::updateSpells()
+{
+	for (auto& [_, monsterType] : monsters) {
+		for (auto spells : {&monsterType.info.attackSpells, &monsterType.info.defenseSpells}) {
+			for (spellBlock_t& spellBlock : *spells) {
+				if (!spellBlock.spellName.empty()) {
+					spellBlock.spell = g_spells->getSpellByName(spellBlock.spellName);
+				}
+			}
+		}
+	}
+}
+
 ConditionDamage* Monsters::getDamageCondition(ConditionType_t conditionType, int32_t maxDamage, int32_t minDamage,
                                               int32_t startDamage, uint32_t tickInterval)
 {
@@ -157,6 +170,7 @@ bool Monsters::deserializeSpell(const pugi::xml_node& node, spellBlock_t& sb, co
 
 	if (auto spell = g_spells->getSpellByName(name)) {
 		sb.spell = spell;
+		sb.spellName = name;
 		return true;
 	}
 
@@ -586,6 +600,7 @@ bool Monsters::deserializeSpell(MonsterSpell* spell, spellBlock_t& sb, const std
 
 	sb.spell = g_spells->getSpellByName(spell->name);
 	if (sb.spell) {
+		sb.spellName = spell->name;
 		return true;
 	}
 
