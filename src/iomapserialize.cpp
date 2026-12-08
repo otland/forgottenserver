@@ -272,6 +272,9 @@ bool IOMapSerialize::loadHouseInfo()
 			house->setPaidUntil(result->getNumber<time_t>("paid"));
 			house->setPayRentWarnings(result->getNumber<uint32_t>("warnings"));
 		} else {
+			std::cout << "[Warning - IOMapSerialize::loadHouseInfo] House " << houseId
+			          << " does not exist on the map, removing it from the database (owner: "
+			          << result->getNumber<uint32_t>("owner") << ")." << std::endl;
 			db.executeQuery(fmt::format("DELETE FROM `houses` WHERE `id` = {:d}", houseId));
 		}
 	} while (result->next());
