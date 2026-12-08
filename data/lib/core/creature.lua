@@ -66,10 +66,6 @@ function Creature:setMonsterOutfit(monster, time)
 		return false
 	end
 
-	if self:isPlayer() and not (self:hasFlag(PlayerFlag_CanIllusionAll) or monsterType:isIllusionable()) then
-		return false
-	end
-
 	local condition = Condition(CONDITION_OUTFIT)
 	condition:setOutfit(monsterType:getOutfit())
 	condition:setTicks(time)
@@ -105,7 +101,10 @@ function Creature:addSummon(monster)
 	summon:setDropLoot(false)
 	summon:setSkillLoss(false)
 	summon:setMaster(self)
-	summon:getPosition():notifySummonAppear(summon)
+
+	if self:isPlayer() then
+		summon:getPosition():notifySummonAppear(summon)
+	end
 
 	return true
 end
@@ -137,7 +136,7 @@ function Creature:addDamageCondition(target, type, list, damage, period, rounds)
 	if list == DAMAGELIST_EXPONENTIAL_DAMAGE then
 		local exponent, value = -10, 0
 		while value < damage do
-			value = math.floor(10 * math.pow(1.2, exponent) + 0.5)
+			value = math.floor(10 * 1.2 ^ exponent + 0.5)
 			condition:addDamage(1, period or 4000, -value)
 
 			if value >= damage then
@@ -150,7 +149,7 @@ function Creature:addDamageCondition(target, type, list, damage, period, rounds)
 	elseif list == DAMAGELIST_LOGARITHMIC_DAMAGE then
 		local n, value = 0, damage
 		while value > 0 do
-			value = math.floor(damage * math.pow(2.718281828459, -0.05 * n) + 0.5)
+			value = math.floor(damage * 2.718281828459 ^ (-0.05 * n) + 0.5)
 			if value ~= 0 then
 				condition:addDamage(1, period or 4000, -value)
 				n = n + 1
@@ -173,4 +172,34 @@ function Creature:canAccessPz()
 		return false
 	end
 	return true
+end
+
+function Creature.getMonster(self)
+	return self:isMonster() and self or nil
+end
+
+function Creature.getKillers(self, onlyPlayers)
+	local killers = {}
+	local inFightTicks = configManager.getNumber(configKeys.PZ_LOCKED)
+	local timeNow = os.mtime()
+	local getCreature = onlyPlayers and Player or Creature
+	for cid, cb in pairs(self:getDamageMap()) do
+		local creature = getCreature(cid)
+		if creature and creature ~= self and (timeNow - cb.ticks) <= inFightTicks then
+			killers[#killers + 1] = {
+				creature = creature,
+				damage = cb.total
+			}
+		end
+	end
+
+	table.sort(killers, function(a, b) return a.damage > b.damage end)
+	for i, killer in pairs(killers) do
+		killers[i] = killer.creature
+	end
+	return killers
+end
+
+function Creature.removeStorageValue(self, key)
+	return self:setStorageValue(key, nil)
 end

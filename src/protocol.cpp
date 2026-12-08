@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -8,8 +8,6 @@
 #include "outputmessage.h"
 #include "rsa.h"
 #include "xtea.h"
-
-extern RSA g_RSA;
 
 namespace {
 
@@ -31,7 +29,7 @@ bool XTEA_decrypt(NetworkMessage& msg, const xtea::round_keys& key)
 		return false;
 	}
 
-	uint8_t* buffer = msg.getBuffer() + msg.getBufferPosition();
+	uint8_t* buffer = msg.getRemainingBuffer();
 	xtea::decrypt(buffer, msg.getLength() - 6, key);
 
 	uint16_t innerLength = msg.get<uint16_t>();
@@ -45,14 +43,33 @@ bool XTEA_decrypt(NetworkMessage& msg, const xtea::round_keys& key)
 
 } // namespace
 
+Protocol::~Protocol()
+{
+	const auto zlibEndResult = deflateEnd(&zstream);
+	if (zlibEndResult == Z_DATA_ERROR) {
+		std::cout << "ZLIB discarded pending output or unprocessed input while cleaning up stream state" << std::endl;
+	} else if (zlibEndResult == Z_STREAM_ERROR) {
+		std::cout << "ZLIB encountered an error while cleaning up stream state" << std::endl;
+	}
+}
+
 void Protocol::onSendMessage(const OutputMessage_ptr& msg)
 {
 	if (!rawMessages) {
+		if (encryptionEnabled && checksumMode == CHECKSUM_SEQUENCE) {
+			uint32_t compressionChecksum = 0;
+			if (msg->getLength() >= 128 && deflateMessage(*msg)) {
+				compressionChecksum = 0x80000000;
+			}
+
+			msg->setSequenceId(compressionChecksum | getNextSequenceId());
+		}
+
 		msg->writeMessageLength();
 
 		if (encryptionEnabled) {
 			XTEA_encrypt(*msg, key);
-			msg->addCryptoHeader(checksumMode, sequenceNumber);
+			msg->addCryptoHeader(checksumMode);
 		}
 	}
 }
@@ -70,29 +87,69 @@ OutputMessage_ptr Protocol::getOutputBuffer(int32_t size)
 {
 	// dispatcher thread
 	if (!outputBuffer) {
-		outputBuffer = OutputMessagePool::getOutputMessage();
+		outputBuffer = tfs::net::make_output_message();
 	} else if ((outputBuffer->getLength() + size) > NetworkMessage::MAX_PROTOCOL_BODY_LENGTH) {
 		send(outputBuffer);
-		outputBuffer = OutputMessagePool::getOutputMessage();
+		outputBuffer = tfs::net::make_output_message();
 	}
 	return outputBuffer;
 }
 
 bool Protocol::RSA_decrypt(NetworkMessage& msg)
 {
-	if ((msg.getLength() - msg.getBufferPosition()) < 128) {
+	if (msg.getRemainingBufferLength() < RSA_BUFFER_LENGTH) {
 		return false;
 	}
 
-	g_RSA.decrypt(reinterpret_cast<char*>(msg.getBuffer()) + msg.getBufferPosition()); // does not break strict aliasing
+	tfs::rsa::decrypt(msg.getRemainingBuffer(), RSA_BUFFER_LENGTH);
 	return msg.getByte() == 0;
 }
 
-uint32_t Protocol::getIP() const
+bool Protocol::deflateMessage(OutputMessage& msg)
+{
+	static thread_local std::vector<uint8_t> buffer(NETWORKMESSAGE_MAXSIZE);
+
+	zstream.next_in = msg.getOutputBuffer();
+	zstream.avail_in = msg.getLength();
+	zstream.next_out = buffer.data();
+	zstream.avail_out = buffer.size();
+
+	const auto result = deflate(&zstream, Z_FINISH);
+	if (result != Z_OK && result != Z_STREAM_END) {
+		std::cout << "Error while deflating packet data error: " << (zstream.msg ? zstream.msg : "unknown")
+		          << std::endl;
+		return false;
+	}
+
+	const auto size = zstream.total_out;
+	deflateReset(&zstream);
+
+	if (size <= 0) {
+		std::cout << "Deflated packet data had invalid size: " << size
+		          << " error: " << (zstream.msg ? zstream.msg : "unknown") << std::endl;
+		return false;
+	}
+
+	msg.reset();
+	msg.addBytes(reinterpret_cast<const char*>(buffer.data()), size);
+
+	return true;
+}
+
+Connection::Address Protocol::getIP() const
 {
 	if (auto connection = getConnection()) {
 		return connection->getIP();
 	}
 
-	return 0;
+	return {};
+}
+
+bool Protocol::isProxied() const
+{
+	if (auto connection = getConnection()) {
+		return connection->isProxied();
+	}
+
+	return false;
 }

@@ -1,21 +1,22 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_PLAYER_H
 #define FS_PLAYER_H
 
 #include "creature.h"
-#include "cylinder.h"
+#include "depotchest.h"
 #include "depotlocker.h"
 #include "enums.h"
 #include "groups.h"
 #include "guild.h"
+#include "inbox.h"
 #include "protocolgame.h"
 #include "town.h"
 #include "vocation.h"
 
-class DepotChest;
 class House;
+struct Mount;
 class NetworkMessage;
 class Npc;
 class Party;
@@ -54,8 +55,8 @@ enum tradestate_t : uint8_t
 
 struct VIPEntry
 {
-	VIPEntry(uint32_t guid, std::string name, std::string description, uint32_t icon, bool notify) :
-	    guid(guid), name(std::move(name)), description(std::move(description)), icon(icon), notify(notify)
+	VIPEntry(uint32_t guid, std::string_view name, std::string_view description, uint32_t icon, bool notify) :
+	    guid{guid}, name{name}, description{description}, icon{icon}, notify{notify}
 	{}
 
 	uint32_t guid;
@@ -71,35 +72,29 @@ struct OpenContainer
 	uint16_t index;
 };
 
-struct OutfitEntry
-{
-	constexpr OutfitEntry(uint16_t lookType, uint8_t addons) : lookType(lookType), addons(addons) {}
-
-	uint16_t lookType;
-	uint8_t addons;
-};
-
-static constexpr int16_t MINIMUM_SKILL_LEVEL = 10;
+inline constexpr int16_t MINIMUM_SKILL_LEVEL = 10;
 
 struct Skill
 {
 	uint64_t tries = 0;
 	uint16_t level = MINIMUM_SKILL_LEVEL;
-	uint8_t percent = 0;
+	uint16_t percent = 0;
 };
 
 using MuteCountMap = std::map<uint32_t, uint32_t>;
 
-static constexpr int32_t PLAYER_MAX_SPEED = 1500;
-static constexpr int32_t PLAYER_MIN_SPEED = 10;
+inline constexpr int32_t PLAYER_MAX_SPEED = 1500;
+inline constexpr int32_t PLAYER_MIN_SPEED = 10;
 
-static constexpr int32_t NOTIFY_DEPOT_BOX_RANGE = 1;
+inline constexpr int32_t NOTIFY_DEPOT_BOX_RANGE = 1;
 
-class Player final : public Creature, public Cylinder
+class Player final : public Creature
 {
 public:
 	explicit Player(ProtocolGame_ptr p);
 	~Player();
+
+	using Creature::onWalk;
 
 	// non-copyable
 	Player(const Player&) = delete;
@@ -108,24 +103,29 @@ public:
 	Player* getPlayer() override { return this; }
 	const Player* getPlayer() const override { return this; }
 
+	Thing* getReceiver() override final { return this; }
+	const Thing* getReceiver() const override final { return this; }
+
 	void setID() final;
 
 	static MuteCountMap muteCountMap;
 
 	const std::string& getName() const override { return name; }
-	void setName(const std::string& name) { this->name = name; }
+	void setName(std::string_view name) { this->name = name; }
 	const std::string& getNameDescription() const override { return name; }
 	std::string getDescription(int32_t lookDistance) const override;
 
 	CreatureType_t getType() const override { return CREATURETYPE_PLAYER; }
 
-	uint8_t getCurrentMount() const;
-	void setCurrentMount(uint8_t mountId);
+	uint16_t getRandomMount() const;
+	uint16_t getCurrentMount() const;
+	void setCurrentMount(uint16_t mountId);
 	bool isMounted() const { return defaultOutfit.lookMount != 0; }
 	bool toggleMount(bool mount);
-	bool tameMount(uint8_t mountId);
-	bool untameMount(uint8_t mountId);
+	bool tameMount(uint16_t mountId);
+	bool untameMount(uint16_t mountId);
 	bool hasMount(const Mount* mount) const;
+	bool hasMounts() const;
 	void dismount();
 
 	void sendFYIBox(const std::string& message)
@@ -168,8 +168,8 @@ public:
 	uint64_t getBankBalance() const { return bankBalance; }
 	void setBankBalance(uint64_t balance) { bankBalance = balance; }
 
-	Guild* getGuild() const { return guild; }
-	void setGuild(Guild* guild);
+	Guild_ptr getGuild() const { return guild; }
+	void setGuild(Guild_ptr guild);
 
 	GuildRank_ptr getGuildRank() const { return guildRank; }
 	void setGuildRank(GuildRank_ptr newGuildRank) { guildRank = newGuildRank; }
@@ -185,7 +185,13 @@ public:
 	void setLastWalkthroughAttempt(int64_t walkthroughAttempt) { lastWalkthroughAttempt = walkthroughAttempt; }
 	void setLastWalkthroughPosition(Position walkthroughPosition) { lastWalkthroughPosition = walkthroughPosition; }
 
-	Inbox* getInbox() const { return inbox; }
+	Inbox_ptr getInbox()
+	{
+		if (!inbox) {
+			inbox = std::make_shared<Inbox>(ITEM_INBOX);
+		}
+		return inbox;
+	}
 
 	StoreInbox* getStoreInbox() const { return storeInbox; }
 
@@ -225,8 +231,9 @@ public:
 
 	bool hasFlag(PlayerFlags value) const { return (group->flags & value) != 0; }
 
-	BedItem* getBedItem() { return bedItem; }
-	void setBedItem(BedItem* b) { bedItem = b; }
+	// position of the bed the offline training dialog was opened for
+	const Position& getBedPosition() const { return bedPosition; }
+	void setBedPosition(const Position& pos) { bedPosition = pos; }
 
 	void addBlessing(uint8_t blessing) { blessings.set(blessing); }
 	void removeBlessing(uint8_t blessing) { blessings.reset(blessing); }
@@ -239,7 +246,7 @@ public:
 			client->disconnect();
 		}
 	}
-	uint32_t getIP() const;
+	Connection::Address getIP() const;
 
 	void addContainer(uint8_t cid, Container* container);
 	void closeContainer(uint8_t cid);
@@ -251,9 +258,7 @@ public:
 
 	bool canOpenCorpse(uint32_t ownerId) const;
 
-	void addStorageValue(const uint32_t key, const int32_t value, const bool isLogin = false);
-	bool getStorageValue(const uint32_t key, int32_t& value) const;
-	void genReservedStorageRange();
+	void setStorageValue(uint32_t key, std::optional<int32_t> value, bool isSpawn = false) override;
 
 	void setGroup(Group* newGroup) { group = newGroup; }
 	Group* getGroup() const { return group; }
@@ -279,13 +284,11 @@ public:
 		return std::max<int32_t>(0, specialMagicLevelSkill[combatTypeToIndex(type)]);
 	}
 	uint32_t getBaseMagicLevel() const { return magLevel; }
-	uint8_t getMagicLevelPercent() const { return magLevelPercent; }
+	uint16_t getMagicLevelPercent() const { return magLevelPercent; }
 	uint8_t getSoul() const { return soul; }
 	bool isAccessPlayer() const { return group->access; }
 	bool isPremium() const;
 	void setPremiumTime(time_t premiumEndsAt);
-
-	uint16_t getHelpers() const;
 
 	bool setVocation(uint16_t vocId);
 	uint16_t getVocationId() const { return vocation->getId(); }
@@ -299,9 +302,9 @@ public:
 	time_t getLastLogout() const { return lastLogout; }
 
 	const Position& getLoginPosition() const { return loginPosition; }
-	const Position& getTemplePosition() const { return town->getTemplePosition(); }
-	Town* getTown() const { return town; }
-	void setTown(Town* town) { this->town = town; }
+	const Position& getTemplePosition() const { return town->templePosition; }
+	const Town* getTown() const { return town; }
+	void setTown(const Town* town) { this->town = town; }
 
 	void clearModalWindows();
 	bool hasModalWindowOpen(uint32_t modalWindowId) const;
@@ -337,6 +340,10 @@ public:
 	int32_t getMaxHealth() const override { return std::max<int32_t>(1, healthMax + varStats[STAT_MAXHITPOINTS]); }
 	uint32_t getMana() const { return mana; }
 	uint32_t getMaxMana() const { return std::max<int32_t>(0, manaMax + varStats[STAT_MAXMANAPOINTS]); }
+	uint16_t getManaShieldBar() const { return manaShieldBar; }
+	void setManaShieldBar(uint16_t value) { manaShieldBar = value; }
+	uint16_t getMaxManaShieldBar() const { return maxManaShieldBar; }
+	void setMaxManaShieldBar(uint16_t value) { maxManaShieldBar = value; }
 
 	Item* getInventoryItem(slots_t slot) const;
 
@@ -354,12 +361,17 @@ public:
 
 	void setVarStats(stats_t stat, int32_t modifier);
 
+	// Sets the percentage bonus (e.g. 105 for +5%) that the item in the slot gives to a stat, 0 removes it.
+	void setItemStatPercent(slots_t slot, stats_t stat, int32_t percent);
+	// Recalculates the percentage bonuses of the equipped items, to be called when a base stat changes.
+	void updateItemStatsPercent();
+
 	int32_t getDefaultStats(stats_t stat) const;
 
 	void addConditionSuppressions(uint32_t conditions);
 	void removeConditionSuppressions(uint32_t conditions);
 
-	DepotChest* getDepotChest(uint32_t depotId, bool autoCreate);
+	DepotChest_ptr getDepotChest(uint32_t depotId, bool autoCreate);
 	DepotLocker& getDepotLocker();
 	void onReceiveMail() const;
 	bool isNearDepotBox() const;
@@ -409,11 +421,11 @@ public:
 	bool editVIP(uint32_t vipGuid, const std::string& description, uint32_t icon, bool notify);
 
 	// follow functions
-	bool setFollowCreature(Creature* creature) override;
+	void setFollowCreature(Creature* creature) override;
 	void goToFollowCreature() override;
 
 	// follow events
-	void onFollowCreature(const Creature* creature) override;
+	void onUnfollowCreature() override;
 
 	// walk events
 	void onWalk(Direction& dir) override;
@@ -431,7 +443,8 @@ public:
 	void setSecureMode(bool mode) { secureMode = mode; }
 
 	// combat functions
-	bool setAttackedCreature(Creature* creature) override;
+	void setAttackedCreature(Creature* creature) override;
+	void removeAttackedCreature() override;
 	bool isImmune(CombatType_t type) const override;
 	bool isImmune(ConditionType_t type) const override;
 	bool hasShield() const;
@@ -443,6 +456,7 @@ public:
 	void changeSoul(int32_t soulChange);
 
 	bool isPzLocked() const { return pzLocked; }
+	void setPzLocked(bool locked);
 	BlockType_t blockHit(Creature* attacker, CombatType_t combatType, int32_t& damage, bool checkDefense = false,
 	                     bool checkArmor = false, bool field = false, bool ignoreResistances = false) override;
 	void doAttacking(uint32_t interval) override;
@@ -458,7 +472,7 @@ public:
 		return std::max<int32_t>(0, specialMagicLevelSkill[combatTypeToIndex(type)]);
 	}
 	uint16_t getBaseSkill(uint8_t skill) const { return skills[skill].level; }
-	uint8_t getSkillPercent(uint8_t skill) const { return skills[skill].percent; }
+	uint16_t getSkillPercent(uint8_t skill) const { return skills[skill].percent; }
 
 	bool getAddAttackSkill() const { return addAttackSkillPoint; }
 	BlockType_t getLastAttackBlockType() const { return lastAttackBlockType; }
@@ -502,7 +516,6 @@ public:
 	void onChangeZone(ZoneType_t zone) override;
 	void onAttackedCreatureChangeZone(ZoneType_t zone) override;
 	void onIdleStatus() override;
-	void onPlacedCreature() override;
 
 	LightInfo getCreatureLight() const override;
 
@@ -533,10 +546,6 @@ public:
 
 	size_t getMaxVIPEntries() const;
 	size_t getMaxDepotItems() const;
-
-	// quest tracker
-	size_t getMaxTrackedQuests() const;
-	void resetQuestTracker(const std::vector<uint16_t>& missionIds);
 
 	// tile
 	// send methods
@@ -583,6 +592,12 @@ public:
 			client->sendUpdateTile(tile, pos);
 		}
 	}
+	void sendUpdateCreatureIcons(const Creature* creature)
+	{
+		if (client) {
+			client->sendUpdateCreatureIcons(creature);
+		}
+	}
 
 	void sendChannelMessage(const std::string& author, const std::string& text, SpeakClasses type, uint16_t channel)
 	{
@@ -596,8 +611,7 @@ public:
 			client->sendChannelEvent(channelId, playerName, channelEvent);
 		}
 	}
-	void sendCreatureAppear(const Creature* creature, const Position& pos,
-	                        MagicEffectClasses magicEffect = CONST_ME_NONE)
+	void sendAddCreature(const Creature* creature, const Position& pos, MagicEffectClasses magicEffect = CONST_ME_NONE)
 	{
 		if (client) {
 			client->sendAddCreature(creature, pos, creature->getTile()->getClientIndexOfCreature(this, creature),
@@ -673,6 +687,12 @@ public:
 			}
 		}
 	}
+	void sendLight()
+	{
+		if (client) {
+			client->sendCreatureLight(this);
+		}
+	}
 	void sendCreatureLight(const Creature* creature)
 	{
 		if (client) {
@@ -721,10 +741,10 @@ public:
 	void sendAddContainerItem(const Container* container, const Item* item);
 	void sendUpdateContainerItem(const Container* container, uint16_t slot, const Item* newItem);
 	void sendRemoveContainerItem(const Container* container, uint16_t slot);
-	void sendContainer(uint8_t cid, const Container* container, bool hasParent, uint16_t firstIndex)
+	void sendContainer(uint8_t cid, const Container* container, uint16_t firstIndex)
 	{
 		if (client) {
-			client->sendContainer(cid, container, hasParent, firstIndex);
+			client->sendContainer(cid, container, firstIndex);
 		}
 	}
 
@@ -741,6 +761,8 @@ public:
 			client->sendItems();
 		}
 	}
+	// Coalesces item count updates: adding or removing many items in one task sends a single list.
+	void scheduleSendItems();
 	void openSavedContainers();
 	void sendQuiverUpdate(bool sendAll = false)
 	{
@@ -773,7 +795,7 @@ public:
 	                      const Item* newItem, const ItemType& newType) override;
 	void onRemoveTileItem(const Tile* tile, const Position& pos, const ItemType& iType, const Item* item) override;
 
-	void onCreatureAppear(Creature* creature, bool isLogin) override;
+	void onCreatureAppear(Creature* creature, bool isLogin, MagicEffectClasses magicEffect) override;
 	void onRemoveCreature(Creature* creature, bool isLogout) override;
 	void onCreatureMove(Creature* creature, const Tile* newTile, const Position& newPos, const Tile* oldTile,
 	                    const Position& oldPos, bool teleport) override;
@@ -794,6 +816,36 @@ public:
 	void onUpdateInventoryItem(Item* oldItem, Item* newItem);
 	void onRemoveInventoryItem(Item* item);
 
+	void sendVIPEntries() const
+	{
+		if (client) {
+			client->sendVIPEntries();
+		}
+	}
+	void sendItemClasses() const
+	{
+		if (client) {
+			client->sendItemClasses();
+		}
+	}
+	void sendClientFeatures() const
+	{
+		if (client) {
+			client->sendClientFeatures();
+		}
+	}
+	void sendMapDescription() const
+	{
+		if (client) {
+			client->sendMapDescription(position);
+		}
+	}
+	void sendPendingStateEntered() const
+	{
+		if (client) {
+			client->sendPendingStateEntered();
+		}
+	}
 	void sendCancelMessage(const std::string& msg) const
 	{
 		if (client) {
@@ -843,6 +895,12 @@ public:
 	{
 		if (client) {
 			client->sendIcons(getClientIcons());
+		}
+	}
+	void sendMagicEffect(uint8_t type) const
+	{
+		if (client) {
+			client->sendMagicEffect(position, type);
 		}
 	}
 	void sendMagicEffect(const Position& pos, uint8_t type) const
@@ -990,18 +1048,6 @@ public:
 			client->sendCloseTrade();
 		}
 	}
-	void sendWorldLight(LightInfo lightInfo)
-	{
-		if (client) {
-			client->sendWorldLight(lightInfo);
-		}
-	}
-	void sendWorldTime()
-	{
-		if (client) {
-			client->sendWorldTime();
-		}
-	}
 	void sendChannelsDialog()
 	{
 		if (client) {
@@ -1052,30 +1098,6 @@ public:
 			client->sendAddMarker(pos, markType, desc);
 		}
 	}
-	void sendQuestLog()
-	{
-		if (client) {
-			client->sendQuestLog();
-		}
-	}
-	void sendQuestLine(const Quest* quest)
-	{
-		if (client) {
-			client->sendQuestLine(quest);
-		}
-	}
-	void sendQuestTracker()
-	{
-		if (client) {
-			client->sendQuestTracker();
-		}
-	}
-	void sendUpdateQuestTracker(const TrackedQuest& trackedQuest)
-	{
-		if (client) {
-			client->sendUpdateQuestTracker(trackedQuest);
-		}
-	}
 	void sendEnterWorld()
 	{
 		if (client) {
@@ -1101,15 +1123,21 @@ public:
 			client->sendCombatAnalyzer(type, amount, impactType, target);
 		}
 	}
+	void sendResourceBalance(const ResourceTypes_t resourceType, uint64_t amount)
+	{
+		if (client) {
+			client->sendResourceBalance(resourceType, amount);
+		}
+	}
 
 	void receivePing() { lastPong = OTSYS_TIME(); }
 
 	void onThink(uint32_t interval) override;
 
-	void postAddNotification(Thing* thing, const Cylinder* oldParent, int32_t index,
-	                         cylinderlink_t link = LINK_OWNER) override;
-	void postRemoveNotification(Thing* thing, const Cylinder* newParent, int32_t index,
-	                            cylinderlink_t link = LINK_OWNER) override;
+	void postAddNotification(Thing* thing, const Thing* oldParent, int32_t index,
+	                         ReceiverLink_t link = LINK_OWNER) override;
+	void postRemoveNotification(Thing* thing, const Thing* newParent, int32_t index,
+	                            ReceiverLink_t link = LINK_OWNER) override;
 
 	void setNextAction(int64_t time)
 	{
@@ -1134,6 +1162,15 @@ public:
 
 	const std::map<uint8_t, OpenContainer>& getOpenContainers() const { return openContainers; }
 
+	uint16_t getClientExpDisplay() const { return clientExpDisplay; }
+	void setClientExpDisplay(uint16_t value) { clientExpDisplay = value; }
+
+	uint16_t getClientStaminaBonusDisplay() const { return clientStaminaBonusDisplay; }
+	void setClientStaminaBonusDisplay(uint16_t value) { clientStaminaBonusDisplay = value; }
+
+	uint16_t getClientLowLevelBonusDisplay() const { return clientLowLevelBonusDisplay; }
+	void setClientLowLevelBonusDisplay(uint16_t value) { clientLowLevelBonusDisplay = value; }
+
 private:
 	std::forward_list<Condition*> getMuteConditions() const;
 
@@ -1147,7 +1184,6 @@ private:
 	void updateInventoryWeight();
 
 	void setNextWalkActionTask(SchedulerTask* task);
-	void setNextWalkTask(SchedulerTask* task);
 	void setNextActionTask(SchedulerTask* task, bool resetIdleTime = true);
 
 	void death(Creature* lastHitCreature) override;
@@ -1155,16 +1191,14 @@ private:
 	                bool mostDamageUnjustified) override;
 	Item* getCorpse(Creature* lastHitCreature, Creature* mostDamageCreature) override;
 
-	// cylinder implementations
 	ReturnValue queryAdd(int32_t index, const Thing& thing, uint32_t count, uint32_t flags,
 	                     Creature* actor = nullptr) const override;
 	ReturnValue queryMaxCount(int32_t index, const Thing& thing, uint32_t count, uint32_t& maxQueryCount,
 	                          uint32_t flags) const override;
 	ReturnValue queryRemove(const Thing& thing, uint32_t count, uint32_t flags,
 	                        Creature* actor = nullptr) const override;
-	Cylinder* queryDestination(int32_t& index, const Thing& thing, Item** destItem, uint32_t& flags) override;
+	Thing* queryDestination(int32_t& index, const Thing& thing, Item** destItem, uint32_t& flags) override;
 
-	void addThing(Thing*) override {}
 	void addThing(int32_t index, Thing* thing) override;
 
 	void updateThing(Thing* thing, uint16_t itemId, uint32_t count) override;
@@ -1173,23 +1207,23 @@ private:
 	void removeThing(Thing* thing, uint32_t count) override;
 
 	int32_t getThingIndex(const Thing* thing) const override;
-	size_t getFirstIndex() const override;
-	size_t getLastIndex() const override;
+	size_t getFirstIndex() const override { return CONST_SLOT_FIRST; }
+	size_t getLastIndex() const override { return CONST_SLOT_LAST + 1; }
 	uint32_t getItemTypeCount(uint16_t itemId, int32_t subType = -1) const override;
 	std::map<uint32_t, uint32_t>& getAllItemTypeCount(std::map<uint32_t, uint32_t>& countMap) const override;
 	Thing* getThing(size_t index) const override;
 
-	void internalAddThing(Thing* thing) override;
+	void internalAddThing(Thing* thing) override { internalAddThing(0, thing); }
 	void internalAddThing(uint32_t index, Thing* thing) override;
 
 	std::unordered_set<uint32_t> attackedSet;
 	std::unordered_set<uint32_t> VIPList;
 
 	std::map<uint8_t, OpenContainer> openContainers;
-	std::map<uint32_t, DepotChest*> depotChests;
-	std::map<uint32_t, int32_t> storageMap;
+	std::map<uint32_t, DepotChest_ptr> depotChests;
 
-	std::vector<OutfitEntry> outfits;
+	std::map<uint16_t, uint8_t> outfits;
+	std::unordered_set<uint16_t> mounts;
 	GuildWarVector guildWarVector;
 
 	std::list<ShopInfo> shopItemList;
@@ -1199,9 +1233,6 @@ private:
 	std::forward_list<std::string> learnedInstantSpellList;
 	std::forward_list<Condition*>
 	    storedConditionList; // TODO: This variable is only temporarily used when logging in, get rid of it somehow
-
-	// quest tracker
-	std::vector<TrackedQuest> trackedQuests;
 
 	std::string name;
 	std::string guildNick;
@@ -1219,7 +1250,6 @@ private:
 	uint64_t manaSpent = 0;
 	uint64_t lastAttack = 0;
 	uint64_t bankBalance = 0;
-	uint64_t lastQuestlogUpdate = 0;
 	int64_t lastFailedFollow = 0;
 	int64_t skullTicks = 0;
 	int64_t lastWalkthroughAttempt = 0;
@@ -1229,11 +1259,12 @@ private:
 	int64_t nextAction = 0;
 
 	ProtocolGame_ptr client;
-	BedItem* bedItem = nullptr;
-	Guild* guild = nullptr;
+	Connection::Address lastIP = {};
+	Position bedPosition;
+	Guild_ptr guild = nullptr;
 	GuildRank_ptr guildRank = nullptr;
 	Group* group = nullptr;
-	Inbox* inbox;
+	Inbox_ptr inbox = nullptr;
 	Item* tradeItem = nullptr;
 	Item* inventory[CONST_SLOT_LAST + 1] = {};
 	Item* writeItem = nullptr;
@@ -1242,7 +1273,7 @@ private:
 	Party* party = nullptr;
 	Player* tradePartner = nullptr;
 	SchedulerTask* walkTask = nullptr;
-	Town* town = nullptr;
+	const Town* town = nullptr;
 	Vocation* vocation = nullptr;
 	StoreInbox* storeInbox = nullptr;
 	DepotLocker_ptr depotLocker = nullptr;
@@ -1255,16 +1286,17 @@ private:
 	uint32_t level = 1;
 	uint32_t magLevel = 0;
 	uint32_t actionTaskEvent = 0;
-	uint32_t nextStepEvent = 0;
 	uint32_t walkTaskEvent = 0;
+	uint32_t classicAttackEvent = 0;
 	uint32_t MessageBufferTicks = 0;
-	uint32_t lastIP = 0;
 	uint32_t accountNumber = 0;
 	uint32_t guid = 0;
 	uint32_t windowTextId = 0;
 	uint32_t editListId = 0;
 	uint32_t mana = 0;
 	uint32_t manaMax = 0;
+	uint16_t manaShieldBar = 0;
+	uint16_t maxManaShieldBar = 0;
 	int32_t varSkills[SKILL_LAST + 1] = {};
 	int32_t varSpecialSkills[SPECIALSKILL_LAST + 1] = {};
 	int32_t varStats[STAT_LAST + 1] = {};
@@ -1281,11 +1313,14 @@ private:
 	uint16_t lastStatsTrainingTime = 0;
 	uint16_t staminaMinutes = 2520;
 	uint16_t maxWriteLen = 0;
+	uint16_t clientExpDisplay = 100;
+	uint16_t clientStaminaBonusDisplay = 100;
+	uint16_t clientLowLevelBonusDisplay = 0;
 
 	uint8_t soul = 0;
 	std::bitset<6> blessings;
 	uint8_t levelPercent = 0;
-	uint8_t magLevelPercent = 0;
+	uint16_t magLevelPercent = 0;
 
 	PlayerSex_t sex = PLAYERSEX_FEMALE;
 	OperatingSystem_t operatingSystem = CLIENTOS_NONE;
@@ -1301,8 +1336,12 @@ private:
 	bool ghostMode = false;
 	bool pzLocked = false;
 	bool isConnecting = false;
+	bool sendItemsScheduled = false;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
+	int32_t itemStatsPercent[CONST_SLOT_LAST + 1][STAT_LAST + 1] = {};
+	int32_t itemStatsPercentBonus[CONST_SLOT_LAST + 1][STAT_LAST + 1] = {};
+	bool randomizeMount = false;
 
 	static uint32_t playerAutoID;
 	static uint32_t playerIDLimit;
@@ -1325,7 +1364,7 @@ private:
 
 	uint32_t getAttackSpeed() const;
 
-	static uint8_t getPercentLevel(uint64_t count, uint64_t nextLevelCount);
+	static uint16_t getBasisPointLevel(uint64_t count, uint64_t nextLevelCount);
 	double getLostPercent() const;
 	uint64_t getLostExperience() const override
 	{

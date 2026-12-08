@@ -1,20 +1,41 @@
 function Party:onJoin(player)
-	if EventCallback.onJoin then
-		return EventCallback.onJoin(self, player)
+	if hasEvent.onJoin then
+		return Event.onJoin(self, player)
 	end
 	return true
 end
 
 function Party:onLeave(player)
-	if EventCallback.onLeave then
-		return EventCallback.onLeave(self, player)
+	if hasEvent.onLeave then
+		return Event.onLeave(self, player)
 	end
 	return true
 end
 
 function Party:onDisband()
-	if EventCallback.onDisband then
-		return EventCallback.onDisband(self)
+	if hasEvent.onDisband then
+		return Event.onDisband(self)
+	end
+	return true
+end
+
+function Party:onInvite(player)
+	if hasEvent.onInvite then
+		return Event.onInvite(self, player)
+	end
+	return true
+end
+
+function Party:onRevokeInvitation(player)
+	if hasEvent.onRevokeInvitation then
+		return Event.onRevokeInvitation(self, player)
+	end
+	return true
+end
+
+function Party:onPassLeadership(player)
+	if hasEvent.onPassLeadership then
+		return Event.onPassLeadership(self, player)
 	end
 	return true
 end
@@ -42,5 +63,5 @@ function Party:onShareExperience(exp)
 	end
 
 	exp = math.ceil((exp * sharedExperienceMultiplier) / (#self:getMembers() + 1))
-	return EventCallback.onShareExperience and EventCallback.onShareExperience(self, exp, rawExp) or exp
+	return hasEvent.onShareExperience and Event.onShareExperience(self, exp, rawExp) or exp
 end

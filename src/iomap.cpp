@@ -1,10 +1,12 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
 
 #include "iomap.h"
 
+#include "bed.h"
+#include "house.h"
 #include "housetile.h"
 
 /*
@@ -31,6 +33,22 @@
         |--- OTBM_ITEM_DEF (not implemented)
 */
 
+namespace {
+
+void markLoadedFromMap(Item* item)
+{
+	item->setLoadedFromMap(true);
+
+	// house tiles only save doors and beds that changed, see IOMapSerialize::saveTile
+	if (Door* door = item->getDoor()) {
+		door->setMapId(item->getID());
+	} else if (BedItem* bed = item->getBed()) {
+		bed->setMapId(item->getID());
+	}
+}
+
+} // namespace
+
 Tile* IOMap::createTile(Item*& ground, Item* item, uint16_t x, uint16_t y, uint8_t z)
 {
 	if (!ground) {
@@ -50,11 +68,11 @@ Tile* IOMap::createTile(Item*& ground, Item* item, uint16_t x, uint16_t y, uint8
 	return tile;
 }
 
-bool IOMap::loadMap(Map* map, const std::string& fileName)
+bool IOMap::loadMap(Map* map, const std::filesystem::path& fileName)
 {
 	int64_t start = OTSYS_TIME();
 	try {
-		OTB::Loader loader{fileName, OTB::Identifier{{'O', 'T', 'B', 'M'}}};
+		OTB::Loader loader{fileName.string(), OTB::Identifier{{'O', 'T', 'B', 'M'}}};
 		auto& root = loader.parseTree();
 
 		PropStream propStream;
@@ -137,7 +155,7 @@ bool IOMap::loadMap(Map* map, const std::string& fileName)
 				return false;
 			}
 		}
-	} catch (const OTB::InvalidOTBFormat& err) {
+	} catch (const OTB::LoadError& err) {
 		setLastErrorString(err.what());
 		return false;
 	}
@@ -146,7 +164,8 @@ bool IOMap::loadMap(Map* map, const std::string& fileName)
 	return true;
 }
 
-bool IOMap::parseMapDataAttributes(OTB::Loader& loader, const OTB::Node& mapNode, Map& map, const std::string& fileName)
+bool IOMap::parseMapDataAttributes(OTB::Loader& loader, const OTB::Node& mapNode, Map& map,
+                                   const std::filesystem::path& fileName)
 {
 	PropStream propStream;
 	if (!loader.getProps(mapNode, propStream)) {
@@ -154,38 +173,39 @@ bool IOMap::parseMapDataAttributes(OTB::Loader& loader, const OTB::Node& mapNode
 		return false;
 	}
 
-	std::string mapDescription;
-	std::string tmp;
-
 	uint8_t attribute;
 	while (propStream.read<uint8_t>(attribute)) {
 		switch (attribute) {
-			case OTBM_ATTR_DESCRIPTION:
-				if (!propStream.readString(mapDescription)) {
+			case OTBM_ATTR_DESCRIPTION: {
+				auto [mapDescription, ok] = propStream.readString();
+				if (!ok) {
 					setLastErrorString("Invalid description tag.");
 					return false;
 				}
 				break;
+			}
 
-			case OTBM_ATTR_EXT_SPAWN_FILE:
-				if (!propStream.readString(tmp)) {
+			case OTBM_ATTR_EXT_SPAWN_FILE: {
+				auto [spawnFile, ok] = propStream.readString();
+				if (!ok) {
 					setLastErrorString("Invalid spawn tag.");
 					return false;
 				}
 
-				map.spawnfile = fileName.substr(0, fileName.rfind('/') + 1);
-				map.spawnfile += tmp;
+				map.spawnfile = fileName.parent_path() / spawnFile;
 				break;
+			}
 
-			case OTBM_ATTR_EXT_HOUSE_FILE:
-				if (!propStream.readString(tmp)) {
+			case OTBM_ATTR_EXT_HOUSE_FILE: {
+				auto [houseFile, ok] = propStream.readString();
+				if (!ok) {
 					setLastErrorString("Invalid house tag.");
 					return false;
 				}
 
-				map.housefile = fileName.substr(0, fileName.rfind('/') + 1);
-				map.housefile += tmp;
+				map.housefile = fileName.parent_path() / houseFile;
 				break;
+			}
 
 			default:
 				setLastErrorString("Unknown header node.");
@@ -303,7 +323,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 						if (tile) {
 							tile->internalAddThing(item);
 							item->startDecaying();
-							item->setLoadedFromMap(true);
+							markLoadedFromMap(item);
 						} else if (item->isGroundTile()) {
 							delete ground_item;
 							ground_item = item;
@@ -311,7 +331,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 							tile = createTile(ground_item, item, x, y, z);
 							tile->internalAddThing(item);
 							item->startDecaying();
-							item->setLoadedFromMap(true);
+							markLoadedFromMap(item);
 						}
 					}
 					break;
@@ -361,7 +381,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 				if (tile) {
 					tile->internalAddThing(item);
 					item->startDecaying();
-					item->setLoadedFromMap(true);
+					markLoadedFromMap(item);
 				} else if (item->isGroundTile()) {
 					delete ground_item;
 					ground_item = item;
@@ -369,7 +389,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 					tile = createTile(ground_item, item, x, y, z);
 					tile->internalAddThing(item);
 					item->startDecaying();
-					item->setLoadedFromMap(true);
+					markLoadedFromMap(item);
 				}
 			}
 		}
@@ -405,19 +425,11 @@ bool IOMap::parseTowns(OTB::Loader& loader, const OTB::Node& townsNode, Map& map
 			return false;
 		}
 
-		Town* town = map.towns.getTown(townId);
-		if (!town) {
-			town = new Town(townId);
-			map.towns.addTown(townId, town);
-		}
-
-		std::string townName;
-		if (!propStream.readString(townName)) {
+		auto [townName, ok] = propStream.readString();
+		if (!ok) {
 			setLastErrorString("Could not read town name.");
 			return false;
 		}
-
-		town->setName(townName);
 
 		OTBM_Destination_coords town_coords;
 		if (!propStream.read(town_coords)) {
@@ -425,7 +437,9 @@ bool IOMap::parseTowns(OTB::Loader& loader, const OTB::Node& townsNode, Map& map
 			return false;
 		}
 
-		town->setTemplePos(Position(town_coords.x, town_coords.y, town_coords.z));
+		map.towns.setTown(townId, new Town{.id = townId,
+		                                   .name = std::string{townName},
+		                                   .templePosition = {town_coords.x, town_coords.y, town_coords.z}});
 	}
 	return true;
 }
@@ -444,8 +458,8 @@ bool IOMap::parseWaypoints(OTB::Loader& loader, const OTB::Node& waypointsNode, 
 			return false;
 		}
 
-		std::string name;
-		if (!propStream.readString(name)) {
+		auto [name, ok] = propStream.readString();
+		if (!ok) {
 			setLastErrorString("Could not read waypoint name.");
 			return false;
 		}
@@ -456,7 +470,7 @@ bool IOMap::parseWaypoints(OTB::Loader& loader, const OTB::Node& waypointsNode, 
 			return false;
 		}
 
-		map.waypoints[name] = Position(waypoint_coords.x, waypoint_coords.y, waypoint_coords.z);
+		map.waypoints[std::string{name}] = Position(waypoint_coords.x, waypoint_coords.y, waypoint_coords.z);
 	}
 	return true;
 }

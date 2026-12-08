@@ -1,0 +1,86 @@
+name: Unit tests
+
+on: [push, pull_request]
+
+# A new push to a pull request supersedes the run of the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test-luajit=${{ matrix.luajit }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        luajit: [on, off]
+
+    services:
+      db:
+        image: mariadb
+
+        env:
+          MARIADB_USER: forgottenserver
+          MARIADB_PASSWORD: forgottenserver
+          MARIADB_DATABASE: forgottenserver
+          MARIADB_INITDB_SKIP_TZINFO: "yes"
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=3
+
+        ports:
+          - 3306:3306
+
+    env:
+      CXX: g++-14
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get CMake 4.4
+        # Pinned to 4.4: CMake 4.5 fails to configure boost-locale 1.92 from vcpkg
+        # (source_group TREE error). Unpin once the vcpkg baseline has a fixed Boost.
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: "~4.4.0"
+
+      - name: Run vcpkg
+        uses: lukka/run-vcpkg@v11
+
+      - name: Setup database
+        run: |
+          sudo apt update -qq
+          sudo apt install -yqq mariadb-client
+          mysql -h 0.0.0.0 -u forgottenserver -pforgottenserver forgottenserver < schema.sql
+
+      - name: Build with CMake
+        uses: lukka/run-cmake@v10
+        with:
+          buildPreset: vcpkg
+          buildPresetAdditionalArgs: "['--config', 'Debug']"
+          configurePreset: vcpkg
+          configurePresetAdditionalArgs: "['-DBUILD_TESTING=ON', '-DUSE_LUAJIT=${{ matrix.luajit }}']"
+          testPreset: vcpkg
+          testPresetAdditionalArgs: "['--build-config', 'Debug', '--output-on-failure']"
+
+      # Boot the server with the shipped datapack and stop it right after startup. A script that fails to
+      # load does not stop the server, so the log is checked for Lua errors instead of the exit code.
+      - name: Load datapack
+        run: |
+          sed -e 's/^mysqlPass = ""/mysqlPass = "forgottenserver"/' config.lua.dist > config.lua
+          cat > data/scripts/zz_ci_shutdown.lua <<'LUA'
+          local shutdown = GlobalEvent("CiShutdown")
+          function shutdown.onStartup()
+          	addEvent(function() Game.setGameState(GAME_STATE_SHUTDOWN) end, 1000)
+          	return true
+          end
+          shutdown:register()
+          LUA
+          timeout 300 ./build/Debug/tfs 2>&1 | tee tfs.log
+          grep -q "Forgotten Server Online" tfs.log || { echo "::error::server did not start"; exit 1; }
+          if grep -nE "Lua Script Error|\[error\]" tfs.log; then
+            echo "::error::datapack produced Lua errors"
+            exit 1
+          fi

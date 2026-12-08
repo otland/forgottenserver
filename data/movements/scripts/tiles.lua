@@ -27,8 +27,9 @@ function onStepIn(creature, item, position, fromPosition)
 		local depotItem = Tile(lookPosition):getItemByType(ITEM_TYPE_DEPOT)
 		if depotItem then
 			local depotItems = creature:getDepotChest(getDepotId(depotItem:getUniqueId()), true):getItemHoldingCount()
-			creature:sendTextMessage(MESSAGE_STATUS_DEFAULT, "Your depot contains " .. depotItems .. " item" .. (depotItems > 1 and "s." or "."))
+			creature:sendTextMessage(MESSAGE_STATUS_DEFAULT, "Your depot contains " .. depotItems .. " item" .. (depotItems ~= 1 and "s." or "."))
 			creature:addAchievementProgress("Safely Stored Away", 1000)
+			creature:setSpecialContainersAvailable(true)
 			return true
 		end
 	end
@@ -42,12 +43,17 @@ function onStepIn(creature, item, position, fromPosition)
 	return true
 end
 
-function onStepOut(creature, item, position, fromPosition)
+function onStepOut(creature, item, position, toPosition)
 	if not decreasing[item.itemid] then
 		return true
 	end
 
-	if creature:isPlayer() and creature:isInGhostMode() then
+	local isPlayer = creature:isPlayer()
+	if isPlayer then
+		creature:setSpecialContainersAvailable(false)
+	end
+
+	if isPlayer and creature:isInGhostMode() then
 		return true
 	end
 

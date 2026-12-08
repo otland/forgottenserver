@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -165,9 +165,33 @@ bool Condition::executeCondition(Creature*, int32_t interval)
 	return getEndTime() >= OTSYS_TIME();
 }
 
-Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param /* = 0*/,
-                                      bool buff /* = false*/, uint32_t subId /* = 0*/, bool aggressive /* = false */)
+namespace {
+
+bool isDamageCondition(ConditionType_t type)
 {
+	switch (type) {
+		case CONDITION_POISON:
+		case CONDITION_FIRE:
+		case CONDITION_ENERGY:
+		case CONDITION_DROWN:
+		case CONDITION_FREEZING:
+		case CONDITION_DAZZLED:
+		case CONDITION_CURSED:
+		case CONDITION_BLEEDING:
+			return true;
+		default:
+			return false;
+	}
+}
+
+} // namespace
+
+Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param /* = 0*/,
+                                      bool buff /* = false*/, uint32_t subId /* = 0*/,
+                                      std::optional<bool> isAggressive /* = std::nullopt*/)
+{
+	const bool aggressive = isAggressive.value_or(isDamageCondition(type));
+
 	switch (type) {
 		case CONDITION_POISON:
 		case CONDITION_FIRE:
@@ -220,9 +244,10 @@ Condition* Condition::createCondition(ConditionId_t id, ConditionType_t type, in
 		case CONDITION_PACIFIED:
 		case CONDITION_MANASHIELD:
 			return new ConditionGeneric(id, type, ticks, buff, subId, aggressive);
-
 		case CONDITION_ROOT:
 			return new ConditionGeneric(id, type, ticks, buff, subId, aggressive);
+		case CONDITION_MANASHIELD_BREAKABLE:
+			return new ConditionManaShield(id, type, ticks, buff, subId);
 
 		default:
 			return nullptr;
@@ -287,7 +312,7 @@ Condition* Condition::createCondition(PropStream& propStream)
 	}
 
 	return createCondition(static_cast<ConditionId_t>(id), static_cast<ConditionType_t>(type), ticks, 0, buff != 0,
-	                       subId, aggressive);
+	                       subId, aggressive != 0);
 }
 
 bool Condition::startCondition(Creature*)
@@ -879,6 +904,10 @@ void ConditionRegeneration::serialize(PropWriteStream& propWriteStream)
 
 bool ConditionRegeneration::executeCondition(Creature* creature, int32_t interval)
 {
+	if (!creature) {
+		return false;
+	}
+
 	internalHealthTicks += interval;
 	internalManaTicks += interval;
 
@@ -912,7 +941,8 @@ bool ConditionRegeneration::executeCondition(Creature* creature, int32_t interva
 					message.type = MESSAGE_HEALED_OTHERS;
 					message.text = player->getName() + " was healed for " + healString;
 					for (Creature* spectator : spectators) {
-						spectator->getPlayer()->sendTextMessage(message);
+						assert(dynamic_cast<Player*>(spectator) != nullptr);
+						static_cast<Player*>(spectator)->sendTextMessage(message);
 					}
 				}
 			}
@@ -943,7 +973,8 @@ bool ConditionRegeneration::executeCondition(Creature* creature, int32_t interva
 					message.type = MESSAGE_HEALED_OTHERS;
 					message.text = player->getName() + " gained " + manaGainString + " mana.";
 					for (Creature* spectator : spectators) {
-						spectator->getPlayer()->sendTextMessage(message);
+						assert(dynamic_cast<Player*>(spectator) != nullptr);
+						static_cast<Player*>(spectator)->sendTextMessage(message);
 					}
 				}
 			}
@@ -1034,6 +1065,10 @@ void ConditionSoul::serialize(PropWriteStream& propWriteStream)
 
 bool ConditionSoul::executeCondition(Creature* creature, int32_t interval)
 {
+	if (!creature) {
+		return false;
+	}
+
 	internalSoulTicks += interval;
 
 	if (Player* player = creature->getPlayer()) {
@@ -1359,6 +1394,10 @@ bool ConditionDamage::getNextDamage(int32_t& damage)
 
 bool ConditionDamage::doDamage(Creature* creature, int32_t healthChange)
 {
+	if (!creature) {
+		return false;
+	}
+
 	if (creature->isSuppress(getType()) || creature->isImmune(getType())) {
 		return false;
 	}
@@ -1406,6 +1445,9 @@ void ConditionDamage::addCondition(Creature* creature, const Condition* conditio
 
 	setTicks(condition->getTicks());
 	owner = conditionDamage.owner;
+	delayed = conditionDamage.delayed;
+	field = conditionDamage.field;
+	initDamage = conditionDamage.initDamage;
 	maxDamage = conditionDamage.maxDamage;
 	minDamage = conditionDamage.minDamage;
 	startDamage = conditionDamage.startDamage;
@@ -1430,8 +1472,9 @@ void ConditionDamage::addCondition(Creature* creature, const Condition* conditio
 		}
 
 		if (!delayed) {
-			int32_t damage;
-			if (getNextDamage(damage)) {
+			// same as startCondition: a condition with initial damage (e.g. stepping onto a field) deals it at once
+			int32_t damage = initDamage;
+			if (damage != 0 || getNextDamage(damage)) {
 				doDamage(creature, damage);
 			}
 		}
@@ -1746,6 +1789,10 @@ bool ConditionLight::startCondition(Creature* creature)
 
 bool ConditionLight::executeCondition(Creature* creature, int32_t interval)
 {
+	if (!creature) {
+		return false;
+	}
+
 	internalLightTicks += interval;
 
 	if (internalLightTicks >= lightChangeInterval) {
@@ -1776,7 +1823,7 @@ void ConditionLight::addCondition(Creature* creature, const Condition* condition
 		const ConditionLight& conditionLight = static_cast<const ConditionLight&>(*condition);
 		lightInfo.level = conditionLight.lightInfo.level;
 		lightInfo.color = conditionLight.lightInfo.color;
-		lightChangeInterval = ticks / lightInfo.level;
+		lightChangeInterval = ticks / std::max<uint8_t>(1, lightInfo.level);
 		internalLightTicks = 0;
 		creature->setCreatureLight(lightInfo);
 		g_game.changeLight(creature);
@@ -1791,9 +1838,14 @@ bool ConditionLight::setParam(ConditionParam_t param, int32_t value)
 	}
 
 	switch (param) {
-		case CONDITION_PARAM_LIGHT_LEVEL:
-			lightInfo.level = value;
+		case CONDITION_PARAM_LIGHT_LEVEL: {
+			if (value < 1) {
+				std::cout << "[ConditionLight::setParam] trying to set invalid light value: " << value
+				          << " defaulting to 1" << std::endl;
+			}
+			lightInfo.level = std::max(1, value);
 			return true;
+		}
 
 		case CONDITION_PARAM_LIGHT_COLOR:
 			lightInfo.color = value;
@@ -1966,4 +2018,112 @@ bool ConditionDrunk::setParam(ConditionParam_t param, int32_t value)
 			return ret;
 		}
 	}
+}
+
+bool ConditionManaShield::startCondition(Creature* creature)
+{
+	if (!creature) {
+		return false;
+	}
+
+	if (!Condition::startCondition(creature)) {
+		return false;
+	}
+
+	if (Player* player = creature->getPlayer()) {
+		const auto& conditionManaShield = static_cast<const ConditionManaShield&>(*this);
+		manaShield = conditionManaShield.manaShield;
+		maxManaShield = conditionManaShield.manaShield;
+		player->sendStats();
+		return true;
+	}
+	return false;
+}
+
+void ConditionManaShield::endCondition(Creature* creature)
+{
+	if (Player* player = creature->getPlayer()) {
+		player->sendStats();
+	}
+}
+
+void ConditionManaShield::addCondition(Creature* creature, const Condition* addCondition)
+{
+	if (Player* player = creature->getPlayer()) {
+		endCondition(player);
+		setTicks(addCondition->getTicks());
+
+		const auto& conditionManaShield = static_cast<const ConditionManaShield&>(*addCondition);
+		manaShield = conditionManaShield.manaShield;
+		maxManaShield = conditionManaShield.manaShield;
+		player->sendStats();
+	}
+}
+
+bool ConditionManaShield::unserializeProp(ConditionAttr_t attr, PropStream& propStream)
+{
+	if (attr == CONDITIONATTR_MANASHIELD_BREAKABLE_MANA) {
+		return propStream.read<uint16_t>(manaShield);
+	}
+
+	if (attr == CONDITIONATTR_MANASHIELD_BREAKABLE_MAXMANA) {
+		return propStream.read<uint16_t>(maxManaShield);
+	}
+	return Condition::unserializeProp(attr, propStream);
+}
+
+int32_t ConditionManaShield::onDamageTaken(Player* player, int32_t manaChange)
+{
+	if (!player) {
+		return 0;
+	}
+
+	if (manaChange > manaShield) {
+		return manaChange - manaShield;
+	}
+
+	manaShield -= manaChange;
+
+	player->sendStats();
+	return 0;
+}
+
+void ConditionManaShield::serialize(PropWriteStream& propWriteStream)
+{
+	Condition::serialize(propWriteStream);
+
+	propWriteStream.write<uint8_t>(CONDITIONATTR_MANASHIELD_BREAKABLE_MANA);
+	propWriteStream.write<uint16_t>(manaShield);
+	propWriteStream.write<uint8_t>(CONDITIONATTR_MANASHIELD_BREAKABLE_MAXMANA);
+	propWriteStream.write<uint16_t>(maxManaShield);
+}
+
+bool ConditionManaShield::setParam(ConditionParam_t param, int32_t value)
+{
+	bool ret = Condition::setParam(param, value);
+
+	switch (param) {
+		case CONDITION_PARAM_MANASHIELD_BREAKABLE:
+			manaShield = value;
+			return true;
+
+		default:
+			return ret;
+	}
+}
+
+uint32_t ConditionManaShield::getIcons() const
+{
+	uint32_t icons = Condition::getIcons();
+
+	switch (conditionType) {
+		case CONDITION_MANASHIELD_BREAKABLE:
+			icons |= ICON_MANASHIELD_BREAKABLE;
+			break;
+
+		default:
+			break;
+	}
+
+	return icons;
 }

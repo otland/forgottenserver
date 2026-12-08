@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_PROTOCOLGAME_H
@@ -14,9 +14,7 @@ class Game;
 class NetworkMessage;
 class Player;
 class ProtocolGame;
-class Quest;
 class Tile;
-class TrackedQuest;
 
 enum SessionEndTypes_t : uint8_t
 {
@@ -66,7 +64,7 @@ public:
 
 	explicit ProtocolGame(Connection_ptr connection) : Protocol(connection) {}
 
-	void login(const std::string& name, uint32_t accountId, OperatingSystem_t operatingSystem);
+	void login(uint32_t characterId, uint32_t accountId, OperatingSystem_t operatingSystem);
 	void logout(bool displayEffect, bool forced);
 
 	uint16_t getVersion() const { return version; }
@@ -102,7 +100,6 @@ private:
 	void parseFollow(NetworkMessage& msg);
 	void parseEquipObject(NetworkMessage& msg);
 
-	void parseBugReport(NetworkMessage& msg);
 	void parseDebugAssert(NetworkMessage& msg);
 	void parseRuleViolationReport(NetworkMessage& msg);
 
@@ -121,16 +118,11 @@ private:
 	void parsePlayerPurchase(NetworkMessage& msg);
 	void parsePlayerSale(NetworkMessage& msg);
 
-	void parseQuestLine(NetworkMessage& msg);
-	void parseQuestTracker(NetworkMessage& msg);
-
 	void parseInviteToParty(NetworkMessage& msg);
 	void parseJoinParty(NetworkMessage& msg);
 	void parseRevokePartyInvite(NetworkMessage& msg);
 	void parsePassPartyLeadership(NetworkMessage& msg);
 	void parseEnableSharedPartyExperience(NetworkMessage& msg);
-
-	void parseToggleMount(NetworkMessage& msg);
 
 	void parseModalWindowAnswer(NetworkMessage& msg);
 
@@ -182,14 +174,9 @@ private:
 	void sendSkills();
 	void sendPing();
 	void sendPingBack();
-	void sendCreatureTurn(const Creature* creature, uint32_t stackPos);
+	void sendCreatureTurn(const Creature* creature, uint32_t stackpos);
 	void sendCreatureSay(const Creature* creature, SpeakClasses type, const std::string& text,
 	                     const Position* pos = nullptr);
-
-	void sendQuestLog();
-	void sendQuestLine(const Quest* quest);
-	void sendQuestTracker();
-	void sendUpdateQuestTracker(const TrackedQuest& trackedQuest);
 
 	void sendCancelWalk();
 	void sendChangeSpeed(const Creature* creature, uint32_t speed);
@@ -246,8 +233,6 @@ private:
 	void sendFightModes();
 
 	void sendCreatureLight(const Creature* creature);
-	void sendWorldLight(LightInfo lightInfo);
-	void sendWorldTime();
 
 	void sendCreatureSquare(const Creature* creature, SquareColor_t color);
 
@@ -266,6 +251,8 @@ private:
 	void sendRemoveTileCreature(const Creature* creature, const Position& pos, uint32_t stackpos);
 	void sendUpdateTile(const Tile* tile, const Position& pos);
 
+	void sendUpdateCreatureIcons(const Creature* creature);
+
 	void sendAddCreature(const Creature* creature, const Position& pos, int32_t stackpos,
 	                     MagicEffectClasses magicEffect = CONST_ME_NONE);
 	void sendMoveCreature(const Creature* creature, const Position& newPos, int32_t newStackPos, const Position& oldPos,
@@ -276,7 +263,7 @@ private:
 	void sendUpdateContainerItem(uint8_t cid, uint16_t slot, const Item* item);
 	void sendRemoveContainerItem(uint8_t cid, uint16_t slot, const Item* lastItem);
 
-	void sendContainer(uint8_t cid, const Container* container, bool hasParent, uint16_t firstIndex);
+	void sendContainer(uint8_t cid, const Container* container, uint16_t firstIndex);
 	void sendEmptyContainer(uint8_t cid);
 	void sendCloseContainer(uint8_t cid);
 
@@ -303,11 +290,10 @@ private:
 	void GetMapDescription(int32_t x, int32_t y, int32_t z, int32_t width, int32_t height, NetworkMessage& msg);
 
 	void AddCreature(NetworkMessage& msg, const Creature* creature, bool known, uint32_t remove);
+	void AddCreatureIcons(NetworkMessage& msg, const Creature* creature);
 	void AddPlayerStats(NetworkMessage& msg);
 	void AddOutfit(NetworkMessage& msg, const Outfit_t& outfit);
 	void AddPlayerSkills(NetworkMessage& msg);
-	void AddWorldLight(NetworkMessage& msg, LightInfo lightInfo);
-	void AddCreatureLight(NetworkMessage& msg, const Creature* creature);
 
 	// tiles
 	static void RemoveTileThing(NetworkMessage& msg, const Position& pos, uint32_t stackpos);
@@ -325,19 +311,6 @@ private:
 	void parseExtendedOpcode(NetworkMessage& msg);
 
 	friend class Player;
-
-	// Helpers so we don't need to bind every time
-	template <typename Callable>
-	void addGameTask(Callable&& function)
-	{
-		g_dispatcher.addTask(createTask(std::forward<Callable>(function)));
-	}
-
-	template <typename Callable>
-	void addGameTaskTimed(uint32_t delay, Callable&& function)
-	{
-		g_dispatcher.addTask(createTask(delay, std::forward<Callable>(function)));
-	}
 
 	std::unordered_set<uint32_t> knownCreatureSet;
 	Player* player = nullptr;

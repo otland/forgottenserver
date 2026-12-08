@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_SCHEDULER_H
@@ -7,7 +7,7 @@
 #include "tasks.h"
 #include "thread_holder_base.h"
 
-static constexpr int32_t SCHEDULER_MINTICKS = 50;
+inline constexpr int32_t SCHEDULER_MINTICKS = 50;
 
 class SchedulerTask : public Task
 {
@@ -40,9 +40,10 @@ public:
 
 private:
 	std::atomic<uint32_t> lastEventId{0};
-	std::unordered_map<uint32_t, boost::asio::steady_timer> eventIdTimerMap;
+	// io_context must be declared before (and thus destroyed after) the timers that use it
 	boost::asio::io_context io_context;
-	boost::asio::io_context::work work{io_context};
+	std::unordered_map<uint32_t, boost::asio::steady_timer> eventIdTimerMap;
+	boost::asio::executor_work_guard<boost::asio::io_context::executor_type> work{io_context.get_executor()};
 };
 
 extern Scheduler g_scheduler;

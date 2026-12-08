@@ -1,10 +1,11 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_CONNECTION_H
 #define FS_CONNECTION_H
 
 #include "networkmessage.h"
+#include "proxyprotocol.h"
 
 enum ConnectionState_t
 {
@@ -22,8 +23,8 @@ enum checksumMode_t
 	CHECKSUM_SEQUENCE
 };
 
-static constexpr int32_t CONNECTION_WRITE_TIMEOUT = 30;
-static constexpr int32_t CONNECTION_READ_TIMEOUT = 30;
+inline constexpr int32_t CONNECTION_WRITE_TIMEOUT = 30;
+inline constexpr int32_t CONNECTION_READ_TIMEOUT = 30;
 
 class Protocol;
 using Protocol_ptr = std::shared_ptr<Protocol>;
@@ -47,7 +48,7 @@ public:
 		return instance;
 	}
 
-	Connection_ptr createConnection(boost::asio::io_service& io_service, ConstServicePort_ptr servicePort);
+	Connection_ptr createConnection(boost::asio::io_context& io_context, ConstServicePort_ptr servicePort);
 	void releaseConnection(const Connection_ptr& connection);
 	void closeAll();
 
@@ -61,6 +62,7 @@ private:
 class Connection : public std::enable_shared_from_this<Connection>
 {
 public:
+	using Address = boost::asio::ip::address;
 	// non-copyable
 	Connection(const Connection&) = delete;
 	Connection& operator=(const Connection&) = delete;
@@ -70,13 +72,7 @@ public:
 		FORCE_CLOSE = true
 	};
 
-	Connection(boost::asio::io_service& io_service, ConstServicePort_ptr service_port) :
-	    readTimer(io_service),
-	    writeTimer(io_service),
-	    service_port(std::move(service_port)),
-	    socket(io_service),
-	    timeConnected(time(nullptr))
-	{}
+	Connection(boost::asio::io_context& io_context, ConstServicePort_ptr service_port);
 	~Connection();
 
 	friend class ConnectionManager;
@@ -88,11 +84,24 @@ public:
 
 	void send(const OutputMessage_ptr& msg);
 
-	uint32_t getIP();
+	const Address& getIP() const { return remoteAddress; };
+	// Whether the connection was relayed by a proxy that announced the original client address (PROXY protocol)
+	bool isProxied() const { return proxied; }
 
 private:
+	void resolveRemoteAddress();
+
 	void parseHeader(const boost::system::error_code& error);
 	void parsePacket(const boost::system::error_code& error);
+
+	void readProxyHeader();
+	void parseProxyHeader(const boost::system::error_code& error);
+	void parseProxyAddress(const boost::system::error_code& error);
+	void applyProxyHeader();
+
+	// Reads `length` bytes into `buffer`, serving bytes handed back by the PROXY protocol detection before the socket
+	template <typename Handler>
+	void asyncRead(uint8_t* buffer, size_t length, Handler&& handler);
 
 	void onWriteOperation(const boost::system::error_code& error);
 
@@ -117,14 +126,42 @@ private:
 	Protocol_ptr protocol;
 
 	boost::asio::ip::tcp::socket socket;
-
+	Address remoteAddress;
 	time_t timeConnected;
 	uint32_t packetsSent = 0;
+
+	tfs::net::proxy_protocol::Header proxyHeader{};
+	// Bytes read while probing for a PROXY protocol header that turned out to be ordinary client data
+	std::vector<uint8_t> pushback;
 
 	ConnectionState_t connectionState = CONNECTION_STATE_PENDING;
 	bool receivedFirst = false;
 	bool receivedName = false;
 	bool receivedLastChar = false;
+	bool receivedFirstHeader = false;
+	bool proxied = false;
 };
+
+template <typename Handler>
+void Connection::asyncRead(uint8_t* buffer, size_t length, Handler&& handler)
+{
+	if (!pushback.empty()) {
+		const size_t count = std::min(length, pushback.size());
+		std::copy_n(pushback.begin(), count, buffer);
+		pushback.erase(pushback.begin(), pushback.begin() + count);
+		buffer += count;
+		length -= count;
+
+		if (length == 0) {
+			// Complete through the executor like a socket read would, so the handler never runs inside the caller
+			boost::asio::post(socket.get_executor(), [handler = std::forward<Handler>(handler), count]() mutable {
+				handler(boost::system::error_code{}, count);
+			});
+			return;
+		}
+	}
+
+	boost::asio::async_read(socket, boost::asio::buffer(buffer, length), std::forward<Handler>(handler));
+}
 
 #endif // FS_CONNECTION_H

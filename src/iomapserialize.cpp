@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -21,11 +21,9 @@ void IOMapSerialize::loadHouseItems(Map* map)
 	}
 
 	do {
-		unsigned long attrSize;
-		const char* attr = result->getStream("data", attrSize);
-
+		auto attr = result->getString("data");
 		PropStream propStream;
-		propStream.init(attr, attrSize);
+		propStream.init(attr.data(), attr.size());
 
 		uint16_t x, y;
 		uint8_t z;
@@ -75,11 +73,8 @@ bool IOMapSerialize::saveHouseItems()
 		for (HouseTile* tile : house->getTiles()) {
 			saveTile(stream, tile);
 
-			size_t attributesSize;
-			const char* attributes = stream.getStream(attributesSize);
-			if (attributesSize > 0) {
-				if (!stmt.addRow(
-				        fmt::format("{:d}, {:s}", house->getId(), db.escapeBlob(attributes, attributesSize)))) {
+			if (auto attributes = stream.getStream(); !attributes.empty()) {
+				if (!stmt.addRow(fmt::format("{:d}, {:s}", house->getId(), db.escapeString(attributes)))) {
 					return false;
 				}
 				stream.clear();
@@ -117,7 +112,7 @@ bool IOMapSerialize::loadContainer(PropStream& propStream, Container* container)
 	return true;
 }
 
-bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent)
+bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 {
 	uint16_t id;
 	if (!propStream.read<uint16_t>(id)) {
@@ -125,7 +120,7 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent)
 	}
 
 	Tile* tile = nullptr;
-	if (!parent->getParent()) {
+	if (!parent->hasParent()) {
 		tile = parent->getTile();
 	}
 
@@ -227,8 +222,11 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 		return;
 	}
 
-	std::forward_list<Item*> items;
-	uint16_t count = 0;
+	// Items are loaded back with Tile::internalAddThing, which appends top items after those with the same order but
+	// inserts down items at the beginning. Save top items in stack order and down items reversed so that both keep
+	// their order.
+	std::vector<Item*> items;
+	std::vector<Item*> downItems;
 	for (Item* item : *tileItems) {
 		const ItemType& it = Item::items[item->getID()];
 
@@ -238,9 +236,26 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 			continue;
 		}
 
-		items.push_front(item);
-		++count;
+		// doors and beds as they are in the map are loaded from the map, saving them would override later map edits
+		if (!it.moveable && !it.forceSerialize) {
+			if (const Door* door = item->getDoor(); door && door->getMapId() == item->getID()) {
+				continue;
+			}
+
+			if (const BedItem* bed = item->getBed();
+			    bed && bed->getMapId() == item->getID() && bed->getSleeper() == 0) {
+				continue;
+			}
+		}
+
+		if (it.alwaysOnTop) {
+			items.push_back(item);
+		} else {
+			downItems.push_back(item);
+		}
 	}
+	items.insert(items.end(), downItems.rbegin(), downItems.rend());
+	const uint32_t count = items.size();
 
 	if (!items.empty()) {
 		const Position& tilePosition = tile->getPosition();
@@ -323,7 +338,8 @@ bool IOMapSerialize::saveHouseInfo()
 
 		std::string listText;
 		if (house->getAccessList(GUEST_LIST, listText) && !listText.empty()) {
-			if (!stmt.addRow(fmt::format("{:d}, {}, {:s}", house->getId(), GUEST_LIST, db.escapeString(listText)))) {
+			if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), std::to_underlying(GUEST_LIST),
+			                             db.escapeString(listText)))) {
 				return false;
 			}
 
@@ -331,7 +347,8 @@ bool IOMapSerialize::saveHouseInfo()
 		}
 
 		if (house->getAccessList(SUBOWNER_LIST, listText) && !listText.empty()) {
-			if (!stmt.addRow(fmt::format("{:d}, {}, {:s}", house->getId(), SUBOWNER_LIST, db.escapeString(listText)))) {
+			if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), std::to_underlying(SUBOWNER_LIST),
+			                             db.escapeString(listText)))) {
 				return false;
 			}
 
@@ -380,10 +397,8 @@ bool IOMapSerialize::saveHouse(House* house)
 	for (HouseTile* tile : house->getTiles()) {
 		saveTile(stream, tile);
 
-		size_t attributesSize;
-		const char* attributes = stream.getStream(attributesSize);
-		if (attributesSize > 0) {
-			if (!stmt.addRow(fmt::format("{:d}, {:s}", houseId, db.escapeBlob(attributes, attributesSize)))) {
+		if (auto attributes = stream.getStream(); attributes.size() > 0) {
+			if (!stmt.addRow(fmt::format("{:d}, {:s}", houseId, db.escapeString(attributes)))) {
 				return false;
 			}
 			stream.clear();

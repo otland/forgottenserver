@@ -1,10 +1,9 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_ITEM_H
 #define FS_ITEM_H
 
-#include "cylinder.h"
 #include "items.h"
 #include "luascript.h"
 #include "thing.h"
@@ -182,13 +181,13 @@ public:
 
 			void operator()(const boost::blank&) const { lua_pushnil(L); }
 
-			void operator()(const std::string& v) const { LuaScriptInterface::pushString(L, v); }
+			void operator()(std::string_view v) const { tfs::lua::pushString(L, v); }
 
-			void operator()(bool v) const { LuaScriptInterface::pushBoolean(L, v); }
+			void operator()(bool v) const { tfs::lua::pushBoolean(L, v); }
 
-			void operator()(const int64_t& v) const { lua_pushnumber(L, v); }
+			void operator()(const int64_t& v) const { tfs::lua::pushNumber(L, v); }
 
-			void operator()(const double& v) const { lua_pushnumber(L, v); }
+			void operator()(const double& v) const { tfs::lua::pushNumber(L, v); }
 		};
 
 		void pushToLua(lua_State* L) const { boost::apply_visitor(PushLuaVisitor(L), value); }
@@ -228,11 +227,11 @@ public:
 
 			switch (pos) {
 				case 1: { // std::string
-					std::string tmp;
-					if (!propStream.readString(tmp)) {
+					auto [str, ok] = propStream.readString();
+					if (!ok) {
 						return false;
 					}
-					value = tmp;
+					value = std::string{str};
 					break;
 				}
 
@@ -369,7 +368,7 @@ private:
 	}
 
 	const std::string& getStrAttr(itemAttrTypes type) const;
-	void setStrAttr(itemAttrTypes type, const std::string& value);
+	void setStrAttr(itemAttrTypes type, std::string_view value);
 
 	int64_t getIntAttr(itemAttrTypes type) const;
 	void setIntAttr(itemAttrTypes type, int64_t value);
@@ -401,26 +400,32 @@ private:
 	}
 
 	template <typename R>
-	void setCustomAttribute(std::string& key, R value)
+	void setCustomAttribute(std::string_view key, R value)
 	{
-		boost::algorithm::to_lower(key);
 		if (hasAttribute(ITEM_ATTRIBUTE_CUSTOM)) {
 			removeCustomAttribute(key);
-		} else {
+		}
+
+		if (!getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom) {
 			getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom = new CustomAttributeMap();
 		}
-		getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom->emplace(key, value);
+
+		auto lowercaseKey = boost::algorithm::to_lower_copy(std::string{key});
+		getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom->emplace(lowercaseKey, value);
 	}
 
-	void setCustomAttribute(std::string& key, CustomAttribute& value)
+	void setCustomAttribute(std::string_view key, const CustomAttribute& value)
 	{
-		boost::algorithm::to_lower(key);
 		if (hasAttribute(ITEM_ATTRIBUTE_CUSTOM)) {
 			removeCustomAttribute(key);
-		} else {
+		}
+
+		if (!getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom) {
 			getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom = new CustomAttributeMap();
 		}
-		getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom->insert(std::make_pair(std::move(key), std::move(value)));
+
+		auto lowercaseKey = boost::algorithm::to_lower_copy(std::string{key});
+		getAttr(ITEM_ATTRIBUTE_CUSTOM).value.custom->emplace(lowercaseKey, value);
 	}
 
 	const CustomAttribute* getCustomAttribute(int64_t key)
@@ -429,11 +434,11 @@ private:
 		return getCustomAttribute(tmp);
 	}
 
-	const CustomAttribute* getCustomAttribute(const std::string& key)
+	const CustomAttribute* getCustomAttribute(std::string_view key)
 	{
 		if (const CustomAttributeMap* customAttrMap = getCustomAttributeMap()) {
-			auto it = customAttrMap->find(boost::algorithm::to_lower_copy(key));
-			if (it != customAttrMap->end()) {
+			auto lowercaseKey = boost::algorithm::to_lower_copy(std::string{key});
+			if (auto it = customAttrMap->find(lowercaseKey); it != customAttrMap->end()) {
 				return &(it->second);
 			}
 		}
@@ -446,12 +451,16 @@ private:
 		return removeCustomAttribute(tmp);
 	}
 
-	bool removeCustomAttribute(const std::string& key)
+	bool removeCustomAttribute(std::string_view key)
 	{
 		if (CustomAttributeMap* customAttrMap = getCustomAttributeMap()) {
-			auto it = customAttrMap->find(boost::algorithm::to_lower_copy(key));
-			if (it != customAttrMap->end()) {
+			auto lowercaseKey = boost::algorithm::to_lower_copy(std::string{key});
+			if (auto it = customAttrMap->find(lowercaseKey); it != customAttrMap->end()) {
 				customAttrMap->erase(it);
+
+				if (customAttrMap->empty()) {
+					removeAttribute(ITEM_ATTRIBUTE_CUSTOM);
+				}
 				return true;
 			}
 		}
@@ -502,6 +511,8 @@ public:
 
 	Item* getItem() override final { return this; }
 	const Item* getItem() const override final { return this; }
+	virtual Container* getContainer() { return nullptr; }
+	virtual const Container* getContainer() const { return nullptr; }
 	virtual Teleport* getTeleport() { return nullptr; }
 	virtual const Teleport* getTeleport() const { return nullptr; }
 	virtual TrashHolder* getTrashHolder() { return nullptr; }
@@ -524,7 +535,7 @@ public:
 		}
 		return attributes->getStrAttr(type);
 	}
-	void setStrAttr(itemAttrTypes type, const std::string& value) { getAttributes()->setStrAttr(type, value); }
+	void setStrAttr(itemAttrTypes type, std::string_view value) { getAttributes()->setStrAttr(type, value); }
 
 	int64_t getIntAttr(itemAttrTypes type) const
 	{
@@ -551,12 +562,12 @@ public:
 	}
 
 	template <typename R>
-	void setCustomAttribute(std::string& key, R value)
+	void setCustomAttribute(std::string_view key, R value)
 	{
 		getAttributes()->setCustomAttribute(key, value);
 	}
 
-	void setCustomAttribute(std::string& key, ItemAttributes::CustomAttribute& value)
+	void setCustomAttribute(std::string_view key, ItemAttributes::CustomAttribute& value)
 	{
 		getAttributes()->setCustomAttribute(key, value);
 	}
@@ -585,7 +596,7 @@ public:
 		return getAttributes()->removeCustomAttribute(key);
 	}
 
-	bool removeCustomAttribute(const std::string& key)
+	bool removeCustomAttribute(std::string_view key)
 	{
 		if (!attributes) {
 			return false;
@@ -593,10 +604,10 @@ public:
 		return getAttributes()->removeCustomAttribute(key);
 	}
 
-	void setSpecialDescription(const std::string& desc) { setStrAttr(ITEM_ATTRIBUTE_DESCRIPTION, desc); }
+	void setSpecialDescription(std::string_view desc) { setStrAttr(ITEM_ATTRIBUTE_DESCRIPTION, desc); }
 	const std::string& getSpecialDescription() const { return getStrAttr(ITEM_ATTRIBUTE_DESCRIPTION); }
 
-	void setText(const std::string& text) { setStrAttr(ITEM_ATTRIBUTE_TEXT, text); }
+	void setText(std::string_view text) { setStrAttr(ITEM_ATTRIBUTE_TEXT, text); }
 	void resetText() { removeAttribute(ITEM_ATTRIBUTE_TEXT); }
 	const std::string& getText() const { return getStrAttr(ITEM_ATTRIBUTE_TEXT); }
 
@@ -604,7 +615,7 @@ public:
 	void resetDate() { removeAttribute(ITEM_ATTRIBUTE_DATE); }
 	time_t getDate() const { return static_cast<time_t>(getIntAttr(ITEM_ATTRIBUTE_DATE)); }
 
-	void setWriter(const std::string& writer) { setStrAttr(ITEM_ATTRIBUTE_WRITER, writer); }
+	void setWriter(std::string_view writer) { setStrAttr(ITEM_ATTRIBUTE_WRITER, writer); }
 	void resetWriter() { removeAttribute(ITEM_ATTRIBUTE_WRITER); }
 	const std::string& getWriter() const { return getStrAttr(ITEM_ATTRIBUTE_WRITER); }
 
@@ -687,12 +698,19 @@ public:
 		return static_cast<ItemDecayState_t>(getIntAttr(ITEM_ATTRIBUTE_DECAYSTATE));
 	}
 
-	int32_t getDecayTime() const
+	int32_t getDecayTimeMin() const
 	{
-		if (hasAttribute(ITEM_ATTRIBUTE_DURATION)) {
-			return getIntAttr(ITEM_ATTRIBUTE_DURATION);
+		if (hasAttribute(ITEM_ATTRIBUTE_DURATION_MIN)) {
+			return getIntAttr(ITEM_ATTRIBUTE_DURATION_MIN);
 		}
-		return items[id].decayTime;
+		return items[id].decayTimeMin;
+	}
+	int32_t getDecayTimeMax() const
+	{
+		if (hasAttribute(ITEM_ATTRIBUTE_DURATION_MAX)) {
+			return getIntAttr(ITEM_ATTRIBUTE_DURATION_MAX);
+		}
+		return items[id].decayTimeMax;
 	}
 
 	void setDecayTo(int32_t decayTo) { setIntAttr(ITEM_ATTRIBUTE_DECAYTO, decayTo); }
@@ -708,7 +726,6 @@ public:
 	                                      bool addArticle = true);
 	static std::string getWeightDescription(const ItemType& it, uint32_t weight, uint32_t count = 1);
 
-	std::string getDescription(int32_t lookDistance) const override final;
 	std::string getNameDescription() const;
 	std::string getWeightDescription() const;
 
@@ -868,14 +885,9 @@ public:
 
 	void setUniqueId(uint16_t n);
 
-	void setDefaultDuration()
-	{
-		uint32_t duration = getDefaultDuration();
-		if (duration != 0) {
-			setDuration(duration);
-		}
-	}
-	uint32_t getDefaultDuration() const { return items[id].decayTime * 1000; }
+	void setDefaultDuration();
+	uint32_t getDefaultDurationMin() const { return items[id].decayTimeMin * 1000; }
+	uint32_t getDefaultDurationMax() const { return items[id].decayTimeMax * 1000; }
 	bool canDecay() const;
 
 	virtual bool canRemove() const { return true; }
@@ -911,17 +923,13 @@ public:
 		}
 	}
 
-	Cylinder* getParent() const override { return parent; }
-	void setParent(Cylinder* cylinder) override { parent = cylinder; }
-	Cylinder* getTopParent();
-	const Cylinder* getTopParent() const;
+	Thing* getTopParent();
+	const Thing* getTopParent() const;
 	Tile* getTile() override;
 	const Tile* getTile() const override;
-	bool isRemoved() const override { return !parent || parent->isRemoved(); }
+	bool isRemoved() const override { return !getParent() || getParent()->isRemoved(); }
 
 protected:
-	Cylinder* parent = nullptr;
-
 	uint16_t id; // the same id as in ItemType
 
 private:

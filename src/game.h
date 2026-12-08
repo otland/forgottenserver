@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_GAME_H
@@ -9,8 +9,6 @@
 #include "mounts.h"
 #include "player.h"
 #include "position.h"
-#include "quests.h"
-#include "raids.h"
 #include "wildcardtree.h"
 
 class Monster;
@@ -44,23 +42,25 @@ enum GameState_t
 	GAME_STATE_MAINTAIN,
 };
 
-static constexpr int32_t PLAYER_NAME_LENGTH = 25;
+inline constexpr int32_t PLAYER_NAME_LENGTH = 25;
 
-static constexpr int32_t EVENT_LIGHTINTERVAL = 10000;
-static constexpr int32_t EVENT_WORLDTIMEINTERVAL = 2500;
-static constexpr int32_t EVENT_DECAYINTERVAL = 250;
-static constexpr int32_t EVENT_DECAY_BUCKETS = 4;
+inline constexpr int32_t EVENT_DECAYINTERVAL = 250;
+inline constexpr int32_t EVENT_DECAY_BUCKETS = 4;
 
-static constexpr int32_t MOVE_CREATURE_INTERVAL = 1000;
-static constexpr int32_t RANGE_MOVE_CREATURE_INTERVAL = 1500;
-static constexpr int32_t RANGE_MOVE_ITEM_INTERVAL = 400;
-static constexpr int32_t RANGE_USE_ITEM_INTERVAL = 400;
-static constexpr int32_t RANGE_USE_ITEM_EX_INTERVAL = 400;
-static constexpr int32_t RANGE_USE_WITH_CREATURE_INTERVAL = 400;
-static constexpr int32_t RANGE_ROTATE_ITEM_INTERVAL = 400;
-static constexpr int32_t RANGE_BROWSE_FIELD_INTERVAL = 400;
-static constexpr int32_t RANGE_WRAP_ITEM_INTERVAL = 400;
-static constexpr int32_t RANGE_REQUEST_TRADE_INTERVAL = 400;
+inline constexpr int32_t MOVE_CREATURE_INTERVAL = 1000;
+inline constexpr int32_t RANGE_MOVE_CREATURE_INTERVAL = 1500;
+inline constexpr int32_t RANGE_MOVE_ITEM_INTERVAL = 400;
+inline constexpr int32_t RANGE_USE_ITEM_INTERVAL = 400;
+inline constexpr int32_t RANGE_USE_ITEM_EX_INTERVAL = 400;
+inline constexpr int32_t RANGE_USE_WITH_CREATURE_INTERVAL = 400;
+inline constexpr int32_t RANGE_ROTATE_ITEM_INTERVAL = 400;
+inline constexpr int32_t RANGE_BROWSE_FIELD_INTERVAL = 400;
+inline constexpr int32_t RANGE_WRAP_ITEM_INTERVAL = 400;
+inline constexpr int32_t RANGE_REQUEST_TRADE_INTERVAL = 400;
+
+inline constexpr int32_t MAX_STACKPOS = 10;
+
+inline constexpr uint8_t ITEM_STACK_SIZE = 100;
 
 /**
  * Main Game class.
@@ -71,7 +71,6 @@ class Game
 {
 public:
 	Game();
-	~Game();
 
 	// non-copyable
 	Game(const Game&) = delete;
@@ -83,7 +82,7 @@ public:
 	void forceRemoveCondition(uint32_t creatureId, ConditionType_t type);
 
 	bool loadMainMap(const std::string& filename);
-	void loadMap(const std::string& path);
+	void loadMap(const std::string& path, bool isCalledByLua = false);
 
 	/**
 	 * Get the map size - info purpose only
@@ -99,7 +98,7 @@ public:
 	void setWorldType(WorldType_t type);
 	WorldType_t getWorldType() const { return worldType; }
 
-	Cylinder* internalGetCylinder(Player* player, const Position& pos) const;
+	Thing* internalGetThing(Player* player, const Position& pos) const;
 	Thing* internalGetThing(Player* player, const Position& pos, int32_t index, uint32_t spriteId,
 	                        stackPosType_t type) const;
 	static void internalGetPosition(Item* item, Position& pos, uint8_t& stackpos);
@@ -211,28 +210,17 @@ public:
 	size_t getNpcsOnline() const { return npcs.size(); }
 	uint32_t getPlayersRecord() const { return playersRecord; }
 
-	LightInfo getWorldLightInfo() const { return {lightLevel, lightColor}; }
-	void setWorldLightInfo(LightInfo lightInfo)
-	{
-		lightLevel = lightInfo.level;
-		lightColor = lightInfo.color;
-		for (const auto& it : players) {
-			it.second->sendWorldLight(lightInfo);
-		}
-	}
-	void updateWorldLightLevel();
-
 	ReturnValue internalMoveCreature(Creature* creature, Direction direction, uint32_t flags = 0);
 	ReturnValue internalMoveCreature(Creature& creature, Tile& toTile, uint32_t flags = 0);
 
-	ReturnValue internalMoveItem(Cylinder* fromCylinder, Cylinder* toCylinder, int32_t index, Item* item,
-	                             uint32_t count, Item** _moveItem, uint32_t flags = 0, Creature* actor = nullptr,
+	ReturnValue internalMoveItem(Thing* fromThing, Thing* toThing, int32_t index, Item* item, uint32_t count,
+	                             Item** _moveItem, uint32_t flags = 0, Creature* actor = nullptr,
 	                             Item* tradeItem = nullptr, const Position* fromPos = nullptr,
 	                             const Position* toPos = nullptr);
 
-	ReturnValue internalAddItem(Cylinder* toCylinder, Item* item, int32_t index = INDEX_WHEREEVER, uint32_t flags = 0,
+	ReturnValue internalAddItem(Thing* toThing, Item* item, int32_t index = INDEX_WHEREEVER, uint32_t flags = 0,
 	                            bool test = false);
-	ReturnValue internalAddItem(Cylinder* toCylinder, Item* item, int32_t index, uint32_t flags, bool test,
+	ReturnValue internalAddItem(Thing* toThing, Item* item, int32_t index, uint32_t flags, bool test,
 	                            uint32_t& remainderCount);
 	ReturnValue internalRemoveItem(Item* item, int32_t count = -1, bool test = false, uint32_t flags = 0);
 
@@ -241,31 +229,31 @@ public:
 
 	/**
 	 * Find an item of a certain type
-	 * \param cylinder to search the item
+	 * \param fromThing to search the item
 	 * \param itemId is the item to remove
 	 * \param subType is the extra type an item can have such as charges/fluidtype, default is -1
 	 * meaning it's not used
 	 * \param depthSearch if true it will check child containers aswell
 	 * \returns A pointer to the item to an item and nullptr if not found
 	 */
-	Item* findItemOfType(Cylinder* cylinder, uint16_t itemId, bool depthSearch = true, int32_t subType = -1) const;
+	Item* findItemOfType(Thing* fromThing, uint16_t itemId, bool depthSearch = true, int32_t subType = -1) const;
 
 	/**
 	 * Remove/Add item(s) with a monetary value
-	 * \param cylinder to remove the money from
+	 * \param fromThing to remove the money from
 	 * \param money is the amount to remove
 	 * \param flags optional flags to modify the default behavior
 	 * \returns true if the removal was successful
 	 */
-	bool removeMoney(Cylinder* cylinder, uint64_t money, uint32_t flags = 0);
+	bool removeMoney(Thing* fromThing, uint64_t money, uint32_t flags = 0);
 
 	/**
 	 * Add item(s) with monetary value
-	 * \param cylinder which will receive money
+	 * \param thing which will receive money
 	 * \param money the amount to give
 	 * \param flags optional flags to modify default behavior
 	 */
-	void addMoney(Cylinder* cylinder, uint64_t money, uint32_t flags = 0);
+	void addMoney(Thing* thing, uint64_t money, uint32_t flags = 0);
 
 	/**
 	 * Transform one item to another type/count
@@ -307,7 +295,6 @@ public:
 
 	void sendGuildMotd(uint32_t playerId);
 	void kickPlayer(uint32_t playerId, bool displayEffect);
-	void playerReportBug(uint32_t playerId, const std::string& message, const Position& position, uint8_t category);
 	void playerDebugAssert(uint32_t playerId, const std::string& assertLine, const std::string& date,
 	                       const std::string& description, const std::string& comment);
 	void playerAnswerModalWindow(uint32_t playerId, uint32_t modalWindowId, uint8_t button, uint8_t choice);
@@ -316,6 +303,8 @@ public:
 
 	bool internalStartTrade(Player* player, Player* tradePartner, Item* tradeItem);
 	void internalCloseTrade(Player* player, bool sendCancel = true);
+	// closes the trade the item, or a container holding it, is part of
+	void closeTradeOfChangedItem(const Item* item);
 	bool playerBroadcastMessage(Player* player, const std::string& text) const;
 	void broadcastMessage(const std::string& text, MessageClasses type) const;
 
@@ -329,7 +318,7 @@ public:
 	void playerMoveItemByPlayerID(uint32_t playerId, const Position& fromPos, uint16_t spriteId, uint8_t fromStackPos,
 	                              const Position& toPos, uint8_t count);
 	void playerMoveItem(Player* player, const Position& fromPos, uint16_t spriteId, uint8_t fromStackPos,
-	                    const Position& toPos, uint8_t count, Item* item, Cylinder* toCylinder);
+	                    const Position& toPos, uint8_t count, Item* item, Thing* toThing);
 	void playerEquipItem(uint32_t playerId, uint16_t spriteId);
 	void playerMove(uint32_t playerId, Direction direction);
 	void playerCreatePrivateChannel(uint32_t playerId);
@@ -353,7 +342,7 @@ public:
 	void playerMoveUpContainer(uint32_t playerId, uint8_t cid);
 	void playerUpdateContainer(uint32_t playerId, uint8_t cid);
 	void playerRotateItem(uint32_t playerId, const Position& pos, uint8_t stackPos, const uint16_t spriteId);
-	void playerWriteItem(uint32_t playerId, uint32_t windowTextId, const std::string& text);
+	void playerWriteItem(uint32_t playerId, uint32_t windowTextId, std::string_view text);
 	void playerBrowseField(uint32_t playerId, const Position& pos);
 	void playerSeekInContainer(uint32_t playerId, uint8_t containerId, uint16_t index);
 	void playerUpdateHouseWindow(uint32_t playerId, uint8_t listId, uint32_t windowTextId, const std::string& text);
@@ -362,9 +351,9 @@ public:
 	                        uint16_t spriteId);
 	void playerAcceptTrade(uint32_t playerId);
 	void playerLookInTrade(uint32_t playerId, bool lookAtCounterOffer, uint8_t index);
-	void playerPurchaseItem(uint32_t playerId, uint16_t spriteId, uint8_t count, uint8_t amount, bool ignoreCap = false,
-	                        bool inBackpacks = false);
-	void playerSellItem(uint32_t playerId, uint16_t spriteId, uint8_t count, uint8_t amount,
+	void playerPurchaseItem(uint32_t playerId, uint16_t spriteId, uint8_t count, uint16_t amount,
+	                        bool ignoreCap = false, bool inBackpacks = false);
+	void playerSellItem(uint32_t playerId, uint16_t spriteId, uint8_t count, uint16_t amount,
 	                    bool ignoreEquipped = false);
 	void playerCloseShop(uint32_t playerId);
 	void playerLookInShop(uint32_t playerId, uint16_t spriteId, uint8_t count);
@@ -385,12 +374,9 @@ public:
 	                             const uint16_t spriteId);
 	void playerEditPodium(uint32_t playerId, Outfit_t outfit, const Position& position, uint8_t stackPos,
 	                      const uint16_t spriteId, bool podiumVisible, Direction direction);
-	void playerShowQuestLog(uint32_t playerId);
-	void playerShowQuestLine(uint32_t playerId, uint16_t questId);
-	void playerResetQuestTracker(uint32_t playerId, const std::vector<uint16_t>& missionIds);
 	void playerSay(uint32_t playerId, uint16_t channelId, SpeakClasses type, const std::string& receiver,
 	               const std::string& text);
-	void playerChangeOutfit(uint32_t playerId, Outfit_t outfit);
+	void playerChangeOutfit(uint32_t playerId, Outfit_t outfit, bool randomizeMount = false);
 	void playerInviteToParty(uint32_t playerId, uint32_t invitedId);
 	void playerJoinParty(uint32_t playerId, uint32_t leaderId);
 	void playerRevokePartyInvitation(uint32_t playerId, uint32_t invitedId);
@@ -408,8 +394,9 @@ public:
 	void playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16_t counter, uint16_t amount);
 
 	void parsePlayerExtendedOpcode(uint32_t playerId, uint8_t opcode, const std::string& buffer);
+	void parsePlayerNetworkMessage(uint32_t playerId, uint8_t recvByte, NetworkMessage_ptr msg);
 
-	std::vector<Item*> getMarketItemList(uint16_t wareId, uint16_t sufficientCount, const Player& player);
+	std::vector<Item*> getMarketItemList(uint16_t wareId, uint16_t sufficientCount, Player& player);
 
 	void cleanup();
 	void shutdown();
@@ -428,6 +415,7 @@ public:
 	void updateCreatureSkull(const Creature* creature);
 	void updatePlayerShield(Player* player);
 	void updateCreatureWalkthrough(const Creature* creature);
+	void updateKnownCreature(const Creature* creature);
 
 	GameState_t getGameState() const;
 	void setGameState(GameState_t newState);
@@ -438,7 +426,7 @@ public:
 	void updateCreatureWalk(uint32_t creatureId);
 	void checkCreatureAttack(uint32_t creatureId);
 	void checkCreatures(size_t index);
-	void checkLight();
+	void updateCreaturesPath(size_t index);
 
 	bool combatBlockHit(CombatDamage& damage, Creature* attacker, Creature* target, bool checkDefense, bool checkArmor,
 	                    bool field, bool ignoreResistances = false);
@@ -457,20 +445,14 @@ public:
 	static void addDistanceEffect(const SpectatorVec& spectators, const Position& fromPos, const Position& toPos,
 	                              uint8_t effect);
 
-	void setAccountStorageValue(const uint32_t accountId, const uint32_t key, const int32_t value);
-	int32_t getAccountStorageValue(const uint32_t accountId, const uint32_t key) const;
-	void loadAccountStorageValues();
-	bool saveAccountStorageValues() const;
-
 	void startDecay(Item* item);
-
-	int16_t getWorldTime() { return worldTime; }
-	void updateWorldTime();
+	void stopDecay(Item* item);
 
 	void sendOfflineTrainingDialog(Player* player);
 
 	const std::unordered_map<uint32_t, Player*>& getPlayers() const { return players; }
 	const std::map<uint32_t, Npc*>& getNpcs() const { return npcs; }
+	const std::map<uint32_t, Monster*>& getMonsters() const { return monsters; }
 
 	void addPlayer(Player* player);
 	void removePlayer(Player* player);
@@ -481,8 +463,8 @@ public:
 	void addMonster(Monster* monster);
 	void removeMonster(Monster* monster);
 
-	Guild* getGuild(uint32_t id) const;
-	void addGuild(Guild* guild);
+	Guild_ptr getGuild(uint32_t id) const;
+	void addGuild(Guild_ptr guild);
 	void removeGuild(uint32_t guildId);
 	void decreaseBrowseFieldRef(const Position& pos);
 
@@ -505,12 +487,11 @@ public:
 	Groups groups;
 	Map map;
 	Mounts mounts;
-	Raids raids;
-	Quests quests;
 
 	std::forward_list<Item*> toDecayItems;
 
 	std::unordered_set<Tile*> getTilesToClean() const { return tilesToClean; }
+	bool isTileInCleanList(Tile* tile) { return tilesToClean.find(tile) != tilesToClean.end(); }
 	void addTileToClean(Tile* tile) { tilesToClean.emplace(tile); }
 	void removeTileToClean(Tile* tile) { tilesToClean.erase(tile); }
 	void clearTilesToClean() { tilesToClean.clear(); }
@@ -528,10 +509,8 @@ private:
 	std::unordered_map<uint32_t, Player*> players;
 	std::unordered_map<std::string, Player*> mappedPlayerNames;
 	std::unordered_map<uint32_t, Player*> mappedPlayerGuids;
-	std::unordered_map<uint32_t, Guild*> guilds;
+	std::unordered_map<uint32_t, Guild_ptr> guilds;
 	std::unordered_map<uint16_t, Item*> uniqueItems;
-	std::map<uint32_t, uint32_t> stages;
-	std::unordered_map<uint32_t, std::unordered_map<uint32_t, int32_t>> accountStorageMap;
 
 	std::list<Item*> decayItems[EVENT_DECAY_BUCKETS];
 	std::list<Creature*> checkCreatureLists[EVENT_CREATURECOUNT];
@@ -555,24 +534,6 @@ private:
 
 	ModalWindow offlineTrainingWindow{std::numeric_limits<uint32_t>::max(), "Choose a Skill", "Please choose a skill:"};
 
-	static constexpr uint8_t LIGHT_DAY = 250;
-	static constexpr uint8_t LIGHT_NIGHT = 40;
-	// 1h realtime = 1day worldtime
-	// 2.5s realtime = 1min worldtime
-	// worldTime is calculated in minutes
-	static constexpr int16_t GAME_SUNRISE = 360;
-	static constexpr int16_t GAME_DAYTIME = 480;
-	static constexpr int16_t GAME_SUNSET = 1080;
-	static constexpr int16_t GAME_NIGHTTIME = 1200;
-	static constexpr float LIGHT_CHANGE_SUNRISE =
-	    static_cast<int>(float(float(LIGHT_DAY - LIGHT_NIGHT) / float(GAME_DAYTIME - GAME_SUNRISE)) * 100) / 100.0f;
-	static constexpr float LIGHT_CHANGE_SUNSET =
-	    static_cast<int>(float(float(LIGHT_DAY - LIGHT_NIGHT) / float(GAME_NIGHTTIME - GAME_SUNSET)) * 100) / 100.0f;
-
-	uint8_t lightLevel = LIGHT_DAY;
-	uint8_t lightColor = 215;
-	int16_t worldTime = 0;
-
 	GameState_t gameState = GAME_STATE_NORMAL;
 	WorldType_t worldType = WORLD_TYPE_PVP;
 
@@ -580,10 +541,6 @@ private:
 
 	void updatePlayersRecord() const;
 	uint32_t playersRecord = 0;
-
-	uint32_t lastStageLevel = 0;
-	bool stagesEnabled = false;
-	bool useLastStageLevel = false;
 };
 
 #endif // FS_GAME_H

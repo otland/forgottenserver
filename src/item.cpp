@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -225,7 +225,7 @@ void Item::setDefaultSubtype()
 
 void Item::onRemoved()
 {
-	ScriptEnvironment::removeTempItem(this);
+	tfs::lua::removeTempItem(this);
 
 	if (hasAttribute(ITEM_ATTRIBUTE_UNIQUEID)) {
 		g_game.removeUniqueItem(getUniqueId());
@@ -238,7 +238,7 @@ void Item::setID(uint16_t newid)
 	id = newid;
 
 	const ItemType& it = Item::items[newid];
-	uint32_t newDuration = it.decayTime * 1000;
+	uint32_t newDuration = normal_random(it.decayTimeMin, it.decayTimeMax) * 1000;
 
 	if (newDuration == 0 && !it.stopTime && it.decayTo < 0) {
 		removeAttribute(ITEM_ATTRIBUTE_DECAYSTATE);
@@ -248,67 +248,87 @@ void Item::setID(uint16_t newid)
 	removeAttribute(ITEM_ATTRIBUTE_CORPSEOWNER);
 
 	if (newDuration > 0 && (!prevIt.stopTime || !hasAttribute(ITEM_ATTRIBUTE_DURATION))) {
-		setDecaying(DECAYING_FALSE);
+		// An item that is decaying stays in the decay lists and goes on decaying with the new duration. Its state
+		// has to say so, or starting its decay again would add it to the lists twice.
+		if (getDecaying() != DECAYING_TRUE) {
+			setDecaying(DECAYING_FALSE);
+		}
 		setDuration(newDuration);
 	}
 }
 
-Cylinder* Item::getTopParent()
+Thing* Item::getTopParent()
 {
-	Cylinder* aux = getParent();
-	Cylinder* prevaux = dynamic_cast<Cylinder*>(this);
-	if (!aux) {
-		return prevaux;
+	auto parent = getParent();
+	auto receiver = getReceiver();
+	if (!parent) {
+		return receiver;
 	}
 
-	while (aux->getParent()) {
-		prevaux = aux;
-		aux = aux->getParent();
+	while (parent->hasParent()) {
+		receiver = parent;
+		parent = parent->getParent();
 	}
 
-	if (prevaux) {
-		return prevaux;
+	if (receiver) {
+		return receiver;
 	}
-	return aux;
+	return parent;
 }
 
-const Cylinder* Item::getTopParent() const
+const Thing* Item::getTopParent() const
 {
-	const Cylinder* aux = getParent();
-	const Cylinder* prevaux = dynamic_cast<const Cylinder*>(this);
-	if (!aux) {
-		return prevaux;
+	auto parent = getParent();
+	auto receiver = getReceiver();
+	if (!parent) {
+		return receiver;
 	}
 
-	while (aux->getParent()) {
-		prevaux = aux;
-		aux = aux->getParent();
+	while (parent->hasParent()) {
+		receiver = parent;
+		parent = parent->getParent();
 	}
 
-	if (prevaux) {
-		return prevaux;
+	if (receiver) {
+		return receiver;
 	}
-	return aux;
+	return parent;
 }
 
 Tile* Item::getTile()
 {
-	Cylinder* cylinder = getTopParent();
-	// get root cylinder
-	if (cylinder && cylinder->getParent()) {
-		cylinder = cylinder->getParent();
+	auto topParent = getTopParent();
+	if (!topParent) {
+		return nullptr;
 	}
-	return dynamic_cast<Tile*>(cylinder);
+
+	if (const auto parent = topParent->getParent()) {
+		topParent = parent;
+	}
+	// A container that is not on a tile (or in one) is its own top parent: asking it for its tile again would recurse
+	// forever.
+	if (topParent == this) {
+		return nullptr;
+	}
+	return topParent->getTile();
 }
 
 const Tile* Item::getTile() const
 {
-	const Cylinder* cylinder = getTopParent();
-	// get root cylinder
-	if (cylinder && cylinder->getParent()) {
-		cylinder = cylinder->getParent();
+	auto topParent = getTopParent();
+	if (!topParent) {
+		return nullptr;
 	}
-	return dynamic_cast<const Tile*>(cylinder);
+
+	if (const auto parent = topParent->getParent()) {
+		topParent = parent;
+	}
+	// A container that is not on a tile (or in one) is its own top parent: asking it for its tile again would recurse
+	// forever.
+	if (topParent == this) {
+		return nullptr;
+	}
+	return topParent->getTile();
 }
 
 uint16_t Item::getSubType() const
@@ -324,7 +344,18 @@ uint16_t Item::getSubType() const
 	return count;
 }
 
-const Player* Item::getHoldingPlayer() const { return dynamic_cast<const Player*>(getTopParent()); }
+const Player* Item::getHoldingPlayer() const
+{
+	const auto topParent = getTopParent();
+	if (!topParent) {
+		return nullptr;
+	}
+
+	if (const auto creature = topParent->getCreature()) {
+		return creature->getPlayer();
+	}
+	return nullptr;
+}
 
 void Item::setSubType(uint16_t n)
 {
@@ -375,8 +406,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 		}
 
 		case ATTR_TEXT: {
-			std::string text;
-			if (!propStream.readString(text)) {
+			auto [text, ok] = propStream.readString();
+			if (!ok) {
 				return ATTR_READ_ERROR;
 			}
 
@@ -395,8 +426,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 		}
 
 		case ATTR_WRITTENBY: {
-			std::string writer;
-			if (!propStream.readString(writer)) {
+			auto [writer, ok] = propStream.readString();
+			if (!ok) {
 				return ATTR_READ_ERROR;
 			}
 
@@ -405,8 +436,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 		}
 
 		case ATTR_DESC: {
-			std::string text;
-			if (!propStream.readString(text)) {
+			auto [text, ok] = propStream.readString();
+			if (!ok) {
 				return ATTR_READ_ERROR;
 			}
 
@@ -447,8 +478,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 		}
 
 		case ATTR_NAME: {
-			std::string name;
-			if (!propStream.readString(name)) {
+			auto [name, ok] = propStream.readString();
+			if (!ok) {
 				return ATTR_READ_ERROR;
 			}
 
@@ -457,8 +488,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 		}
 
 		case ATTR_ARTICLE: {
-			std::string article;
-			if (!propStream.readString(article)) {
+			auto [article, ok] = propStream.readString();
+			if (!ok) {
 				return ATTR_READ_ERROR;
 			}
 
@@ -467,8 +498,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 		}
 
 		case ATTR_PLURALNAME: {
-			std::string pluralName;
-			if (!propStream.readString(pluralName)) {
+			auto [pluralName, ok] = propStream.readString();
+			if (!ok) {
 				return ATTR_READ_ERROR;
 			}
 
@@ -698,8 +729,8 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 
 			for (uint64_t i = 0; i < size; i++) {
 				// Unserialize key type and value
-				std::string key;
-				if (!propStream.readString(key)) {
+				auto [key, ok] = propStream.readString();
+				if (!ok) {
 					return ATTR_READ_ERROR;
 				};
 
@@ -953,12 +984,6 @@ uint32_t Item::getWeight() const
 	return weight;
 }
 
-std::string Item::getDescription(int32_t) const
-{
-	// item descriptions moved to lua
-	return "";
-}
-
 std::string Item::getNameDescription(const ItemType& it, const Item* item /*= nullptr*/, int32_t subType /*= -1*/,
                                      bool addArticle /*= true*/)
 {
@@ -1050,13 +1075,25 @@ void Item::setUniqueId(uint16_t n)
 	}
 }
 
+void Item::setDefaultDuration()
+{
+	uint32_t duration = getDefaultDurationMin();
+	if (uint32_t durationMax = getDefaultDurationMax()) {
+		duration = normal_random(duration, durationMax);
+	}
+
+	if (duration != 0) {
+		setDuration(duration);
+	}
+}
+
 bool Item::canDecay() const
 {
 	if (isRemoved()) {
 		return false;
 	}
 
-	if (getDecayTo() < 0 || getDecayTime() == 0) {
+	if (getDecayTo() < 0 || (getDecayTimeMin() == 0 && getDecayTimeMax() == 0)) {
 		return false;
 	}
 
@@ -1126,7 +1163,7 @@ const std::string& ItemAttributes::getStrAttr(itemAttrTypes type) const
 	return *attr->value.string;
 }
 
-void ItemAttributes::setStrAttr(itemAttrTypes type, const std::string& value)
+void ItemAttributes::setStrAttr(itemAttrTypes type, std::string_view value)
 {
 	if (!isStrAttrType(type)) {
 		return;
@@ -1247,7 +1284,7 @@ bool Item::hasMarketAttributes() const
 			}
 		} else if (attr.type == ITEM_ATTRIBUTE_DURATION) {
 			uint32_t duration = static_cast<uint32_t>(attr.value.integer);
-			if (duration != getDefaultDuration()) {
+			if (duration <= getDefaultDurationMin()) {
 				return false;
 			}
 		} else {

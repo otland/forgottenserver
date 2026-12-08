@@ -1,0 +1,31 @@
+name: Lua version pins
+
+on:
+  push:
+    branches:
+      - master
+      - v*
+
+    paths:
+      - .github/scripts/lua-pins.sh
+      - .github/workflows/lua-pins.yml
+      - cmake/LuaVersions.cmake
+      - vcpkg.json
+
+  pull_request:
+    paths:
+      - .github/scripts/lua-pins.sh
+      - .github/workflows/lua-pins.yml
+      - cmake/LuaVersions.cmake
+      - vcpkg.json
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # cmake/LuaVersions.cmake (used by the Docker image and the CMake version warning) has to name the same
+      # Lua and LuaJIT as the vcpkg baseline, which the CI and release builds use.
+      - name: Check pins against the vcpkg baseline
+        run: .github/scripts/lua-pins.sh check
