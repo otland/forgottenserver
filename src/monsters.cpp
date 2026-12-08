@@ -1026,7 +1026,22 @@ MonsterType* Monsters::loadMonster(const std::string& file, const std::string& m
 			}
 		}
 		if ((attr = node.attribute("occurrence"))) {
-			mType->bestiaryInfo.occurrence = pugi::cast<uint32_t>(attr.value());
+			std::string tmpStrValue = boost::algorithm::to_lower_copy<std::string>(attr.as_string());
+			if (tmpStrValue == "common") {
+				mType->bestiaryInfo.occurrence = 0;
+			} else if (tmpStrValue == "uncommon") {
+				mType->bestiaryInfo.occurrence = 1;
+			} else if (tmpStrValue == "rare") {
+				mType->bestiaryInfo.occurrence = 2;
+			} else if (tmpStrValue == "very rare") {
+				mType->bestiaryInfo.occurrence = 3;
+			} else if (!tmpStrValue.empty() && tmpStrValue.find_first_not_of("0123456789") == std::string::npos) {
+				// numeric values were the only accepted form before the names
+				mType->bestiaryInfo.occurrence = pugi::cast<uint32_t>(attr.value());
+			} else {
+				std::cout << "[Warning - Monsters::loadMonster] Unknown occurrence: " << attr.as_string() << ". "
+				          << file << std::endl;
+			}
 		}
 		if ((attr = node.attribute("locations"))) {
 			mType->bestiaryInfo.locations = attr.as_string();
