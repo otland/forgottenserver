@@ -130,7 +130,7 @@ std::string generateToken(std::string_view key, uint64_t counter, size_t length 
 	    (static_cast<unsigned char>(mac[offset + 0]) << 24u) | (static_cast<unsigned char>(mac[offset + 1]) << 16u) |
 	    (static_cast<unsigned char>(mac[offset + 2]) << 8u) | (static_cast<unsigned char>(mac[offset + 3]) << 0u);
 
-	auto token = std::to_string(p & 0x7fffffff);
+	auto token = fmt::format("{:0{}d}", p & 0x7fffffff, length);
 	return token.substr(token.size() - length);
 }
 

@@ -70,3 +70,10 @@ BOOST_AUTO_TEST_CASE(test_totp)
 		BOOST_TEST(actual == expected, "expected: " << expected << ", got: " << actual);
 	}
 }
+
+BOOST_AUTO_TEST_CASE(test_token_keeps_leading_zeros)
+{
+	// the truncated hashes of these counters have fewer than six digits
+	BOOST_TEST(generateToken("12345678901234567890", 10281, 6) == "092555");
+	BOOST_TEST(generateToken("12345678901234567890", 75350, 6) == "066145");
+}
