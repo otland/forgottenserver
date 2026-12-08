@@ -9,6 +9,7 @@
 #include "item.h"
 #include "monster.h"
 #include "npc.h"
+#include "player.h"
 #include "tools.h"
 
 extern Game g_game;
