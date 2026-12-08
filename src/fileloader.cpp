@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -11,8 +11,14 @@ namespace OTB {
 
 constexpr Identifier wildcard = {{'\0', '\0', '\0', '\0'}};
 
-Loader::Loader(const std::string& fileName, const Identifier& acceptedIdentifier) : fileContents(fileName)
+Loader::Loader(const std::string& fileName, const Identifier& acceptedIdentifier)
 {
+	try {
+		fileContents.open(fileName);
+	} catch (const std::ios_base::failure&) {
+		throw OpenFailed{};
+	}
+
 	constexpr auto minimalSize = sizeof(Identifier) + sizeof(Node::START) + sizeof(Node::type) + sizeof(Node::END);
 	if (fileContents.size() <= minimalSize) {
 		throw InvalidOTBFormat{};

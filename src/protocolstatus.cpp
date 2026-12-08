@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -9,10 +9,22 @@
 #include "game.h"
 #include "outputmessage.h"
 
-extern ConfigManager g_config;
+#include <ranges>
+
 extern Game g_game;
 
-std::map<uint32_t, int64_t> ProtocolStatus::ipConnectMap;
+namespace {
+
+// Address clients on the given connection should use to reach the server: clients connecting through a local
+// proxy have to keep going through it
+std::string getServerIP(const Protocol& protocol)
+{
+	return protocol.isProxied() ? "127.0.0.1" : getString(ConfigManager::IP);
+}
+
+} // namespace
+
+std::map<Connection::Address, int64_t> ProtocolStatus::ipConnectMap;
 const uint64_t ProtocolStatus::start = OTSYS_TIME();
 
 enum RequestedInfo_t : uint16_t
@@ -29,16 +41,15 @@ enum RequestedInfo_t : uint16_t
 
 void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 {
-	uint32_t ip = getIP();
-	if (ip != 0x0100007F) {
-		std::string ipStr = convertIPToString(ip);
-		if (ipStr != g_config.getString(ConfigManager::IP)) {
-			std::map<uint32_t, int64_t>::const_iterator it = ipConnectMap.find(ip);
-			if (it != ipConnectMap.end() &&
-			    (OTSYS_TIME() < (it->second + g_config.getNumber(ConfigManager::STATUSQUERY_TIMEOUT)))) {
-				disconnect();
-				return;
-			}
+	const static auto acceptorAddress = boost::asio::ip::make_address(getString(ConfigManager::IP));
+
+	const auto& ip = getIP();
+
+	if (!ip.is_loopback() && ip != acceptorAddress) {
+		if (auto it = ipConnectMap.find(ip);
+		    it != ipConnectMap.end() && (OTSYS_TIME() < (it->second + getNumber(ConfigManager::STATUSQUERY_TIMEOUT)))) {
+			disconnect();
+			return;
 		}
 	}
 
@@ -48,8 +59,9 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 		// XML info protocol
 		case 0xFF: {
 			if (msg.getString(4) == "info") {
-				g_dispatcher.addTask(createTask([thisPtr = std::static_pointer_cast<ProtocolStatus>(
-				                                     shared_from_this())]() { thisPtr->sendStatusString(); }));
+				g_dispatcher.addTask([thisPtr = std::static_pointer_cast<ProtocolStatus>(shared_from_this())]() {
+					thisPtr->sendStatusString();
+				});
 				return;
 			}
 			break;
@@ -62,9 +74,9 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 			if (requestedInfo & REQUEST_PLAYER_STATUS_INFO) {
 				characterName = msg.getString();
 			}
-			g_dispatcher.addTask(createTask(
+			g_dispatcher.addTask(
 			    [=, thisPtr = std::static_pointer_cast<ProtocolStatus>(shared_from_this()),
-			     characterName = std::move(characterName)]() { thisPtr->sendInfo(requestedInfo, characterName); }));
+			     characterName = std::move(characterName)]() { thisPtr->sendInfo(requestedInfo, characterName); });
 			return;
 		}
 
@@ -76,7 +88,7 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 
 void ProtocolStatus::sendStatusString()
 {
-	auto output = OutputMessagePool::getOutputMessage();
+	auto output = tfs::net::make_output_message();
 
 	setRawMessages(true);
 
@@ -91,22 +103,40 @@ void ProtocolStatus::sendStatusString()
 	pugi::xml_node serverinfo = tsqp.append_child("serverinfo");
 	uint64_t uptime = (OTSYS_TIME() - ProtocolStatus::start) / 1000;
 	serverinfo.append_attribute("uptime") = std::to_string(uptime).c_str();
-	serverinfo.append_attribute("ip") = g_config.getString(ConfigManager::IP).c_str();
-	serverinfo.append_attribute("servername") = g_config.getString(ConfigManager::SERVER_NAME).c_str();
-	serverinfo.append_attribute("port") = std::to_string(g_config.getNumber(ConfigManager::LOGIN_PORT)).c_str();
-	serverinfo.append_attribute("location") = g_config.getString(ConfigManager::LOCATION).c_str();
-	serverinfo.append_attribute("url") = g_config.getString(ConfigManager::URL).c_str();
+	serverinfo.append_attribute("ip") = getServerIP(*this).c_str();
+	serverinfo.append_attribute("servername") = getString(ConfigManager::SERVER_NAME).c_str();
+	serverinfo.append_attribute("port") = std::to_string(getNumber(ConfigManager::HTTP_PORT)).c_str();
+	serverinfo.append_attribute("location") = getString(ConfigManager::LOCATION).c_str();
+	serverinfo.append_attribute("url") = getString(ConfigManager::URL).c_str();
 	serverinfo.append_attribute("server") = STATUS_SERVER_NAME;
 	serverinfo.append_attribute("version") = STATUS_SERVER_VERSION;
 	serverinfo.append_attribute("client") = CLIENT_VERSION_STR;
 
 	pugi::xml_node owner = tsqp.append_child("owner");
-	owner.append_attribute("name") = g_config.getString(ConfigManager::OWNER_NAME).c_str();
-	owner.append_attribute("email") = g_config.getString(ConfigManager::OWNER_EMAIL).c_str();
+	owner.append_attribute("name") = getString(ConfigManager::OWNER_NAME).c_str();
+	owner.append_attribute("email") = getString(ConfigManager::OWNER_EMAIL).c_str();
 
 	pugi::xml_node players = tsqp.append_child("players");
-	players.append_attribute("online") = std::to_string(g_game.getPlayersOnline()).c_str();
-	players.append_attribute("max") = std::to_string(g_config.getNumber(ConfigManager::MAX_PLAYERS)).c_str();
+
+	uint32_t reportableOnlinePlayerCount = 0;
+	uint32_t maxPlayersPerIp = getNumber(ConfigManager::STATUS_COUNT_MAX_PLAYERS_PER_IP);
+	if (maxPlayersPerIp > 0) {
+		std::map<Connection::Address, uint32_t> playersPerIp;
+		for (const auto& it : g_game.getPlayers()) {
+			if (!it.second->getIP().is_unspecified()) {
+				++playersPerIp[it.second->getIP()];
+			}
+		}
+
+		for (auto& p : playersPerIp | std::views::values) {
+			reportableOnlinePlayerCount += std::min(p, maxPlayersPerIp);
+		}
+	} else {
+		reportableOnlinePlayerCount = g_game.getPlayersOnline();
+	}
+
+	players.append_attribute("online") = std::to_string(reportableOnlinePlayerCount).c_str();
+	players.append_attribute("max") = std::to_string(getNumber(ConfigManager::MAX_PLAYERS)).c_str();
 	players.append_attribute("peak") = std::to_string(g_game.getPlayersRecord()).c_str();
 
 	pugi::xml_node monsters = tsqp.append_child("monsters");
@@ -116,15 +146,15 @@ void ProtocolStatus::sendStatusString()
 	npcs.append_attribute("total") = std::to_string(g_game.getNpcsOnline()).c_str();
 
 	pugi::xml_node rates = tsqp.append_child("rates");
-	rates.append_attribute("experience") = std::to_string(g_config.getNumber(ConfigManager::RATE_EXPERIENCE)).c_str();
-	rates.append_attribute("skill") = std::to_string(g_config.getNumber(ConfigManager::RATE_SKILL)).c_str();
-	rates.append_attribute("loot") = std::to_string(g_config.getNumber(ConfigManager::RATE_LOOT)).c_str();
-	rates.append_attribute("magic") = std::to_string(g_config.getNumber(ConfigManager::RATE_MAGIC)).c_str();
-	rates.append_attribute("spawn") = std::to_string(g_config.getNumber(ConfigManager::RATE_SPAWN)).c_str();
+	rates.append_attribute("experience") = std::to_string(getNumber(ConfigManager::RATE_EXPERIENCE)).c_str();
+	rates.append_attribute("skill") = std::to_string(getNumber(ConfigManager::RATE_SKILL)).c_str();
+	rates.append_attribute("loot") = std::to_string(getNumber(ConfigManager::RATE_LOOT)).c_str();
+	rates.append_attribute("magic") = std::to_string(getNumber(ConfigManager::RATE_MAGIC)).c_str();
+	rates.append_attribute("spawn") = std::to_string(getNumber(ConfigManager::RATE_SPAWN)).c_str();
 
 	pugi::xml_node map = tsqp.append_child("map");
-	map.append_attribute("name") = g_config.getString(ConfigManager::MAP_NAME).c_str();
-	map.append_attribute("author") = g_config.getString(ConfigManager::MAP_AUTHOR).c_str();
+	map.append_attribute("name") = getString(ConfigManager::MAP_NAME).c_str();
+	map.append_attribute("author") = getString(ConfigManager::MAP_AUTHOR).c_str();
 
 	uint32_t mapWidth, mapHeight;
 	g_game.getMapDimensions(mapWidth, mapHeight);
@@ -145,40 +175,40 @@ void ProtocolStatus::sendStatusString()
 
 void ProtocolStatus::sendInfo(uint16_t requestedInfo, const std::string& characterName)
 {
-	auto output = OutputMessagePool::getOutputMessage();
+	auto output = tfs::net::make_output_message();
 
 	if (requestedInfo & REQUEST_BASIC_SERVER_INFO) {
 		output->addByte(0x10);
-		output->addString(g_config.getString(ConfigManager::SERVER_NAME));
-		output->addString(g_config.getString(ConfigManager::IP));
-		output->addString(std::to_string(g_config.getNumber(ConfigManager::LOGIN_PORT)));
+		output->addString(getString(ConfigManager::SERVER_NAME));
+		output->addString(getServerIP(*this));
+		output->addString(std::to_string(getNumber(ConfigManager::HTTP_PORT)));
 	}
 
 	if (requestedInfo & REQUEST_OWNER_SERVER_INFO) {
 		output->addByte(0x11);
-		output->addString(g_config.getString(ConfigManager::OWNER_NAME));
-		output->addString(g_config.getString(ConfigManager::OWNER_EMAIL));
+		output->addString(getString(ConfigManager::OWNER_NAME));
+		output->addString(getString(ConfigManager::OWNER_EMAIL));
 	}
 
 	if (requestedInfo & REQUEST_MISC_SERVER_INFO) {
 		output->addByte(0x12);
 		output->addString("N/A"); // MOTD
-		output->addString(g_config.getString(ConfigManager::LOCATION));
-		output->addString(g_config.getString(ConfigManager::URL));
+		output->addString(getString(ConfigManager::LOCATION));
+		output->addString(getString(ConfigManager::URL));
 		output->add<uint64_t>((OTSYS_TIME() - ProtocolStatus::start) / 1000);
 	}
 
 	if (requestedInfo & REQUEST_PLAYERS_INFO) {
 		output->addByte(0x20);
 		output->add<uint32_t>(g_game.getPlayersOnline());
-		output->add<uint32_t>(g_config.getNumber(ConfigManager::MAX_PLAYERS));
+		output->add<uint32_t>(getNumber(ConfigManager::MAX_PLAYERS));
 		output->add<uint32_t>(g_game.getPlayersRecord());
 	}
 
 	if (requestedInfo & REQUEST_MAP_INFO) {
 		output->addByte(0x30);
-		output->addString(g_config.getString(ConfigManager::MAP_NAME));
-		output->addString(g_config.getString(ConfigManager::MAP_AUTHOR));
+		output->addString(getString(ConfigManager::MAP_NAME));
+		output->addString(getString(ConfigManager::MAP_AUTHOR));
 		uint32_t mapWidth, mapHeight;
 		g_game.getMapDimensions(mapWidth, mapHeight);
 		output->add<uint16_t>(mapWidth);

@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_MOVEMENT_H
@@ -35,8 +35,6 @@ struct MoveEventList
 	std::list<MoveEvent> moveEvent[MOVE_EVENT_LAST];
 };
 
-using VocEquipMap = std::map<uint16_t, bool>;
-
 class MoveEvents final : public BaseEvents
 {
 public:
@@ -58,6 +56,30 @@ public:
 	bool registerLuaFunction(MoveEvent* event);
 	void clear(bool fromLua) override final;
 
+	bool isValid(std::map<MoveEvent*, std::vector<uint32_t>> map, MoveEvent* event)
+	{
+		return map.find(event) != map.end();
+	}
+	bool isValidPos(std::map<MoveEvent*, std::vector<Position>> map, MoveEvent* event)
+	{
+		return map.find(event) != map.end();
+	}
+	void clearItemIdRange(MoveEvent* event) { itemIdRange.erase(event); }
+	const std::vector<uint32_t>& getItemIdRange(MoveEvent* event) const { return itemIdRange.at(event); }
+	void addItemId(MoveEvent* event, uint32_t id) { itemIdRange[event].emplace_back(id); }
+
+	void clearActionIdRange(MoveEvent* event) { actionIdRange.erase(event); }
+	const std::vector<uint32_t>& getActionIdRange(MoveEvent* event) const { return actionIdRange.at(event); }
+	void addActionId(MoveEvent* event, uint32_t id) { actionIdRange[event].emplace_back(id); }
+
+	void clearUniqueIdRange(MoveEvent* event) { uniqueIdRange.erase(event); }
+	const std::vector<uint32_t>& getUniqueIdRange(MoveEvent* event) const { return uniqueIdRange.at(event); }
+	void addUniqueId(MoveEvent* event, uint32_t id) { uniqueIdRange[event].emplace_back(id); }
+
+	void clearPosList(MoveEvent* event) { posList.erase(event); }
+	const std::vector<Position>& getPosList(MoveEvent* event) const { return posList.at(event); }
+	void addPosList(MoveEvent* event, Position pos) { posList[event].emplace_back(pos); }
+
 private:
 	using MoveListMap = std::map<int32_t, MoveEventList>;
 	using MovePosListMap = std::map<Position, MoveEventList>;
@@ -65,7 +87,7 @@ private:
 	void clearPosMap(MovePosListMap& map, bool fromLua);
 
 	LuaScriptInterface& getScriptInterface() override;
-	std::string getScriptBaseName() const override;
+	std::string_view getScriptBaseName() const override { return "movements"; }
 	Event_ptr getEvent(const std::string& nodeName) override;
 	bool registerEvent(Event_ptr event, const pugi::xml_node& node) override;
 
@@ -80,6 +102,10 @@ private:
 	MoveListMap actionIdMap;
 	MoveListMap itemIdMap;
 	MovePosListMap positionMap;
+	std::map<MoveEvent*, std::vector<uint32_t>> itemIdRange;
+	std::map<MoveEvent*, std::vector<uint32_t>> actionIdRange;
+	std::map<MoveEvent*, std::vector<uint32_t>> uniqueIdRange;
+	std::map<MoveEvent*, std::vector<Position>> posList;
 
 	LuaScriptInterface scriptInterface;
 };
@@ -119,28 +145,21 @@ public:
 	const std::string& getVocationString() const { return vocationString; }
 	void setVocationString(const std::string& str) { vocationString = str; }
 	uint32_t getWieldInfo() const { return wieldInfo; }
-	const VocEquipMap& getVocEquipMap() const { return vocEquipMap; }
-	void addVocEquipMap(std::string vocName)
+	const auto& getVocationEquipSet() const { return vocationEquipSet; }
+	void addVocationEquipSet(const std::string& vocationName)
 	{
-		int32_t vocationId = g_vocations.getVocationId(vocName);
+		int32_t vocationId = g_vocations.getVocationId(vocationName);
 		if (vocationId != -1) {
-			vocEquipMap[vocationId] = true;
+			vocationEquipSet.insert(vocationId);
 		}
+	}
+	// If the set is empty, it is considered to be for all vocations.
+	bool hasVocationEquipSet(uint16_t vocationId) const
+	{
+		return vocationEquipSet.empty() || vocationEquipSet.find(vocationId) != vocationEquipSet.end();
 	}
 	bool getTileItem() const { return tileItem; }
 	void setTileItem(bool b) { tileItem = b; }
-	void clearItemIdRange() { return itemIdRange.clear(); }
-	const std::vector<uint32_t>& getItemIdRange() const { return itemIdRange; }
-	void addItemId(uint32_t id) { itemIdRange.emplace_back(id); }
-	void clearActionIdRange() { return actionIdRange.clear(); }
-	const std::vector<uint32_t>& getActionIdRange() const { return actionIdRange; }
-	void addActionId(uint32_t id) { actionIdRange.emplace_back(id); }
-	void clearUniqueIdRange() { return uniqueIdRange.clear(); }
-	const std::vector<uint32_t>& getUniqueIdRange() const { return uniqueIdRange; }
-	void addUniqueId(uint32_t id) { uniqueIdRange.emplace_back(id); }
-	void clearPosList() { return posList.clear(); }
-	const std::vector<Position>& getPosList() const { return posList; }
-	void addPosList(Position pos) { posList.emplace_back(pos); }
 	void setSlot(uint32_t s) { slot = s; }
 	uint32_t getRequiredLevel() { return reqLevel; }
 	void setRequiredLevel(uint32_t level) { reqLevel = level; }
@@ -166,7 +185,7 @@ public:
 	EquipFunction equipFunction;
 
 private:
-	std::string getScriptEventName() const override;
+	std::string_view getScriptEventName() const override;
 
 	uint32_t slot = SLOTP_WHEREEVER;
 
@@ -176,13 +195,8 @@ private:
 	bool premium = false;
 	std::string vocationString;
 	uint32_t wieldInfo = 0;
-	VocEquipMap vocEquipMap;
+	std::unordered_set<uint16_t> vocationEquipSet;
 	bool tileItem = false;
-
-	std::vector<uint32_t> itemIdRange;
-	std::vector<uint32_t> actionIdRange;
-	std::vector<uint32_t> uniqueIdRange;
-	std::vector<Position> posList;
 };
 
 #endif // FS_MOVEMENT_H

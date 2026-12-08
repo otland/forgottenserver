@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_PARTY_H
@@ -11,8 +11,8 @@ class Player;
 
 using PlayerVector = std::vector<Player*>;
 
-static constexpr int32_t EXPERIENCE_SHARE_RANGE = 30;
-static constexpr int32_t EXPERIENCE_SHARE_FLOORS = 1;
+inline constexpr int32_t EXPERIENCE_SHARE_RANGE = 30;
+inline constexpr int32_t EXPERIENCE_SHARE_FLOORS = 1;
 
 enum SharedExpStatus_t : uint8_t
 {
@@ -38,7 +38,7 @@ public:
 	bool invitePlayer(Player& player);
 	bool joinParty(Player& player);
 	void revokeInvitation(Player& player);
-	bool passPartyLeadership(Player* player);
+	bool passPartyLeadership(Player* player, bool forceRemove = false);
 	bool leaveParty(Player* player, bool forceRemove = false);
 
 	bool removeInvite(Player& player, bool removeFromPlayer = true);

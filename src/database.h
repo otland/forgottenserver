@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_DATABASE_H
@@ -9,16 +9,22 @@
 class DBResult;
 using DBResult_ptr = std::shared_ptr<DBResult>;
 
+namespace tfs::detail {
+
+struct MysqlDeleter
+{
+	void operator()(MYSQL* handle) const { mysql_close(handle); }
+	void operator()(MYSQL_RES* handle) const { mysql_free_result(handle); }
+};
+
+using Mysql_ptr = std::unique_ptr<MYSQL, MysqlDeleter>;
+using MysqlResult_ptr = std::unique_ptr<MYSQL_RES, MysqlDeleter>;
+
+} // namespace tfs::detail
+
 class Database
 {
 public:
-	Database() = default;
-	~Database();
-
-	// non-copyable
-	Database(const Database&) = delete;
-	Database& operator=(const Database&) = delete;
-
 	/**
 	 * Singleton implementation.
 	 *
@@ -55,7 +61,7 @@ public:
 	 *
 	 * @return results object (nullptr on error)
 	 */
-	DBResult_ptr storeQuery(const std::string& query);
+	DBResult_ptr storeQuery(std::string_view query);
 
 	/**
 	 * Escapes string for query.
@@ -65,7 +71,7 @@ public:
 	 * @param s string to be escaped
 	 * @return quoted string
 	 */
-	std::string escapeString(const std::string& s) const;
+	std::string escapeString(std::string_view s) const { return escapeBlob(s.data(), s.length()); }
 
 	/**
 	 * Escapes binary stream for query.
@@ -84,7 +90,7 @@ public:
 	 * @return id on success, 0 if last query did not result on any rows with
 	 * auto_increment keys
 	 */
-	uint64_t getLastInsertId() const { return static_cast<uint64_t>(mysql_insert_id(handle)); }
+	uint64_t getLastInsertId() const { return static_cast<uint64_t>(mysql_insert_id(handle.get())); }
 
 	/**
 	 * Get database engine version
@@ -108,9 +114,11 @@ private:
 	bool rollback();
 	bool commit();
 
-	MYSQL* handle = nullptr;
+	tfs::detail::Mysql_ptr handle = nullptr;
 	std::recursive_mutex databaseLock;
 	uint64_t maxPacketSize = 1048576;
+	// Do not retry queries if we are in the middle of a transaction
+	bool retryQueries = true;
 
 	friend class DBTransaction;
 };
@@ -118,19 +126,18 @@ private:
 class DBResult
 {
 public:
-	explicit DBResult(MYSQL_RES* res);
-	~DBResult();
+	explicit DBResult(tfs::detail::MysqlResult_ptr&& res);
 
 	// non-copyable
 	DBResult(const DBResult&) = delete;
 	DBResult& operator=(const DBResult&) = delete;
 
 	template <typename T>
-	T getNumber(const std::string& s) const
+	T getNumber(std::string_view column) const
 	{
-		auto it = listNames.find(s);
+		auto it = listNames.find(column);
 		if (it == listNames.end()) {
-			std::cout << "[Error - DBResult::getNumber] Column '" << s << "' doesn't exist in the result set"
+			std::cout << "[Error - DBResult::getNumber] Column '" << column << "' doesn't exist in the result set"
 			          << std::endl;
 			return {};
 		}
@@ -142,17 +149,16 @@ public:
 		return pugi::cast<T>(row[it->second]);
 	}
 
-	std::string getString(const std::string& s) const;
-	const char* getStream(const std::string& s, unsigned long& size) const;
+	std::string_view getString(std::string_view column) const;
 
 	bool hasNext() const;
 	bool next();
 
 private:
-	MYSQL_RES* handle;
+	tfs::detail::MysqlResult_ptr handle;
 	MYSQL_ROW row;
 
-	std::map<std::string, size_t> listNames;
+	std::map<std::string_view, size_t> listNames;
 
 	friend class Database;
 };

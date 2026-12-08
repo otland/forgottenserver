@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_SERVER_H
@@ -7,9 +7,14 @@
 #include "connection.h"
 #include "signals.h"
 
+// Per-IP connection rate limit, returns whether a new connection from clientIP should be accepted
+bool acceptConnection(const Connection::Address& clientIP);
+
 class ServiceBase
 {
 public:
+	virtual ~ServiceBase() = default;
+
 	virtual bool is_single_socket() const = 0;
 	virtual bool is_checksummed() const = 0;
 	virtual uint8_t get_protocol_identifier() const = 0;
@@ -33,14 +38,13 @@ public:
 class ServicePort : public std::enable_shared_from_this<ServicePort>
 {
 public:
-	explicit ServicePort(boost::asio::io_service& io_service) : io_service(io_service) {}
+	explicit ServicePort(boost::asio::io_context& io_context) : io_context(io_context) {}
 	~ServicePort();
 
 	// non-copyable
 	ServicePort(const ServicePort&) = delete;
 	ServicePort& operator=(const ServicePort&) = delete;
 
-	static void openAcceptor(std::weak_ptr<ServicePort> weak_service, uint16_t port);
 	void open(uint16_t port);
 	void close();
 	bool is_single_socket() const;
@@ -55,7 +59,7 @@ public:
 private:
 	void accept();
 
-	boost::asio::io_service& io_service;
+	boost::asio::io_context& io_context;
 	std::unique_ptr<boost::asio::ip::tcp::acceptor> acceptor;
 	std::vector<Service_ptr> services;
 
@@ -86,9 +90,9 @@ private:
 
 	std::unordered_map<uint16_t, ServicePort_ptr> acceptors;
 
-	boost::asio::io_service io_service;
-	Signals signals{io_service};
-	boost::asio::steady_timer death_timer{io_service};
+	boost::asio::io_context io_context;
+	Signals signals{io_context};
+	boost::asio::steady_timer death_timer{io_context};
 	bool running = false;
 };
 
@@ -106,7 +110,7 @@ bool ServiceManager::add(uint16_t port)
 	auto foundServicePort = acceptors.find(port);
 
 	if (foundServicePort == acceptors.end()) {
-		service_port = std::make_shared<ServicePort>(io_service);
+		service_port = std::make_shared<ServicePort>(io_context);
 		service_port->open(port);
 		acceptors[port] = service_port;
 	} else {

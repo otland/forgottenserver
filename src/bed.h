@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_BED_H
@@ -24,6 +24,10 @@ public:
 
 	uint32_t getSleeper() const { return sleeperGUID; }
 
+	// the id this bed had in the map file, 0 if it was not loaded from the map
+	uint16_t getMapId() const { return mapId; }
+	void setMapId(uint16_t id) { mapId = id; }
+
 	House* getHouse() const { return house; }
 	void setHouse(House* h) { house = h; }
 
@@ -44,6 +48,7 @@ private:
 	House* house = nullptr;
 	uint64_t sleepStart;
 	uint32_t sleeperGUID;
+	uint16_t mapId = 0;
 };
 
 #endif // FS_BED_H

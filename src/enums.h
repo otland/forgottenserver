@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_ENUMS_H
@@ -34,14 +34,6 @@ enum RuleViolationReasons_t : uint8_t
 	REPORT_REASON_STEALINGDATA = 18,
 	REPORT_REASON_SERVICEATTACKING = 19,
 	REPORT_REASON_SERVICEAGREEMENT = 20
-};
-
-enum BugReportType_t : uint8_t
-{
-	BUG_CATEGORY_MAP = 0,
-	BUG_CATEGORY_TYPO = 1,
-	BUG_CATEGORY_TECHNICAL = 2,
-	BUG_CATEGORY_OTHER = 3
 };
 
 enum ThreadState
@@ -83,6 +75,8 @@ enum itemAttrTypes : uint32_t
 	ITEM_ATTRIBUTE_STOREITEM = 1 << 25,
 	ITEM_ATTRIBUTE_ATTACK_SPEED = 1 << 26,
 	ITEM_ATTRIBUTE_OPENCONTAINER = 1 << 27,
+	ITEM_ATTRIBUTE_DURATION_MIN = ITEM_ATTRIBUTE_DURATION,
+	ITEM_ATTRIBUTE_DURATION_MAX = 1 << 28,
 
 	ITEM_ATTRIBUTE_CUSTOM = 1U << 31
 };
@@ -293,6 +287,7 @@ enum ConditionParam_t
 	CONDITION_PARAM_SPECIALSKILL_MANALEECHAMOUNT = 53,
 	CONDITION_PARAM_AGGRESSIVE = 54,
 	CONDITION_PARAM_DRUNKENNESS = 55,
+	CONDITION_PARAM_MANASHIELD_BREAKABLE = 56,
 };
 
 enum BlockType_t : uint8_t
@@ -385,6 +380,7 @@ enum ConditionType_t
 	CONDITION_SPELLCOOLDOWN = 1 << 26,
 	CONDITION_SPELLGROUPCOOLDOWN = 1 << 27,
 	CONDITION_ROOT = 1 << 28,
+	CONDITION_MANASHIELD_BREAKABLE = 1 << 29,
 };
 
 enum ConditionId_t : int8_t
@@ -411,10 +407,7 @@ enum PlayerSex_t : uint8_t
 	PLAYERSEX_LAST = PLAYERSEX_MALE
 };
 
-enum Vocation_t : uint16_t
-{
-	VOCATION_NONE = 0
-};
+inline constexpr uint16_t VOCATION_NONE = 0;
 
 enum ReturnValue
 {
@@ -480,8 +473,6 @@ enum ReturnValue
 	RETURNVALUE_CANONLYUSEONESHIELD,
 	RETURNVALUE_NOPARTYMEMBERSINRANGE,
 	RETURNVALUE_YOUARENOTTHEOWNER,
-	RETURNVALUE_NOSUCHRAIDEXISTS,
-	RETURNVALUE_ANOTHERRAIDISALREADYEXECUTING,
 	RETURNVALUE_TRADEPLAYERFARAWAY,
 	RETURNVALUE_YOUDONTOWNTHISHOUSE,
 	RETURNVALUE_TRADEPLAYERALREADYOWNSAHOUSE,
@@ -551,9 +542,7 @@ struct Outfit_t
 struct LightInfo
 {
 	uint8_t level = 0;
-	uint8_t color = 0;
-	constexpr LightInfo() = default;
-	constexpr LightInfo(uint8_t level, uint8_t color) : level(level), color(color) {}
+	uint8_t color = 215;
 };
 
 struct ShopInfo
@@ -679,7 +668,7 @@ enum MonstersEvent_t : uint8_t
 struct Reflect
 {
 	Reflect() = default;
-	Reflect(uint16_t percent, uint16_t chance) : percent(percent), chance(chance){};
+	Reflect(uint16_t percent, uint16_t chance) : percent(percent), chance(chance) {};
 
 	Reflect& operator+=(const Reflect& other)
 	{

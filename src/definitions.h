@@ -1,19 +1,24 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_DEFINITIONS_H
 #define FS_DEFINITIONS_H
 
-static constexpr auto STATUS_SERVER_NAME = "The Forgotten Server";
-static constexpr auto STATUS_SERVER_VERSION = "1.5";
-static constexpr auto STATUS_SERVER_DEVELOPERS = "The Forgotten Server Team";
+inline constexpr auto STATUS_SERVER_NAME = "The Forgotten Server";
 
-static constexpr auto CLIENT_VERSION_MIN = 1280;
-static constexpr auto CLIENT_VERSION_MAX = 1288;
-static constexpr auto CLIENT_VERSION_STR = "12.87";
+inline constexpr auto STATUS_SERVER_VERSION = "1.7";
+inline constexpr auto STATUS_SERVER_DEVELOPERS = "The Forgotten Server Team";
+inline constexpr auto CLIENT_VERSION_MIN = 1310;
+inline constexpr auto CLIENT_VERSION_MAX = 1311;
+inline constexpr auto CLIENT_VERSION_STR = "13.10";
 
-static constexpr auto AUTHENTICATOR_DIGITS = 6U;
-static constexpr auto AUTHENTICATOR_PERIOD = 30U;
+inline constexpr auto AUTHENTICATOR_DIGITS = 6U;
+inline constexpr auto AUTHENTICATOR_PERIOD = 30U;
+
+#ifndef BOOST_ASIO_NO_DEPRECATED
+#define BOOST_ASIO_NO_DEPRECATED
+#endif
+#define OPENSSL_NO_DEPRECATED
 
 #ifndef __FUNCTION__
 #define __FUNCTION__ __func__

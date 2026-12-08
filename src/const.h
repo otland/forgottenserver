@@ -1,12 +1,12 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_CONST_H
 #define FS_CONST_H
 
-static constexpr int32_t NETWORKMESSAGE_MAXSIZE = 24590;
-static constexpr int32_t MIN_MARKET_FEE = 20;
-static constexpr int32_t MAX_MARKET_FEE = 100000;
+inline constexpr int32_t NETWORKMESSAGE_MAXSIZE = 24590;
+inline constexpr int32_t MIN_MARKET_FEE = 20;
+inline constexpr int32_t MAX_MARKET_FEE = 100000;
 
 enum MagicEffectsType_t : uint8_t
 {
@@ -172,6 +172,7 @@ enum MagicEffectClasses : uint8_t
 	CONST_ME_HORESTIS = 238,
 	CONST_ME_DEVOVORGA = 239,
 	CONST_ME_FERUMBRAS_2 = 240,
+	CONST_ME_FOAM = 241,
 };
 
 enum ShootType_t : uint8_t
@@ -528,6 +529,7 @@ enum item_t : uint16_t
 	ITEM_FIREFIELD_PERSISTENT_MEDIUM = 1493,
 	ITEM_FIREFIELD_PERSISTENT_SMALL = 1494,
 	ITEM_FIREFIELD_NOPVP = 1500,
+	ITEM_FIREFIELD_NOPVP_MEDIUM = 1501,
 
 	ITEM_POISONFIELD_PVP = 1490,
 	ITEM_POISONFIELD_PERSISTENT = 1496,
@@ -580,6 +582,8 @@ enum item_t : uint16_t
 	ITEM_DEPOT_BOX_XVI = 25468,
 	ITEM_DEPOT_BOX_XVII = 25469,
 	ITEM_DEPOT_BOX_XVIII = 34571,
+	ITEM_DEPOT_BOX_XIX = 44714,
+	ITEM_DEPOT_BOX_XX = 44715,
 
 	ITEM_MALE_CORPSE = 3058,
 	ITEM_FEMALE_CORPSE = 3065,
@@ -673,28 +677,62 @@ enum ReloadTypes_t : uint8_t
 	RELOAD_TYPE_MOVEMENTS,
 	RELOAD_TYPE_NPCS,
 	RELOAD_TYPE_QUESTS,
-	RELOAD_TYPE_RAIDS,
 	RELOAD_TYPE_SCRIPTS,
 	RELOAD_TYPE_SPELLS,
 	RELOAD_TYPE_TALKACTIONS,
 	RELOAD_TYPE_WEAPONS,
 };
 
-static constexpr int32_t CHANNEL_GUILD = 0x00;
-static constexpr int32_t CHANNEL_PARTY = 0x01;
-static constexpr int32_t CHANNEL_PRIVATE = 0xFFFF;
+enum MonsterIcon_t : uint8_t
+{
+	MONSTER_ICON_VULNERABLE = 1,
+	MONSTER_ICON_WEAKENED,
+	MONSTER_ICON_MELEE,
+	MONSTER_ICON_INFLUENCED,
+	MONSTER_ICON_FIENDISH,
+
+	MONSTER_ICON_FIRST = MONSTER_ICON_VULNERABLE,
+	MONSTER_ICON_LAST = MONSTER_ICON_FIENDISH
+};
+
+enum CreatureIcon_t : uint8_t
+{
+	CREATURE_ICON_CROSS_WHITE = 1,
+	CREATURE_ICON_CROSS_WHITE_RED,
+	CREATURE_ICON_ORB_RED,
+	CREATURE_ICON_ORB_GREEN,
+	CREATURE_ICON_ORB_RED_GREEN,
+	CREATURE_ICON_GEM_GREEN,
+	CREATURE_ICON_GEM_YELLOW,
+	CREATURE_ICON_GEM_BLUE,
+	CREATURE_ICON_GEM_PURPLE,
+	CREATURE_ICON_GEM_RED,
+	CREATURE_ICON_PIGEON,
+	CREATURE_ICON_ENERGY,
+	CREATURE_ICON_POISON,
+	CREATURE_ICON_WATER,
+	CREATURE_ICON_FIRE,
+	CREATURE_ICON_ICE,
+	CREATURE_ICON_ARROW_UP,
+	CREATURE_ICON_ARROW_DOWN,
+	CREATURE_ICON_WARNING,
+	CREATURE_ICON_QUESTION,
+	CREATURE_ICON_CROSS_RED,
+
+	CREATURE_ICON_FIRST = CREATURE_ICON_CROSS_WHITE,
+	CREATURE_ICON_LAST = CREATURE_ICON_CROSS_RED
+};
+
+inline constexpr int32_t CHANNEL_GUILD = 0x00;
+inline constexpr int32_t CHANNEL_PARTY = 0x01;
+inline constexpr int32_t CHANNEL_PRIVATE = 0xFFFF;
 
 // Reserved player storage key ranges;
 //[10000000 - 20000000];
-static constexpr int32_t PSTRG_RESERVED_RANGE_START = 10000000;
-static constexpr int32_t PSTRG_RESERVED_RANGE_SIZE = 10000000;
-//[1000 - 1500];
-static constexpr int32_t PSTRG_OUTFITS_RANGE_START = (PSTRG_RESERVED_RANGE_START + 1000);
-static constexpr int32_t PSTRG_OUTFITS_RANGE_SIZE = 500;
-//[2001 - 2011];
-static constexpr int32_t PSTRG_MOUNTS_RANGE_START = (PSTRG_RESERVED_RANGE_START + 2001);
-static constexpr int32_t PSTRG_MOUNTS_RANGE_SIZE = 10;
-static constexpr int32_t PSTRG_MOUNTS_CURRENTMOUNT = (PSTRG_MOUNTS_RANGE_START + 10);
+inline constexpr int32_t PSTRG_RESERVED_RANGE_START = 10000000;
+inline constexpr int32_t PSTRG_RESERVED_RANGE_SIZE = 10000000;
+// container id + 1 of the open store inbox, saved and loaded by IOLoginData (the inbox is not saved as an item)
+inline constexpr int32_t PSTRG_STORE_INBOX_OPEN = PSTRG_RESERVED_RANGE_START + 1;
 
 #define IS_IN_KEYRANGE(key, range) \
 	(key >= PSTRG_##range##_START && ((key - PSTRG_##range##_START) <= PSTRG_##range##_SIZE))

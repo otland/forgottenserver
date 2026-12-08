@@ -54,8 +54,7 @@ do
 		["Duration"] = {key = ITEM_ATTRIBUTE_DURATION, cmp = function(v) return v > 0 end},
 		["Text"] = {key = ITEM_ATTRIBUTE_TEXT, cmp = function(v) return v ~= "" end},
 		["Date"] = {key = ITEM_ATTRIBUTE_DATE},
-		["Writer"] = {key = ITEM_ATTRIBUTE_WRITER, cmp = function(v) return v ~= "" end},
-		["Tier"] = {key = ITEM_ATTRIBUTE_TIER}
+		["Writer"] = {key = ITEM_ATTRIBUTE_WRITER, cmp = function(v) return v ~= "" end}
 	}
 
 	function setAuxFunctions()
@@ -315,7 +314,7 @@ do
 		do
 			local stats = {}
 			-- flat buffs
-			for stat, value in pairs(abilities.stats) do
+			for stat, value in ipairs(abilities.stats) do
 				stats[stat] = {name = getStatName(stat-1)}
 				if value ~= 0 then
 					stats[stat].flat = value
@@ -323,7 +322,7 @@ do
 			end
 
 			-- percent buffs
-			for stat, value in pairs(abilities.statsPercent) do
+			for stat, value in ipairs(abilities.statsPercent) do
 				if value ~= 0 then
 					stats[stat].percent = value
 				end
@@ -352,7 +351,7 @@ do
 
 		-- skill boosts
 		do
-			for skill, value in pairs(abilities.skills) do
+			for skill, value in ipairs(abilities.skills) do
 				if value ~= 0 then
 					descriptions[#descriptions + 1] = string.format("%s %+d", getSkillName(skill-1), value)
 				end
@@ -361,7 +360,7 @@ do
 
 		-- element magic level
 		do
-			for element, value in pairs(abilities.specialMagicLevel) do
+			for element, value in ipairs(abilities.specialMagicLevel) do
 				if value ~= 0 then
 					descriptions[#descriptions + 1] = string.format("%s magic level %+d", getCombatName(2^(element-1)), value)
 				end
@@ -370,10 +369,12 @@ do
 
 		-- special skills
 		do
-			for skill, value in pairs(abilities.specialSkills) do
+			for skill, value in ipairs(abilities.specialSkills) do
 				if value ~= 0 then
 					-- add + symbol to special skill "amount" fields
-					if skill-1 < 6 and skill % 2 == 1 then
+					if skill-1 < 6 and skill % 2 == 0 and not (skill-1 == SPECIALSKILL_CRITICALHITAMOUNT) then
+						value = string.format("%+d", (math.modf(value / 100)))
+					elseif skill-1 < 6 and skill % 2 == 1 then
 						value = string.format("%+d", value)
 					elseif skill-1 >= 6 then
 						-- fatal, dodge, momentum coming from the item natively
@@ -393,7 +394,7 @@ do
 		-- protections
 		do
 			local protections = {}
-			for element, value in pairs(abilities.absorbPercent) do
+			for element, value in ipairs(abilities.absorbPercent) do
 				if value ~= 0 then
 					protections[#protections + 1] = string.format("%s %+d%%", getCombatName(2^(element-1)), value)
 				end
@@ -582,35 +583,23 @@ do
 			end
 		end
 
+		--[[
 		-- imbuements (to do)
 		-- \nImbuements: (Basic Strike 2:30h, Basic Void 2:30h, Empty Slot).
 
-		-- item class
-		-- Classification: x Tier: y (0.50% Onslaught).
+		
+		-- item class (placeholder)
+		-- Classification: x.
+		-- Disabled until classification system is implemented.
+
 		do
 			local classification = itemType:getClassification()
-			local tier = isVirtual and 0 or item:getTier() or 0
-
-			if classification > 0 or tier > 0 then
-				if classification == 0 then
-					classification = "other"
-				end
-
-				local tierString = tier
-				if tier > 0 then
-					local bonusType, bonusValue = itemType:getTierBonus(tier)
-					if bonusType ~= -1 then
-						if bonusType > 5 then
-							tierString = string.format("%d (%0.2f%% %s)", tier, bonusValue, getSpecialSkillName(bonusType))
-						else
-							tierString = string.format("%d (%d%% %s)", tier, bonusValue, getSpecialSkillName(bonusType))
-						end
-					end
-				end
-
-				response[#response + 1] = string.format("\nClassification: %s Tier: %s.", classification, tierString)
+			if classification == 0 then
+				classification = "other"
 			end
+			response[#response + 1] = string.format("\nClassification: %s.", classification)
 		end
+		]]
 
 		-- item count (will be reused later)
 		local count = isVirtual and 1 or item:getCount()
@@ -710,6 +699,7 @@ do
 			end
 		end
 
+		local tooFarToRead = false
 		-- item text
 		if not isVirtual and itemType:hasAllowDistRead() then
 			local text = item:getText()
@@ -733,6 +723,7 @@ do
 					end
 				else
 					response[#response + 1] = "\nYou are too far away to read it."
+					tooFarToRead = true
 				end
 			else
 				response[#response + 1] = "\nNothing is written on it."
@@ -756,8 +747,20 @@ do
 			end
 
 			if desc and desc:len() > 0 then
-				if not (isBed and desc == "Nobody is sleeping there.") then
+				response[#response + 1] = string.format("\n%s", desc)
+			end
+		else
+			local desc = not isVirtual and item:getSpecialDescription()
+
+			if not desc or desc == "" then
+				desc = itemType:getDescription()
+			end
+
+			if desc and desc:len() > 0 then
+				if lookDistance <= 4 then
 					response[#response + 1] = string.format("\n%s", desc)
+				elseif not tooFarToRead then
+					response[#response + 1] = "\nYou are too far away to read it."
 				end
 			end
 		end

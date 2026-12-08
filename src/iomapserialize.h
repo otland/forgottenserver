@@ -1,16 +1,16 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_IOMAPSERIALIZE_H
 #define FS_IOMAPSERIALIZE_H
 
 class Container;
-class Cylinder;
 class House;
 class Item;
 class Map;
 class PropStream;
 class PropWriteStream;
+class Thing;
 class Tile;
 
 class IOMapSerialize
@@ -28,7 +28,7 @@ private:
 	static void saveTile(PropWriteStream& stream, const Tile* tile);
 
 	static bool loadContainer(PropStream& propStream, Container* container);
-	static bool loadItem(PropStream& propStream, Cylinder* parent);
+	static bool loadItem(PropStream& propStream, Thing* parent);
 };
 
 #endif // FS_IOMAPSERIALIZE_H

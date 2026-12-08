@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_SPAWN_H
@@ -67,7 +67,7 @@ class Spawns
 public:
 	static bool isInZone(const Position& centerPos, int32_t radius, const Position& pos);
 
-	bool loadFromXml(const std::string& filename);
+	bool loadFromXml(const std::string& filename, bool isCalledByLua = false);
 	void startup();
 	void clear();
 

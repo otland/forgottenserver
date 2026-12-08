@@ -1,0 +1,77 @@
+name: Updates vcpkg baseline on a schedule
+
+on:
+  schedule:
+    - cron: '0 0 * * 1' # Every Monday at 00:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  vcpkg-update-baseline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install vcpkg
+        run: |
+          git clone --single-branch https://github.com/microsoft/vcpkg.git
+          vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Update vcpkg baseline
+        id: update
+        run: |
+          vcpkg/vcpkg x-update-baseline
+          .github/scripts/lua-pins.sh update
+          if git diff --quiet -- vcpkg.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "short=$(jq -r '.["builtin-baseline"][:7]' < vcpkg.json)"
+            echo "long=$(jq -r '.["builtin-baseline"]' < vcpkg.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      # All updates go to one branch and one pull request: a newer baseline replaces the previous update instead of
+      # opening another pull request next to it.
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: ${{ github.ref_name }}
+          BRANCH: vcpkg-update-baseline${{ github.ref_name != 'master' && format('-{0}', github.ref_name) || '' }}
+          CHANGED: ${{ steps.update.outputs.changed }}
+          SHORT: ${{ steps.update.outputs.short }}
+          LONG: ${{ steps.update.outputs.long }}
+        run: |
+          pr=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+
+          if [ "$CHANGED" != true ]; then
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" --delete-branch --comment "The vcpkg baseline on \`$BASE\` is already up to date."
+            fi
+            exit 0
+          fi
+
+          # Leave the branch alone when it already has this baseline, so CI does not rerun for nothing.
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- vcpkg.json cmake/LuaVersions.cmake; then
+            echo "$BRANCH already updates the baseline to $SHORT"
+          else
+            git checkout -B "$BRANCH"
+            git add vcpkg.json cmake/LuaVersions.cmake
+            git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config --local user.name "github-actions[bot]"
+            git commit -m "Update vcpkg baseline to $SHORT"
+            git push --force origin "$BRANCH"
+          fi
+
+          title="Update vcpkg baseline to $SHORT"
+          body="This PR updates the vcpkg baseline to [$LONG](https://github.com/microsoft/vcpkg/tree/$LONG). It is updated in place when a newer baseline is available."
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body "$body"
+          else
+            gh pr create --base "$BASE" --head "$BRANCH" --title "$title" --body "$body"
+          fi

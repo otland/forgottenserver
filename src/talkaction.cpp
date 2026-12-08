@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -25,8 +25,6 @@ void TalkActions::clear(bool fromLua)
 }
 
 LuaScriptInterface& TalkActions::getScriptInterface() { return scriptInterface; }
-
-std::string TalkActions::getScriptBaseName() const { return "talkactions"; }
 
 Event_ptr TalkActions::getEvent(const std::string& nodeName)
 {
@@ -137,29 +135,27 @@ bool TalkAction::configureEvent(const pugi::xml_node& node)
 	return true;
 }
 
-std::string TalkAction::getScriptEventName() const { return "onSay"; }
-
 bool TalkAction::executeSay(Player* player, const std::string& words, const std::string& param, SpeakClasses type) const
 {
 	// onSay(player, words, param, type)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - TalkAction::executeSay] Call stack overflow" << std::endl;
 		return false;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
 	env->setScriptId(scriptId, scriptInterface);
 
 	lua_State* L = scriptInterface->getLuaState();
 
 	scriptInterface->pushFunction(scriptId);
 
-	LuaScriptInterface::pushUserdata<Player>(L, player);
-	LuaScriptInterface::setMetatable(L, -1, "Player");
+	tfs::lua::pushUserdata(L, player);
+	tfs::lua::setMetatable(L, -1, "Player");
 
-	LuaScriptInterface::pushString(L, words);
-	LuaScriptInterface::pushString(L, param);
-	lua_pushnumber(L, type);
+	tfs::lua::pushString(L, words);
+	tfs::lua::pushString(L, param);
+	tfs::lua::pushNumber(L, type);
 
 	return scriptInterface->callFunction(4);
 }

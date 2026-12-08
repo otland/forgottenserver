@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #include "otpch.h"
@@ -13,7 +13,6 @@
 
 extern Game g_game;
 extern Vocations g_vocations;
-extern ConfigManager g_config;
 extern Weapons* g_weapons;
 
 Weapons::Weapons() { scriptInterface.initState(); }
@@ -47,8 +46,6 @@ void Weapons::clear(bool fromLua)
 }
 
 LuaScriptInterface& Weapons::getScriptInterface() { return scriptInterface; }
-
-std::string Weapons::getScriptBaseName() const { return "weapons"; }
 
 void Weapons::loadDefaults()
 {
@@ -189,10 +186,10 @@ bool Weapon::configureEvent(const pugi::xml_node& node)
 
 		int32_t vocationId = g_vocations.getVocationId(attr.as_string());
 		if (vocationId != -1) {
-			vocWeaponMap[vocationId] = true;
+			vocationWeaponSet.insert(vocationId);
 			int32_t promotedVocation = g_vocations.getPromotedVocation(vocationId);
 			if (promotedVocation != VOCATION_NONE) {
-				vocWeaponMap[promotedVocation] = true;
+				vocationWeaponSet.insert(promotedVocation);
 			}
 
 			if (vocationNode.attribute("showInDescription").as_bool(true)) {
@@ -247,8 +244,6 @@ bool Weapon::configureEvent(const pugi::xml_node& node)
 
 void Weapon::configureWeapon(const ItemType& it) { id = it.id; }
 
-std::string Weapon::getScriptEventName() const { return "onUseWeapon"; }
-
 int32_t Weapon::playerWeaponCheck(Player* player, Creature* target, uint8_t shootRange) const
 {
 	const Position& playerPos = player->getPosition();
@@ -257,66 +252,87 @@ int32_t Weapon::playerWeaponCheck(Player* player, Creature* target, uint8_t shoo
 		return 0;
 	}
 
-	if (std::max<uint32_t>(Position::getDistanceX(playerPos, targetPos), Position::getDistanceY(playerPos, targetPos)) >
-	    shootRange) {
+	if (std::max(playerPos.getDistanceX(targetPos), playerPos.getDistanceY(targetPos)) > shootRange) {
 		return 0;
 	}
 
-	if (!player->hasFlag(PlayerFlag_IgnoreWeaponCheck)) {
-		if (!enabled) {
-			return 0;
-		}
-
-		if (player->getMana() < getManaCost(player)) {
-			return 0;
-		}
-
-		if (player->getHealth() < getHealthCost(player)) {
-			return 0;
-		}
-
-		if (player->getSoul() < soul) {
-			return 0;
-		}
-
-		if (isPremium() && !player->isPremium()) {
-			return 0;
-		}
-
-		if (!vocWeaponMap.empty()) {
-			if (vocWeaponMap.find(player->getVocationId()) == vocWeaponMap.end()) {
-				return 0;
-			}
-		}
-
-		int32_t damageModifier = 100;
-		if (player->getLevel() < getReqLevel()) {
-			damageModifier = (isWieldedUnproperly() ? damageModifier / 2 : 0);
-		}
-
-		if (player->getMagicLevel() < getReqMagLv()) {
-			damageModifier = (isWieldedUnproperly() ? damageModifier / 2 : 0);
-		}
-		return damageModifier;
+	if (player->hasFlag(PlayerFlag_IgnoreWeaponCheck)) {
+		return 100;
 	}
 
-	return 100;
+	if (!enabled) {
+		return 0;
+	}
+
+	if (player->getMana() < getManaCost(player)) {
+		return 0;
+	}
+
+	if (player->getHealth() < getHealthCost(player)) {
+		return 0;
+	}
+
+	if (player->getSoul() < soul) {
+		return 0;
+	}
+
+	if (isPremium() && !player->isPremium()) {
+		return 0;
+	}
+
+	if (!hasVocationWeaponSet(player->getVocationId())) {
+		return 0;
+	}
+
+	int32_t damageModifier = 100;
+
+	if (player->getLevel() < getReqLevel()) {
+		damageModifier = (isWieldedUnproperly() ? damageModifier / 2 : 0);
+	}
+
+	if (player->getMagicLevel() < getReqMagLv()) {
+		damageModifier = (isWieldedUnproperly() ? damageModifier / 2 : 0);
+	}
+
+	return damageModifier;
 }
 
 bool Weapon::ammoCheck(const Player* player) const
 {
-	if (!player->hasFlag(PlayerFlag_IgnoreWeaponCheck)) {
-		if (!enabled || player->getMana() < getManaCost(player) || player->getHealth() < getHealthCost(player) ||
-		    (isPremium() && !player->isPremium()) || player->getLevel() < getReqLevel() ||
-		    player->getMagicLevel() < getReqMagLv() || player->getSoul() < soul) {
-			return false;
-		}
+	if (player->hasFlag(PlayerFlag_IgnoreWeaponCheck)) {
+		return true;
+	}
 
-		if (!vocWeaponMap.empty()) {
-			if (vocWeaponMap.find(player->getVocationId()) == vocWeaponMap.end()) {
-				return false;
-			}
-		}
+	if (!enabled) {
+		return false;
+	}
+
+	if (player->getMana() < getManaCost(player)) {
+		return false;
+	}
+
+	if (player->getHealth() < getHealthCost(player)) {
+		return false;
+	}
+
+	if (isPremium() && !player->isPremium()) {
+		return false;
+	}
+
+	if (player->getLevel() < getReqLevel()) {
+		return false;
+	}
+
+	if (player->getMagicLevel() < getReqMagLv()) {
+		return false;
+	}
+
+	if (player->getSoul() < soul) {
+		return false;
+	}
+
+	if (!hasVocationWeaponSet(player->getVocationId())) {
+		return false;
 	}
 
 	return true;
@@ -335,7 +351,7 @@ bool Weapon::useWeapon(Player* player, Item* item, Creature* target) const
 
 bool Weapon::useFist(Player* player, Creature* target)
 {
-	if (!Position::areInRange<1, 1>(player->getPosition(), target->getPosition())) {
+	if (!player->getPosition().isInRange(target->getPosition(), 1, 1)) {
 		return false;
 	}
 
@@ -436,7 +452,7 @@ void Weapon::onUsedWeapon(Player* player, Item* item, Tile* destTile) const
 
 	switch (action) {
 		case WEAPONACTION_REMOVECOUNT:
-			if (g_config.getBoolean(ConfigManager::REMOVE_WEAPON_AMMO)) {
+			if (getBoolean(ConfigManager::REMOVE_WEAPON_AMMO)) {
 				player->sendSupplyUsed(item->getClientID());
 				Weapon::decrementItemCount(item);
 				player->sendQuiverUpdate();
@@ -445,7 +461,7 @@ void Weapon::onUsedWeapon(Player* player, Item* item, Tile* destTile) const
 
 		case WEAPONACTION_REMOVECHARGE: {
 			uint16_t charges = item->getCharges();
-			if (charges != 0 && g_config.getBoolean(ConfigManager::REMOVE_WEAPON_CHARGES)) {
+			if (charges != 0 && getBoolean(ConfigManager::REMOVE_WEAPON_CHARGES)) {
 				g_game.transformItem(item, item->getID(), charges - 1);
 			}
 			break;
@@ -489,20 +505,20 @@ int32_t Weapon::getHealthCost(const Player* player) const
 bool Weapon::executeUseWeapon(Player* player, const LuaVariant& var) const
 {
 	// onUseWeapon(player, var)
-	if (!scriptInterface->reserveScriptEnv()) {
+	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - Weapon::executeUseWeapon] Call stack overflow" << std::endl;
 		return false;
 	}
 
-	ScriptEnvironment* env = scriptInterface->getScriptEnv();
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
 	env->setScriptId(scriptId, scriptInterface);
 
 	lua_State* L = scriptInterface->getLuaState();
 
 	scriptInterface->pushFunction(scriptId);
-	LuaScriptInterface::pushUserdata<Player>(L, player);
-	LuaScriptInterface::setMetatable(L, -1, "Player");
-	scriptInterface->pushVariant(L, var);
+	tfs::lua::pushUserdata(L, player);
+	tfs::lua::setMetatable(L, -1, "Player");
+	tfs::lua::pushVariant(L, var);
 
 	return scriptInterface->callFunction(2);
 }
@@ -660,8 +676,7 @@ bool WeaponDistance::useWeapon(Player* player, Item* item, Creature* target) con
 		uint32_t skill = player->getSkillLevel(SKILL_DISTANCE);
 		const Position& playerPos = player->getPosition();
 		const Position& targetPos = target->getPosition();
-		uint32_t distance = std::max<uint32_t>(Position::getDistanceX(playerPos, targetPos),
-		                                       Position::getDistanceY(playerPos, targetPos));
+		int32_t distance = std::max(playerPos.getDistanceX(targetPos), playerPos.getDistanceY(targetPos));
 
 		uint32_t maxHitChance;
 		if (it.maxHitChance != -1) {
@@ -769,7 +784,7 @@ bool WeaponDistance::useWeapon(Player* player, Item* item, Creature* target) con
 		// miss target
 		Tile* destTile = target->getTile();
 
-		if (!Position::areInRange<1, 1, 0>(player->getPosition(), target->getPosition())) {
+		if (!player->getPosition().isInRange(target->getPosition(), 1, 1, 0)) {
 			static std::vector<std::pair<int32_t, int32_t>> destList{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {0, 0},
 			                                                         {1, 0},   {-1, 1}, {0, 1},  {1, 1}};
 			std::shuffle(destList.begin(), destList.end(), getRandomGenerator());

@@ -1,4 +1,4 @@
-// Copyright 2022 The Forgotten Server Authors. All rights reserved.
+// Copyright 2023 The Forgotten Server Authors. All rights reserved.
 // Use of this source code is governed by the GPL-2.0 License that can be found in the LICENSE file.
 
 #ifndef FS_PROTOCOL_H
@@ -7,11 +7,18 @@
 #include "connection.h"
 #include "xtea.h"
 
+#include <zlib.h>
+
 class Protocol : public std::enable_shared_from_this<Protocol>
 {
 public:
-	explicit Protocol(Connection_ptr connection) : connection(connection) {}
-	virtual ~Protocol() = default;
+	explicit Protocol(Connection_ptr connection) : connection(connection)
+	{
+		if (deflateInit2(&zstream, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
+			std::cout << "ZLIB initialization error: " << (zstream.msg ? zstream.msg : "unknown") << std::endl;
+		}
+	}
+	virtual ~Protocol();
 
 	// non-copyable
 	Protocol(const Protocol&) = delete;
@@ -28,7 +35,8 @@ public:
 
 	Connection_ptr getConnection() const { return connection.lock(); }
 
-	uint32_t getIP() const;
+	Connection::Address getIP() const;
+	bool isProxied() const;
 
 	// Use this function for autosend messages only
 	OutputMessage_ptr getOutputBuffer(int32_t size);
@@ -42,7 +50,19 @@ public:
 		}
 	}
 
+	uint32_t getNextSequenceId()
+	{
+		const auto sequence = ++sequenceNumber;
+		if (sequenceNumber >= static_cast<uint32_t>(std::numeric_limits<int32_t>::max())) {
+			sequenceNumber = 0;
+		}
+
+		return sequence;
+	}
+
 protected:
+	static constexpr size_t RSA_BUFFER_LENGTH = 128;
+
 	void disconnect() const
 	{
 		if (auto connection = getConnection()) {
@@ -54,6 +74,8 @@ protected:
 	void setChecksumMode(checksumMode_t newMode) { checksumMode = newMode; }
 
 	static bool RSA_decrypt(NetworkMessage& msg);
+
+	bool deflateMessage(OutputMessage& msg);
 
 	void setRawMessages(bool value) { rawMessages = value; }
 
@@ -70,6 +92,8 @@ private:
 	bool encryptionEnabled = false;
 	checksumMode_t checksumMode = CHECKSUM_ADLER;
 	bool rawMessages = false;
+
+	z_stream zstream{};
 };
 
 #endif // FS_PROTOCOL_H
