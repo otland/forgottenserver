@@ -142,6 +142,24 @@ CREATE TABLE IF NOT EXISTS `account_viplist` (
   FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
+CREATE TABLE IF NOT EXISTS `account_vipgroups` (
+  `account_id` int NOT NULL,
+  `id` tinyint unsigned NOT NULL COMMENT 'id of the group within its account',
+  `name` varchar(128) NOT NULL DEFAULT '',
+  `editable` tinyint NOT NULL DEFAULT '1',
+  PRIMARY KEY (`account_id`, `id`),
+  FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
+
+CREATE TABLE IF NOT EXISTS `account_vipgroup_entry` (
+  `account_id` int NOT NULL,
+  `player_id` int NOT NULL,
+  `group_id` tinyint unsigned NOT NULL,
+  PRIMARY KEY (`account_id`, `player_id`, `group_id`),
+  FOREIGN KEY (`account_id`, `group_id`) REFERENCES `account_vipgroups` (`account_id`, `id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (`account_id`, `player_id`) REFERENCES `account_viplist` (`account_id`, `player_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
+
 CREATE TABLE IF NOT EXISTS `guilds` (
   `id` int NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
@@ -391,10 +409,11 @@ CREATE TABLE IF NOT EXISTS `towns` (
   UNIQUE KEY `name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
-INSERT INTO `server_config` (`config`, `value`) VALUES ('db_version', '37'), ('players_record', '0');
+INSERT INTO `server_config` (`config`, `value`) VALUES ('db_version', '38'), ('players_record', '0');
 
 DROP TRIGGER IF EXISTS `ondelete_players`;
 DROP TRIGGER IF EXISTS `oncreate_guilds`;
+DROP TRIGGER IF EXISTS `oncreate_accounts`;
 
 DELIMITER //
 CREATE TRIGGER `ondelete_players` BEFORE DELETE ON `players`
@@ -407,6 +426,13 @@ CREATE TRIGGER `oncreate_guilds` AFTER INSERT ON `guilds`
     INSERT INTO `guild_ranks` (`name`, `level`, `guild_id`) VALUES ('the Leader', 3, NEW.`id`);
     INSERT INTO `guild_ranks` (`name`, `level`, `guild_id`) VALUES ('a Vice-Leader', 2, NEW.`id`);
     INSERT INTO `guild_ranks` (`name`, `level`, `guild_id`) VALUES ('a Member', 1, NEW.`id`);
+END
+//
+CREATE TRIGGER `oncreate_accounts` AFTER INSERT ON `accounts`
+ FOR EACH ROW BEGIN
+    INSERT INTO `account_vipgroups` (`account_id`, `id`, `name`, `editable`) VALUES (NEW.`id`, 1, 'Enemies', 0);
+    INSERT INTO `account_vipgroups` (`account_id`, `id`, `name`, `editable`) VALUES (NEW.`id`, 2, 'Friends', 0);
+    INSERT INTO `account_vipgroups` (`account_id`, `id`, `name`, `editable`) VALUES (NEW.`id`, 3, 'Trading Partners', 0);
 END
 //
 DELIMITER ;

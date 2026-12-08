@@ -534,6 +534,14 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 		} while (result->next());
 	}
 
+	// load vip groups
+	if ((result = db.storeQuery(
+	         fmt::format("SELECT `id` FROM `account_vipgroups` WHERE `account_id` = {:d}", player->getAccount())))) {
+		do {
+			player->addVIPGroupInternal(static_cast<uint8_t>(result->getNumber<uint16_t>("id")));
+		} while (result->next());
+	}
+
 	player->updateBaseSpeed();
 	player->updateInventoryWeight();
 	player->updateItemsLight(true);
@@ -1011,20 +1019,51 @@ bool IOLoginData::hasBiddedOnHouse(uint32_t guid)
 	return db.storeQuery(fmt::format("SELECT `id` FROM `houses` WHERE `highest_bidder` = {:d} LIMIT 1", guid)).get();
 }
 
-std::forward_list<VIPEntry> IOLoginData::getVIPEntries(uint32_t accountId)
+std::vector<VIPGroup> IOLoginData::getVIPGroups(uint32_t accountId)
 {
-	std::forward_list<VIPEntry> entries;
+	std::vector<VIPGroup> groups;
 
-	DBResult_ptr result = Database::getInstance().storeQuery(fmt::format(
+	DBResult_ptr result = Database::getInstance().storeQuery(
+	    fmt::format("SELECT `id`, `name`, `editable` FROM `account_vipgroups` WHERE `account_id` = {:d}", accountId));
+	if (result) {
+		do {
+			groups.emplace_back(static_cast<uint8_t>(result->getNumber<uint16_t>("id")), result->getString("name"),
+			                    result->getNumber<uint16_t>("editable") != 0);
+		} while (result->next());
+	}
+	return groups;
+}
+
+std::vector<VIPEntry> IOLoginData::getVIPEntries(uint32_t accountId)
+{
+	Database& db = Database::getInstance();
+	std::vector<VIPEntry> entries;
+
+	DBResult_ptr result = db.storeQuery(fmt::format(
 	    "SELECT `player_id`, (SELECT `name` FROM `players` WHERE `id` = `player_id`) AS `name`, `description`, `icon`, `notify` FROM `account_viplist` WHERE `account_id` = {:d}",
 	    accountId));
 	if (result) {
 		do {
-			entries.emplace_front(result->getNumber<uint32_t>("player_id"), result->getString("name"),
-			                      result->getString("description"), result->getNumber<uint32_t>("icon"),
-			                      result->getNumber<uint16_t>("notify") != 0);
+			entries.emplace_back(result->getNumber<uint32_t>("player_id"), result->getString("name"),
+			                     result->getString("description"), result->getNumber<uint32_t>("icon"),
+			                     result->getNumber<uint16_t>("notify") != 0);
 		} while (result->next());
 	}
+
+	result = db.storeQuery(fmt::format(
+	    "SELECT `player_id`, `group_id` FROM `account_vipgroup_entry` WHERE `account_id` = {:d}", accountId));
+	if (result) {
+		do {
+			uint32_t playerId = result->getNumber<uint32_t>("player_id");
+			for (VIPEntry& entry : entries) {
+				if (entry.guid == playerId) {
+					entry.groupIds.push_back(static_cast<uint8_t>(result->getNumber<uint16_t>("group_id")));
+					break;
+				}
+			}
+		} while (result->next());
+	}
+
 	return entries;
 }
 
@@ -1038,18 +1077,81 @@ void IOLoginData::addVIPEntry(uint32_t accountId, uint32_t guid, const std::stri
 }
 
 void IOLoginData::editVIPEntry(uint32_t accountId, uint32_t guid, const std::string& description, uint32_t icon,
-                               bool notify)
+                               bool notify, const std::vector<uint8_t>& groupIds)
 {
 	Database& db = Database::getInstance();
-	db.executeQuery(fmt::format(
-	    "UPDATE `account_viplist` SET `description` = {:s}, `icon` = {:d}, `notify` = {:d} WHERE `account_id` = {:d} AND `player_id` = {:d}",
-	    db.escapeString(description), icon, notify, accountId, guid));
+
+	// the groups are replaced as a whole, a failed insert must not leave the entry without any
+	DBTransaction transaction;
+	if (!transaction.begin()) {
+		return;
+	}
+
+	if (!db.executeQuery(fmt::format(
+	        "UPDATE `account_viplist` SET `description` = {:s}, `icon` = {:d}, `notify` = {:d} WHERE `account_id` = {:d} AND `player_id` = {:d}",
+	        db.escapeString(description), icon, notify, accountId, guid))) {
+		return;
+	}
+
+	if (!db.executeQuery(
+	        fmt::format("DELETE FROM `account_vipgroup_entry` WHERE `account_id` = {:d} AND `player_id` = {:d}",
+	                    accountId, guid))) {
+		return;
+	}
+
+	if (!groupIds.empty()) {
+		DBInsert insertQuery("INSERT INTO `account_vipgroup_entry` (`account_id`, `player_id`, `group_id`) VALUES ");
+		for (uint8_t groupId : groupIds) {
+			if (!insertQuery.addRow(fmt::format("{:d}, {:d}, {:d}", accountId, guid, groupId))) {
+				return;
+			}
+		}
+
+		if (!insertQuery.execute()) {
+			return;
+		}
+	}
+
+	transaction.commit();
 }
 
 void IOLoginData::removeVIPEntry(uint32_t accountId, uint32_t guid)
 {
 	Database::getInstance().executeQuery(
 	    fmt::format("DELETE FROM `account_viplist` WHERE `account_id` = {:d} AND `player_id` = {:d}", accountId, guid));
+}
+
+bool IOLoginData::checkVIPGroupName(uint32_t accountId, const std::string& name)
+{
+	Database& db = Database::getInstance();
+	return db
+	    .storeQuery(
+	        fmt::format("SELECT `id` FROM `account_vipgroups` WHERE `account_id` = {:d} AND `name` = {:s} LIMIT 1",
+	                    accountId, db.escapeString(name)))
+	    .get();
+}
+
+bool IOLoginData::addVIPGroup(uint32_t accountId, uint8_t vipGroupId, const std::string& name, bool isEditable)
+{
+	Database& db = Database::getInstance();
+	return db.executeQuery(fmt::format(
+	    "INSERT INTO `account_vipgroups` (`account_id`, `id`, `name`, `editable`) VALUES ({:d}, {:d}, {:s}, {:d})",
+	    accountId, vipGroupId, db.escapeString(name), isEditable ? 1 : 0));
+}
+
+void IOLoginData::editVIPGroup(uint32_t accountId, uint8_t vipGroupId, const std::string& name)
+{
+	Database& db = Database::getInstance();
+	db.executeQuery(fmt::format(
+	    "UPDATE `account_vipgroups` SET `name` = {:s} WHERE `account_id` = {:d} AND `id` = {:d} AND `editable` = 1",
+	    db.escapeString(name), accountId, vipGroupId));
+}
+
+void IOLoginData::removeVIPGroup(uint32_t accountId, uint8_t vipGroupId)
+{
+	Database::getInstance().executeQuery(
+	    fmt::format("DELETE FROM `account_vipgroups` WHERE `account_id` = {:d} AND `id` = {:d} AND `editable` = 1",
+	                accountId, vipGroupId));
 }
 
 void IOLoginData::updatePremiumTime(uint32_t accountId, time_t endTime)

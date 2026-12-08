@@ -1218,6 +1218,7 @@ void Player::onCreatureAppear(Creature* creature, bool isLogin, MagicEffectClass
 	sendSkills();
 	sendIcons();
 	sendLight();
+	sendVIPGroups();
 	sendVIPEntries();
 	sendItemClasses();
 	sendClientFeatures();
@@ -2400,7 +2401,7 @@ bool Player::addVIP(uint32_t vipGuid, const std::string& vipName, VipStatus_t st
 
 	IOLoginData::addVIPEntry(accountNumber, vipGuid, "", 0, false);
 	if (client) {
-		client->sendVIP(vipGuid, vipName, "", 0, false, status);
+		client->sendVIP(vipGuid, vipName, "", 0, false, status, {});
 	}
 	return true;
 }
@@ -2414,14 +2415,123 @@ bool Player::addVIPInternal(uint32_t vipGuid)
 	return VIPList.insert(vipGuid).second;
 }
 
-bool Player::editVIP(uint32_t vipGuid, const std::string& description, uint32_t icon, bool notify)
+bool Player::addVIPGroupInternal(uint8_t vipGroupId) { return VIPGroups.insert(vipGroupId).second; }
+
+bool Player::editVIP(uint32_t vipGuid, const std::string& description, uint32_t icon, bool notify,
+                     const std::vector<uint8_t>& groupIds)
 {
 	auto it = VIPList.find(vipGuid);
 	if (it == VIPList.end()) {
 		return false; // player is not in VIP
 	}
 
-	IOLoginData::editVIPEntry(accountNumber, vipGuid, description, icon, notify);
+	// only groups of this account, each of them once
+	std::vector<uint8_t> ownGroupIds;
+	for (uint8_t groupId : groupIds) {
+		if (VIPGroups.contains(groupId) &&
+		    std::find(ownGroupIds.begin(), ownGroupIds.end(), groupId) == ownGroupIds.end()) {
+			ownGroupIds.push_back(groupId);
+		}
+	}
+
+	IOLoginData::editVIPEntry(accountNumber, vipGuid, description, icon, notify, ownGroupIds);
+	return true;
+}
+
+namespace {
+
+constexpr size_t MAX_VIPGROUP_NAME_LENGTH = 128; // size of the name column
+
+bool isValidVIPGroupName(std::string_view name)
+{
+	static constexpr std::array<std::string_view, 3> reservedNames = {"Friends", "Enemies", "Trading Partners"};
+	return !name.empty() && name.size() <= MAX_VIPGROUP_NAME_LENGTH &&
+	       std::find(reservedNames.begin(), reservedNames.end(), name) == reservedNames.end();
+}
+
+bool isEditableVIPGroup(uint32_t accountId, uint8_t vipGroupId)
+{
+	for (const VIPGroup& vipGroup : IOLoginData::getVIPGroups(accountId)) {
+		if (vipGroup.id == vipGroupId) {
+			return vipGroup.isEditable;
+		}
+	}
+	return false;
+}
+
+} // namespace
+
+bool Player::addVIPGroup(const std::string& name)
+{
+	if (VIPGroups.size() >= getMaxVIPGroups()) {
+		sendTextMessage(MESSAGE_STATUS_SMALL,
+		                "You have already reached the maximum of groups you can create yourself.");
+		return false;
+	}
+
+	if (!isValidVIPGroupName(name)) {
+		sendTextMessage(MESSAGE_STATUS_SMALL, "You have selected an invalid group name. Please choose another one.");
+		return false;
+	}
+
+	if (IOLoginData::checkVIPGroupName(accountNumber, name)) {
+		sendTextMessage(MESSAGE_STATUS_SMALL, "A group with this name already exists. Please choose another name.");
+		return false;
+	}
+
+	// ids are per account and sent to the client as a byte, take the lowest free one
+	uint8_t newId = 0;
+	for (uint16_t id = 1; id <= std::numeric_limits<uint8_t>::max(); ++id) {
+		if (!VIPGroups.contains(static_cast<uint8_t>(id))) {
+			newId = static_cast<uint8_t>(id);
+			break;
+		}
+	}
+
+	if (newId == 0 || !IOLoginData::addVIPGroup(accountNumber, newId, name, true)) {
+		return false;
+	}
+
+	VIPGroups.insert(newId);
+	sendVIPGroups();
+	return true;
+}
+
+bool Player::editVIPGroup(uint8_t vipGroupId, const std::string& name)
+{
+	if (!VIPGroups.contains(vipGroupId) || !isEditableVIPGroup(accountNumber, vipGroupId)) {
+		return false;
+	}
+
+	if (!isValidVIPGroupName(name)) {
+		sendTextMessage(MESSAGE_STATUS_SMALL, "You have selected an invalid group name. Please choose another one.");
+		return false;
+	}
+
+	if (IOLoginData::checkVIPGroupName(accountNumber, name)) {
+		sendTextMessage(MESSAGE_STATUS_SMALL, "A group with this name already exists. Please choose another name.");
+		return false;
+	}
+
+	IOLoginData::editVIPGroup(accountNumber, vipGroupId, name);
+
+	sendVIPGroups();
+
+	return true;
+}
+
+bool Player::removeVIPGroup(uint8_t vipGroupId)
+{
+	if (!VIPGroups.contains(vipGroupId) || !isEditableVIPGroup(accountNumber, vipGroupId)) {
+		return false;
+	}
+
+	VIPGroups.erase(vipGroupId);
+	IOLoginData::removeVIPGroup(accountNumber, vipGroupId);
+
+	sendVIPEntries();
+	sendVIPGroups();
+
 	return true;
 }
 
@@ -4728,6 +4838,15 @@ size_t Player::getMaxVIPEntries() const
 	}
 
 	return getNumber(isPremium() ? ConfigManager::VIP_PREMIUM_LIMIT : ConfigManager::VIP_FREE_LIMIT);
+}
+
+size_t Player::getMaxVIPGroups() const
+{
+	if (group->maxVipGroups != 0) {
+		return group->maxVipGroups;
+	}
+
+	return getNumber(isPremium() ? ConfigManager::VIPGROUP_PREMIUM_LIMIT : ConfigManager::VIPGROUP_FREE_LIMIT);
 }
 
 size_t Player::getMaxDepotItems() const

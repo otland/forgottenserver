@@ -64,6 +64,17 @@ struct VIPEntry
 	std::string description;
 	uint32_t icon;
 	bool notify;
+	std::vector<uint8_t> groupIds;
+};
+
+struct VIPGroup
+{
+	VIPGroup(uint8_t id, std::string_view name, bool isEditable) : id{id}, name{name}, isEditable{isEditable} {}
+
+	// unique within the account, the client refers to a group with a single byte
+	uint8_t id;
+	std::string name;
+	bool isEditable = true;
 };
 
 struct OpenContainer
@@ -418,7 +429,12 @@ public:
 	bool removeVIP(uint32_t vipGuid);
 	bool addVIP(uint32_t vipGuid, const std::string& vipName, VipStatus_t status);
 	bool addVIPInternal(uint32_t vipGuid);
-	bool editVIP(uint32_t vipGuid, const std::string& description, uint32_t icon, bool notify);
+	bool editVIP(uint32_t vipGuid, const std::string& description, uint32_t icon, bool notify,
+	             const std::vector<uint8_t>& groupIds);
+	bool addVIPGroup(const std::string& name);
+	bool addVIPGroupInternal(uint8_t vipGroupId);
+	bool editVIPGroup(uint8_t vipGroupId, const std::string& name);
+	bool removeVIPGroup(uint8_t vipGroupId);
 
 	// follow functions
 	void setFollowCreature(Creature* creature) override;
@@ -545,6 +561,7 @@ public:
 	bool getOutfitAddons(const Outfit& outfit, uint8_t& addons) const;
 
 	size_t getMaxVIPEntries() const;
+	size_t getMaxVIPGroups() const;
 	size_t getMaxDepotItems() const;
 
 	// tile
@@ -820,6 +837,12 @@ public:
 	{
 		if (client) {
 			client->sendVIPEntries();
+		}
+	}
+	void sendVIPGroups() const
+	{
+		if (client) {
+			client->sendVIPGroups();
 		}
 	}
 	void sendItemClasses() const
@@ -1218,6 +1241,7 @@ private:
 
 	std::unordered_set<uint32_t> attackedSet;
 	std::unordered_set<uint32_t> VIPList;
+	std::unordered_set<uint8_t> VIPGroups;
 
 	std::map<uint8_t, OpenContainer> openContainers;
 	std::map<uint32_t, DepotChest_ptr> depotChests;
