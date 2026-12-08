@@ -42,12 +42,12 @@ public:
 	static void addVIPEntry(uint32_t accountId, uint32_t guid, const std::string& description, uint32_t icon,
 	                        bool notify);
 	static void editVIPEntry(uint32_t accountId, uint32_t guid, const std::string& description, uint32_t icon,
-	                         bool notify, const std::vector<uint16_t>& groupIds);
+	                         bool notify, const std::vector<uint8_t>& groupIds);
 	static void removeVIPEntry(uint32_t accountId, uint32_t guid);
 	static bool checkVIPGroupName(uint32_t accountId, const std::string& name);
-	static uint32_t addVIPGroup(uint32_t accountId, const std::string& name, bool isEditable);
-	static void editVIPGroup(uint16_t vipGroupId, const std::string& name);
-	static void removeVIPGroup(uint16_t vipGroupId);
+	static bool addVIPGroup(uint32_t accountId, uint8_t vipGroupId, const std::string& name, bool isEditable);
+	static void editVIPGroup(uint32_t accountId, uint8_t vipGroupId, const std::string& name);
+	static void removeVIPGroup(uint32_t accountId, uint8_t vipGroupId);
 
 	static void updatePremiumTime(uint32_t accountId, time_t endTime);
 

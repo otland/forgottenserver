@@ -3344,7 +3344,7 @@ void Game::playerRequestRemoveVip(uint32_t playerId, uint32_t guid)
 }
 
 void Game::playerRequestEditVip(uint32_t playerId, uint32_t guid, const std::string& description, uint32_t icon,
-                                bool notify, const std::vector<uint16_t>& groupIds)
+                                bool notify, const std::vector<uint8_t>& groupIds)
 {
 	Player* player = getPlayerByID(playerId);
 	if (!player) {
@@ -3364,7 +3364,7 @@ void Game::playerRequestAddVipGroup(uint32_t playerId, const std::string& name)
 	player->addVIPGroup(name);
 }
 
-void Game::playerRequestEditVipGroup(uint32_t playerId, uint16_t vipGroupId, const std::string& name)
+void Game::playerRequestEditVipGroup(uint32_t playerId, uint8_t vipGroupId, const std::string& name)
 {
 	Player* player = getPlayerByID(playerId);
 	if (!player) {
@@ -3374,7 +3374,7 @@ void Game::playerRequestEditVipGroup(uint32_t playerId, uint16_t vipGroupId, con
 	player->editVIPGroup(vipGroupId, name);
 }
 
-void Game::playerRequestRemoveVipGroup(uint32_t playerId, uint16_t vipGroupId)
+void Game::playerRequestRemoveVipGroup(uint32_t playerId, uint8_t vipGroupId)
 {
 	Player* player = getPlayerByID(playerId);
 	if (!player) {

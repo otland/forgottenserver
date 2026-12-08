@@ -1410,7 +1410,7 @@ void ProtocolGame::parseEditVip(NetworkMessage& msg)
 	uint32_t icon = std::min<uint32_t>(10, msg.get<uint32_t>()); // 10 is max icon in 9.63
 	bool notify = msg.getByte() != 0;
 	uint8_t groups = msg.getByte();
-	std::vector<uint16_t> groupIds;
+	std::vector<uint8_t> groupIds;
 	groupIds.reserve(groups);
 	for (uint8_t i = 0; i < groups; i++) {
 		groupIds.push_back(msg.getByte());
@@ -3291,7 +3291,7 @@ void ProtocolGame::sendUpdatedVIPStatus(uint32_t guid, VipStatus_t newStatus)
 }
 
 void ProtocolGame::sendVIP(uint32_t guid, const std::string& name, const std::string& description, uint32_t icon,
-                           bool notify, VipStatus_t status, const std::vector<uint16_t>& groupIds)
+                           bool notify, VipStatus_t status, const std::vector<uint8_t>& groupIds)
 {
 	NetworkMessage msg;
 	msg.addByte(0xD2);
@@ -3315,13 +3315,13 @@ void ProtocolGame::sendVIPEntries()
 	for (const VIPEntry& entry : vipEntries) {
 		VipStatus_t vipStatus = VIPSTATUS_ONLINE;
 
-		Player* vipPlayer = g_game.getPlayerByGUID(entry.playerId);
+		Player* vipPlayer = g_game.getPlayerByGUID(entry.guid);
 
 		if (!vipPlayer || !player->canSeeCreature(vipPlayer)) {
 			vipStatus = VIPSTATUS_OFFLINE;
 		}
 
-		sendVIP(entry.playerId, entry.name, entry.description, entry.icon, entry.notify, vipStatus, entry.groupIds);
+		sendVIP(entry.guid, entry.name, entry.description, entry.icon, entry.notify, vipStatus, entry.groupIds);
 	}
 }
 

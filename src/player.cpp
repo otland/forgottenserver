@@ -2365,26 +2365,51 @@ bool Player::addVIPInternal(uint32_t vipGuid)
 	return VIPList.insert(vipGuid).second;
 }
 
-bool Player::addVIPGroupInternal(uint32_t vipGroupId)
-{
-	if (VIPGroups.size() >= getMaxVIPGroups()) {
-		return false;
-	}
-
-	return VIPGroups.insert(vipGroupId).second;
-}
+bool Player::addVIPGroupInternal(uint8_t vipGroupId) { return VIPGroups.insert(vipGroupId).second; }
 
 bool Player::editVIP(uint32_t vipGuid, const std::string& description, uint32_t icon, bool notify,
-                     const std::vector<uint16_t>& groupIds)
+                     const std::vector<uint8_t>& groupIds)
 {
 	auto it = VIPList.find(vipGuid);
 	if (it == VIPList.end()) {
 		return false; // player is not in VIP
 	}
 
-	IOLoginData::editVIPEntry(accountNumber, vipGuid, description, icon, notify, groupIds);
+	// only groups of this account, each of them once
+	std::vector<uint8_t> ownGroupIds;
+	for (uint8_t groupId : groupIds) {
+		if (VIPGroups.contains(groupId) &&
+		    std::find(ownGroupIds.begin(), ownGroupIds.end(), groupId) == ownGroupIds.end()) {
+			ownGroupIds.push_back(groupId);
+		}
+	}
+
+	IOLoginData::editVIPEntry(accountNumber, vipGuid, description, icon, notify, ownGroupIds);
 	return true;
 }
+
+namespace {
+
+constexpr size_t MAX_VIPGROUP_NAME_LENGTH = 128; // size of the name column
+
+bool isValidVIPGroupName(std::string_view name)
+{
+	static constexpr std::array<std::string_view, 3> reservedNames = {"Friends", "Enemies", "Trading Partners"};
+	return !name.empty() && name.size() <= MAX_VIPGROUP_NAME_LENGTH &&
+	       std::find(reservedNames.begin(), reservedNames.end(), name) == reservedNames.end();
+}
+
+bool isEditableVIPGroup(uint32_t accountId, uint8_t vipGroupId)
+{
+	for (const VIPGroup& vipGroup : IOLoginData::getVIPGroups(accountId)) {
+		if (vipGroup.id == vipGroupId) {
+			return vipGroup.isEditable;
+		}
+	}
+	return false;
+}
+
+} // namespace
 
 bool Player::addVIPGroup(const std::string& name)
 {
@@ -2394,8 +2419,7 @@ bool Player::addVIPGroup(const std::string& name)
 		return false;
 	}
 
-	auto reservedNames = std::array{"Friends", "Enemies", "Trading Partners"};
-	if (std::find(reservedNames.begin(), reservedNames.end(), name) != reservedNames.end()) {
+	if (!isValidVIPGroupName(name)) {
 		sendTextMessage(MESSAGE_STATUS_SMALL, "You have selected an invalid group name. Please choose another one.");
 		return false;
 	}
@@ -2405,22 +2429,31 @@ bool Player::addVIPGroup(const std::string& name)
 		return false;
 	}
 
-	uint32_t newId = IOLoginData::addVIPGroup(accountNumber, name, true);
-	auto result = VIPGroups.insert(newId);
-	if (!result.second) {
-		sendTextMessage(MESSAGE_STATUS_SMALL, "This group is already in your group list.");
+	// ids are per account and sent to the client as a byte, take the lowest free one
+	uint8_t newId = 0;
+	for (uint16_t id = 1; id <= std::numeric_limits<uint8_t>::max(); ++id) {
+		if (!VIPGroups.contains(static_cast<uint8_t>(id))) {
+			newId = static_cast<uint8_t>(id);
+			break;
+		}
+	}
+
+	if (newId == 0 || !IOLoginData::addVIPGroup(accountNumber, newId, name, true)) {
 		return false;
 	}
 
+	VIPGroups.insert(newId);
 	sendVIPGroups();
-
 	return true;
 }
 
-bool Player::editVIPGroup(uint16_t vipGroupId, const std::string& name)
+bool Player::editVIPGroup(uint8_t vipGroupId, const std::string& name)
 {
-	auto reservedNames = std::array{"Friends", "Enemies", "Trading Partners"};
-	if (std::find(reservedNames.begin(), reservedNames.end(), name) != reservedNames.end()) {
+	if (!VIPGroups.contains(vipGroupId) || !isEditableVIPGroup(accountNumber, vipGroupId)) {
+		return false;
+	}
+
+	if (!isValidVIPGroupName(name)) {
 		sendTextMessage(MESSAGE_STATUS_SMALL, "You have selected an invalid group name. Please choose another one.");
 		return false;
 	}
@@ -2430,20 +2463,21 @@ bool Player::editVIPGroup(uint16_t vipGroupId, const std::string& name)
 		return false;
 	}
 
-	IOLoginData::editVIPGroup(vipGroupId, name);
+	IOLoginData::editVIPGroup(accountNumber, vipGroupId, name);
 
 	sendVIPGroups();
 
 	return true;
 }
 
-bool Player::removeVIPGroup(uint16_t vipGroupId)
+bool Player::removeVIPGroup(uint8_t vipGroupId)
 {
-	if (VIPGroups.erase(vipGroupId) == 0) {
+	if (!VIPGroups.contains(vipGroupId) || !isEditableVIPGroup(accountNumber, vipGroupId)) {
 		return false;
 	}
 
-	IOLoginData::removeVIPGroup(vipGroupId);
+	VIPGroups.erase(vipGroupId);
+	IOLoginData::removeVIPGroup(accountNumber, vipGroupId);
 
 	sendVIPEntries();
 	sendVIPGroups();
