@@ -5241,6 +5241,11 @@ void Game::playerBrowseMarket(uint32_t playerId, uint16_t spriteId)
 	}
 
 	if (!player->isInMarket()) {
+		// "show in market" opens the market on the item, which is only possible next to a depot
+		if (!player->isNearDepotBox()) {
+			return;
+		}
+
 		player->sendMarketEnter();
 	}
 
