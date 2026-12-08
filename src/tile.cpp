@@ -1330,7 +1330,8 @@ void Tile::postAddNotification(Thing* thing, const Thing* oldParent, int32_t ind
 	Creature* creature = thing->getCreature();
 	Item* item;
 	if (creature) {
-		creature->incrementReferenceCounter();
+		// kept alive until the end of this cycle
+		g_game.ReleaseCreature(creature);
 		item = nullptr;
 	} else {
 		item = thing->getItem();
@@ -1366,9 +1367,7 @@ void Tile::postAddNotification(Thing* thing, const Thing* oldParent, int32_t ind
 	}
 
 	// release the reference to this item onces we are finished
-	if (creature) {
-		g_game.ReleaseCreature(creature);
-	} else if (item) {
+	if (item) {
 		g_game.ReleaseItem(item);
 	}
 }

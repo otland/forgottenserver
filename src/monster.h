@@ -12,8 +12,8 @@ class Item;
 class Spawn;
 class Tile;
 
-using CreatureHashSet = std::unordered_set<Creature*>;
-using CreatureList = std::list<Creature*>;
+using CreatureHashSet = std::unordered_set<std::shared_ptr<Creature>>;
+using CreatureList = std::list<std::shared_ptr<Creature>>;
 using MonsterIconHashMap = std::unordered_map<MonsterIcon_t, uint16_t>;
 
 enum TargetSearchType_t
@@ -27,7 +27,7 @@ enum TargetSearchType_t
 class Monster final : public Creature
 {
 public:
-	static Monster* createMonster(const std::string& name);
+	static std::shared_ptr<Monster> createMonster(const std::string& name);
 
 	using Creature::onWalk;
 
@@ -35,7 +35,6 @@ public:
 	static int32_t despawnRadius;
 
 	explicit Monster(MonsterType* mType);
-	~Monster();
 
 	// non-copyable
 	Monster(const Monster&) = delete;
@@ -179,6 +178,7 @@ private:
 	void removeTarget(Creature* creature);
 
 	void updateTargetList();
+	CreatureList::iterator findTarget(const Creature* creature);
 	void clearTargetList();
 	void clearFriendList();
 

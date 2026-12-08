@@ -170,7 +170,7 @@ bool Spawns::loadFromXml(const std::string& filename, bool isCalledByLua)
 					continue;
 				}
 
-				Npc* npc = Npc::createNpc(nameAttribute.as_string());
+				const auto npc = Npc::createNpc(nameAttribute.as_string());
 				if (!npc) {
 					continue;
 				}
@@ -201,11 +201,10 @@ void Spawns::startup()
 		return;
 	}
 
-	for (Npc* npc : npcList) {
-		if (!g_game.placeCreature(npc, npc->getMasterPos(), false, true)) {
+	for (const auto& npc : npcList) {
+		if (!g_game.placeCreature(npc.get(), npc->getMasterPos(), false, true)) {
 			std::cout << "[Warning - Spawns::startup] Couldn't spawn npc \"" << npc->getName()
 			          << "\" on position: " << npc->getMasterPos() << '.' << std::endl;
-			delete npc;
 		}
 	}
 	npcList.clear();
@@ -249,9 +248,7 @@ void Spawn::startSpawnCheck()
 Spawn::~Spawn()
 {
 	for (const auto& it : spawnedMap) {
-		Monster* monster = it.second;
-		monster->setSpawn(nullptr);
-		monster->decrementReferenceCounter();
+		it.second->setSpawn(nullptr);
 	}
 }
 
@@ -312,7 +309,7 @@ bool Spawn::spawnMonster(uint32_t spawnId, spawnBlock_t sb, bool startup /* = fa
 bool Spawn::spawnMonster(uint32_t spawnId, MonsterType* mType, const Position& pos, Direction dir,
                          bool startup /*= false*/)
 {
-	std::unique_ptr<Monster> monster_ptr(new Monster(mType));
+	auto monster_ptr = std::make_shared<Monster>(mType);
 	if (!tfs::events::monster::onSpawn(monster_ptr.get(), pos, startup, false)) {
 		return false;
 	}
@@ -330,13 +327,11 @@ bool Spawn::spawnMonster(uint32_t spawnId, MonsterType* mType, const Position& p
 		}
 	}
 
-	Monster* monster = monster_ptr.release();
-	monster->setDirection(dir);
-	monster->setSpawn(this);
-	monster->setMasterPos(pos);
-	monster->incrementReferenceCounter();
+	monster_ptr->setDirection(dir);
+	monster_ptr->setSpawn(this);
+	monster_ptr->setMasterPos(pos);
 
-	spawnedMap.insert({spawnId, monster});
+	spawnedMap.insert({spawnId, std::move(monster_ptr)});
 	spawnMap[spawnId].lastSpawn = OTSYS_TIME();
 	return true;
 }
@@ -386,9 +381,7 @@ void Spawn::cleanup()
 {
 	auto it = spawnedMap.begin();
 	while (it != spawnedMap.end()) {
-		Monster* monster = it->second;
-		if (monster->isRemoved()) {
-			monster->decrementReferenceCounter();
+		if (it->second->isRemoved()) {
 			it = spawnedMap.erase(it);
 		} else {
 			++it;
@@ -425,8 +418,7 @@ bool Spawn::addMonster(const std::string& name, const Position& pos, Direction d
 void Spawn::removeMonster(Monster* monster)
 {
 	for (auto it = spawnedMap.begin(), end = spawnedMap.end(); it != end; ++it) {
-		if (it->second == monster) {
-			monster->decrementReferenceCounter();
+		if (it->second.get() == monster) {
 			spawnedMap.erase(it);
 			break;
 		}

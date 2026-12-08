@@ -453,9 +453,9 @@ public:
 
 	void sendOfflineTrainingDialog(Player* player);
 
-	const std::unordered_map<uint32_t, Player*>& getPlayers() const { return players; }
-	const std::map<uint32_t, Npc*>& getNpcs() const { return npcs; }
-	const std::map<uint32_t, Monster*>& getMonsters() const { return monsters; }
+	const std::unordered_map<uint32_t, std::shared_ptr<Player>>& getPlayers() const { return players; }
+	const std::map<uint32_t, std::shared_ptr<Npc>>& getNpcs() const { return npcs; }
+	const std::map<uint32_t, std::shared_ptr<Monster>>& getMonsters() const { return monsters; }
 
 	void addPlayer(Player* player);
 	void removePlayer(Player* player);
@@ -509,24 +509,24 @@ private:
 	void checkDecay();
 	void internalDecayItem(Item* item);
 
-	std::unordered_map<uint32_t, Player*> players;
+	std::unordered_map<uint32_t, std::shared_ptr<Player>> players;
 	std::unordered_map<std::string, Player*> mappedPlayerNames;
 	std::unordered_map<uint32_t, Player*> mappedPlayerGuids;
 	std::unordered_map<uint32_t, Guild_ptr> guilds;
 	std::unordered_map<uint16_t, Item*> uniqueItems;
 
 	std::list<Item*> decayItems[EVENT_DECAY_BUCKETS];
-	std::list<Creature*> checkCreatureLists[EVENT_CREATURECOUNT];
+	std::list<std::shared_ptr<Creature>> checkCreatureLists[EVENT_CREATURECOUNT];
 
-	std::vector<Creature*> ToReleaseCreatures;
+	std::vector<std::shared_ptr<Creature>> ToReleaseCreatures;
 	std::vector<Item*> ToReleaseItems;
 
 	size_t lastBucket = 0;
 
 	WildcardTreeNode wildcardTree{false};
 
-	std::map<uint32_t, Npc*> npcs;
-	std::map<uint32_t, Monster*> monsters;
+	std::map<uint32_t, std::shared_ptr<Npc>> npcs;
+	std::map<uint32_t, std::shared_ptr<Monster>> monsters;
 
 	// list of items that are in trading state, mapped to the player
 	std::map<Item*, uint32_t> tradeItems;

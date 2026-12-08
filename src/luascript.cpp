@@ -4594,7 +4594,7 @@ int LuaScriptInterface::luaGameGetPlayers(lua_State* L)
 
 	int index = 0;
 	for (const auto& playerEntry : g_game.getPlayers()) {
-		tfs::lua::pushUserdata(L, playerEntry.second);
+		tfs::lua::pushUserdata(L, playerEntry.second.get());
 		tfs::lua::setMetatable(L, -1, "Player");
 		lua_rawseti(L, -2, ++index);
 	}
@@ -4608,7 +4608,7 @@ int LuaScriptInterface::luaGameGetNpcs(lua_State* L)
 
 	int index = 0;
 	for (const auto& npcEntry : g_game.getNpcs()) {
-		tfs::lua::pushUserdata(L, npcEntry.second);
+		tfs::lua::pushUserdata(L, npcEntry.second.get());
 		tfs::lua::setMetatable(L, -1, "Npc");
 		lua_rawseti(L, -2, ++index);
 	}
@@ -4622,7 +4622,7 @@ int LuaScriptInterface::luaGameGetMonsters(lua_State* L)
 
 	int index = 0;
 	for (const auto& monsterEntry : g_game.getMonsters()) {
-		tfs::lua::pushUserdata(L, monsterEntry.second);
+		tfs::lua::pushUserdata(L, monsterEntry.second.get());
 		tfs::lua::setMetatable(L, -1, "Monster");
 		lua_rawseti(L, -2, ++index);
 	}
@@ -5032,7 +5032,8 @@ int LuaScriptInterface::luaGameCreateContainer(lua_State* L)
 int LuaScriptInterface::luaGameCreateMonster(lua_State* L)
 {
 	// Game.createMonster(monsterName, position[, extended = false[, force = false[, magicEffect = CONST_ME_TELEPORT]]])
-	Monster* monster = Monster::createMonster(tfs::lua::getString(L, 1));
+	const auto monsterPtr = Monster::createMonster(tfs::lua::getString(L, 1));
+	Monster* monster = monsterPtr.get();
 	if (!monster) {
 		lua_pushnil(L);
 		return 1;
@@ -5047,11 +5048,9 @@ int LuaScriptInterface::luaGameCreateMonster(lua_State* L)
 			tfs::lua::pushUserdata(L, monster);
 			tfs::lua::setMetatable(L, -1, "Monster");
 		} else {
-			delete monster;
 			lua_pushnil(L);
 		}
 	} else {
-		delete monster;
 		lua_pushnil(L);
 	}
 	return 1;
@@ -5060,7 +5059,8 @@ int LuaScriptInterface::luaGameCreateMonster(lua_State* L)
 int LuaScriptInterface::luaGameCreateNpc(lua_State* L)
 {
 	// Game.createNpc(npcName, position[, extended = false[, force = false[, magicEffect = CONST_ME_TELEPORT]]])
-	Npc* npc = Npc::createNpc(tfs::lua::getString(L, 1));
+	const auto npcPtr = Npc::createNpc(tfs::lua::getString(L, 1));
+	Npc* npc = npcPtr.get();
 	if (!npc) {
 		lua_pushnil(L);
 		return 1;
@@ -5074,7 +5074,6 @@ int LuaScriptInterface::luaGameCreateNpc(lua_State* L)
 		tfs::lua::pushUserdata(L, npc);
 		tfs::lua::setMetatable(L, -1, "Npc");
 	} else {
-		delete npc;
 		lua_pushnil(L);
 	}
 	return 1;
@@ -8806,7 +8805,8 @@ int LuaScriptInterface::luaCreatureGetSummons(lua_State* L)
 	lua_createtable(L, creature->getSummonCount(), 0);
 
 	int index = 0;
-	for (Creature* summon : creature->getSummons()) {
+	for (const auto& summonPtr : creature->getSummons()) {
+		Creature* summon = summonPtr.get();
 		tfs::lua::pushUserdata(L, summon);
 		tfs::lua::setCreatureMetatable(L, -1, summon);
 		lua_rawseti(L, -2, ++index);
@@ -11705,9 +11705,9 @@ int LuaScriptInterface::luaMonsterGetFriendList(lua_State* L)
 	lua_createtable(L, friendList.size(), 0);
 
 	int index = 0;
-	for (Creature* creature : friendList) {
-		tfs::lua::pushUserdata(L, creature);
-		tfs::lua::setCreatureMetatable(L, -1, creature);
+	for (const auto& creature : friendList) {
+		tfs::lua::pushUserdata(L, creature.get());
+		tfs::lua::setCreatureMetatable(L, -1, creature.get());
 		lua_rawseti(L, -2, ++index);
 	}
 	return 1;
@@ -11781,9 +11781,9 @@ int LuaScriptInterface::luaMonsterGetTargetList(lua_State* L)
 	lua_createtable(L, targetList.size(), 0);
 
 	int index = 0;
-	for (Creature* creature : targetList) {
-		tfs::lua::pushUserdata(L, creature);
-		tfs::lua::setCreatureMetatable(L, -1, creature);
+	for (const auto& creature : targetList) {
+		tfs::lua::pushUserdata(L, creature.get());
+		tfs::lua::setCreatureMetatable(L, -1, creature.get());
 		lua_rawseti(L, -2, ++index);
 	}
 	return 1;
