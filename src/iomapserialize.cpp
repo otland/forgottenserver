@@ -8,6 +8,7 @@
 #include "bed.h"
 #include "game.h"
 #include "housetile.h"
+#include "iologindata.h"
 
 extern Game g_game;
 
@@ -15,12 +16,17 @@ void IOMapSerialize::loadHouseItems(Map* map)
 {
 	int64_t start = OTSYS_TIME();
 
-	DBResult_ptr result = Database::getInstance().storeQuery("SELECT `data` FROM `tile_store`");
+	DBResult_ptr result = Database::getInstance().storeQuery("SELECT `house_id`, `data` FROM `tile_store`");
 	if (!result) {
 		return;
 	}
 
 	do {
+		// items of a house that is not on the map are handed to its owner in removeMissingHouses
+		if (!map->houses.getHouse(result->getNumber<uint32_t>("house_id"))) {
+			continue;
+		}
+
 		auto attr = result->getString("data");
 		PropStream propStream;
 		propStream.init(attr.data(), attr.size());
@@ -90,6 +96,104 @@ bool IOMapSerialize::saveHouseItems()
 	bool success = transaction.commit();
 	std::cout << "> Saved house items in: " << (OTSYS_TIME() - start) / (1000.) << " s" << std::endl;
 	return success;
+}
+
+void IOMapSerialize::removeMissingHouses()
+{
+	Database& db = Database::getInstance();
+
+	DBResult_ptr result = db.storeQuery("SELECT `id`, `owner` FROM `houses`");
+	if (!result) {
+		return;
+	}
+
+	do {
+		uint32_t houseId = result->getNumber<uint32_t>("id");
+		if (g_game.map.houses.getHouse(houseId)) {
+			continue;
+		}
+
+		uint32_t ownerId = result->getNumber<uint32_t>("owner");
+
+		// deleting the house also deletes its stored items, hand them to the owner first
+		uint32_t itemCount = 0;
+		if (ownerId != 0 && !sendHouseItemsToOwner(houseId, ownerId, itemCount)) {
+			std::cout << "[Warning - IOMapSerialize::removeMissingHouses] House " << houseId
+			          << " does not exist on the map, but its items could not be sent to the owner (owner: " << ownerId
+			          << "). Keeping it in the database." << std::endl;
+			continue;
+		}
+
+		std::cout << "[Warning - IOMapSerialize::removeMissingHouses] House " << houseId
+		          << " does not exist on the map, removing it from the database (owner: " << ownerId << ", "
+		          << itemCount << " items sent to the owner's inbox)." << std::endl;
+		db.executeQuery(fmt::format("DELETE FROM `houses` WHERE `id` = {:d}", houseId));
+	} while (result->next());
+}
+
+bool IOMapSerialize::sendHouseItemsToOwner(uint32_t houseId, uint32_t ownerId, uint32_t& itemCount)
+{
+	DBResult_ptr result = Database::getInstance().storeQuery(
+	    fmt::format("SELECT `data` FROM `tile_store` WHERE `house_id` = {:d}", houseId));
+	if (!result) {
+		return true;
+	}
+
+	if (IOLoginData::getNameByGuid(ownerId).empty()) {
+		// the owner does not exist anymore, there is nobody to send the items to
+		return true;
+	}
+
+	Player owner(nullptr);
+	if (!IOLoginData::loadPlayerById(&owner, ownerId)) {
+		return false;
+	}
+
+	// the tiles of the house are gone, load the items into a container instead
+	Container holder{ITEM_BAG};
+	do {
+		auto attr = result->getString("data");
+		PropStream propStream;
+		propStream.init(attr.data(), attr.size());
+
+		uint16_t x, y;
+		uint8_t z;
+		uint32_t tileItemCount;
+		if (!propStream.read<uint16_t>(x) || !propStream.read<uint16_t>(y) || !propStream.read<uint8_t>(z) ||
+		    !propStream.read<uint32_t>(tileItemCount)) {
+			continue;
+		}
+
+		while (tileItemCount--) {
+			if (!loadItem(propStream, &holder)) {
+				break;
+			}
+		}
+	} while (result->next());
+
+	// same selection as House::transferToDepot
+	ItemList moveItemList;
+	for (Item* item : holder.getItemList()) {
+		if (item->isPickupable()) {
+			moveItemList.push_back(item);
+		} else if (const Container* container = item->getContainer()) {
+			for (Item* containerItem : container->getItemList()) {
+				moveItemList.push_back(containerItem);
+			}
+		}
+	}
+
+	if (moveItemList.empty()) {
+		return true;
+	}
+
+	for (Item* item : moveItemList) {
+		if (g_game.internalMoveItem(item->getParent(), owner.getInbox().get(), INDEX_WHEREEVER, item,
+		                            item->getItemCount(), nullptr, FLAG_NOLIMIT) == RETURNVALUE_NOERROR) {
+			++itemCount;
+		}
+	}
+	return IOLoginData::savePlayer(&owner);
 }
 
 bool IOMapSerialize::loadContainer(PropStream& propStream, Container* container)
