@@ -21,6 +21,10 @@ public:
 	static bool loadHouseInfo();
 	static bool saveHouseInfo();
 
+	// Removes houses that are in the database but not on the map, after sending their items to the owner. Players
+	// can only be loaded once the game state is initialized, so this cannot be part of loadHouseInfo.
+	static void removeMissingHouses();
+
 	static bool saveHouse(House* house);
 
 private:
@@ -29,6 +33,8 @@ private:
 
 	static bool loadContainer(PropStream& propStream, Container* container);
 	static bool loadItem(PropStream& propStream, Thing* parent);
+
+	static bool sendHouseItemsToOwner(uint32_t houseId, uint32_t ownerId, uint32_t& itemCount);
 };
 
 #endif // FS_IOMAPSERIALIZE_H

@@ -10,6 +10,7 @@
 #include "databasetasks.h"
 #include "game.h"
 #include "http/http.h"
+#include "iomapserialize.h"
 #include "iomarket.h"
 #include "monsters.h"
 #include "outfit.h"
@@ -239,6 +240,7 @@ void mainLoader(ServiceManager* services)
 		rentPeriod = RENTPERIOD_NEVER;
 	}
 
+	IOMapSerialize::removeMissingHouses();
 	g_game.map.houses.payHouses(rentPeriod);
 
 	tfs::iomarket::checkExpiredOffers();
