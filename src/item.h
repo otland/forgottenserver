@@ -488,7 +488,7 @@ public:
 	friend class Item;
 };
 
-class Item : virtual public Thing
+class Item : virtual public Thing, public std::enable_shared_from_this<Item>
 {
 public:
 	// Factory member to create item of right type based on type
@@ -915,14 +915,6 @@ public:
 		return attributes;
 	}
 
-	void incrementReferenceCounter() { ++referenceCounter; }
-	void decrementReferenceCounter()
-	{
-		if (--referenceCounter == 0) {
-			delete this;
-		}
-	}
-
 	Thing* getTopParent();
 	const Thing* getTopParent() const;
 	Tile* getTile() override;
@@ -937,8 +929,6 @@ private:
 
 	std::unique_ptr<ItemAttributes> attributes;
 
-	uint32_t referenceCounter = 0;
-
 	uint8_t count = 1; // number of stacked items
 
 	bool loadedFromMap = false;
@@ -947,6 +937,6 @@ private:
 };
 
 using ItemList = std::list<Item*>;
-using ItemDeque = std::deque<Item*>;
+using ItemDeque = std::deque<std::shared_ptr<Item>>;
 
 #endif // FS_ITEM_H

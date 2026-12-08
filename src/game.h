@@ -405,6 +405,7 @@ public:
 	void shutdown();
 	void ReleaseCreature(Creature* creature);
 	void ReleaseItem(Item* item);
+	void ReleaseItem(std::shared_ptr<Item> item);
 
 	bool canThrowObjectTo(const Position& fromPos, const Position& toPos, bool checkLineOfSight = true,
 	                      bool sameFloor = false, int32_t rangex = Map::maxClientViewportX,
@@ -491,7 +492,7 @@ public:
 	Map map;
 	Mounts mounts;
 
-	std::forward_list<Item*> toDecayItems;
+	std::forward_list<std::shared_ptr<Item>> toDecayItems;
 
 	std::unordered_set<Tile*> getTilesToClean() const { return tilesToClean; }
 	bool isTileInCleanList(Tile* tile) { return tilesToClean.find(tile) != tilesToClean.end(); }
@@ -515,11 +516,11 @@ private:
 	std::unordered_map<uint32_t, Guild_ptr> guilds;
 	std::unordered_map<uint16_t, Item*> uniqueItems;
 
-	std::list<Item*> decayItems[EVENT_DECAY_BUCKETS];
+	std::list<std::shared_ptr<Item>> decayItems[EVENT_DECAY_BUCKETS];
 	std::list<std::shared_ptr<Creature>> checkCreatureLists[EVENT_CREATURECOUNT];
 
 	std::vector<std::shared_ptr<Creature>> ToReleaseCreatures;
-	std::vector<Item*> ToReleaseItems;
+	std::vector<std::shared_ptr<Item>> ToReleaseItems;
 
 	size_t lastBucket = 0;
 
@@ -530,6 +531,10 @@ private:
 
 	// list of items that are in trading state, mapped to the player
 	std::map<Item*, uint32_t> tradeItems;
+
+	// keeps a browse field for a while after it was opened; declared after browseFields, which the fields leave when
+	// they are destroyed
+	std::unordered_map<Tile*, std::shared_ptr<Container>> browseFieldTimers;
 
 	std::map<uint32_t, BedItem*> bedSleepersMap;
 

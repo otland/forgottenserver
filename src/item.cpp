@@ -25,7 +25,7 @@ Items Item::items;
 
 Item* Item::CreateItem(const uint16_t type, uint16_t count /*= 0*/)
 {
-	Item* newItem = nullptr;
+	std::shared_ptr<Item> newItem;
 
 	const ItemType& it = Item::items[type];
 	if (it.group == ITEM_GROUP_DEPRECATED) {
@@ -38,31 +38,36 @@ Item* Item::CreateItem(const uint16_t type, uint16_t count /*= 0*/)
 
 	if (it.id != 0) {
 		if (it.isDepot()) {
-			newItem = new DepotLocker(type);
+			newItem = std::make_shared<DepotLocker>(type);
 		} else if (it.isContainer()) {
-			newItem = new Container(type);
+			newItem = std::make_shared<Container>(type);
 		} else if (it.isTeleport()) {
-			newItem = new Teleport(type);
+			newItem = std::make_shared<Teleport>(type);
 		} else if (it.isMagicField()) {
-			newItem = new MagicField(type);
+			newItem = std::make_shared<MagicField>(type);
 		} else if (it.isDoor()) {
-			newItem = new Door(type);
+			newItem = std::make_shared<Door>(type);
 		} else if (it.isTrashHolder()) {
-			newItem = new TrashHolder(type);
+			newItem = std::make_shared<TrashHolder>(type);
 		} else if (it.isMailbox()) {
-			newItem = new Mailbox(type);
+			newItem = std::make_shared<Mailbox>(type);
 		} else if (it.isBed()) {
-			newItem = new BedItem(type);
+			newItem = std::make_shared<BedItem>(type);
 		} else if (it.isPodium()) {
-			newItem = new Podium(type);
+			newItem = std::make_shared<Podium>(type);
 		} else {
-			newItem = new Item(type, count);
+			newItem = std::make_shared<Item>(type, count);
 		}
-
-		newItem->incrementReferenceCounter();
 	}
 
-	return newItem;
+	if (!newItem) {
+		return nullptr;
+	}
+
+	// nothing owns the item yet, keep it until the end of the cycle so the caller can hand it over
+	Item* item = newItem.get();
+	g_game.ReleaseItem(std::move(newItem));
+	return item;
 }
 
 Container* Item::CreateItemAsContainer(const uint16_t type, uint16_t size)
@@ -73,9 +78,10 @@ Container* Item::CreateItemAsContainer(const uint16_t type, uint16_t size)
 		return nullptr;
 	}
 
-	Container* newItem = new Container(type, size);
-	newItem->incrementReferenceCounter();
-	return newItem;
+	auto newItem = std::make_shared<Container>(type, size);
+	Container* container = newItem.get();
+	g_game.ReleaseItem(std::move(newItem));
+	return container;
 }
 
 Item* Item::CreateItem(PropStream& propStream)
@@ -144,7 +150,8 @@ Item::Item(const uint16_t type, uint16_t count /*= 0*/) : id(type)
 	setDefaultDuration();
 }
 
-Item::Item(const Item& i) : Thing(), id(i.id), count(i.count), loadedFromMap(i.loadedFromMap)
+Item::Item(const Item& i) :
+    Thing(), std::enable_shared_from_this<Item>(), id(i.id), count(i.count), loadedFromMap(i.loadedFromMap)
 {
 	if (i.attributes) {
 		attributes.reset(new ItemAttributes(*i.attributes));
@@ -157,9 +164,8 @@ Item* Item::clone() const
 	if (attributes) {
 		item->attributes.reset(new ItemAttributes(*attributes));
 		if (item->getDuration() > 0) {
-			item->incrementReferenceCounter();
 			item->setDecaying(DECAYING_TRUE);
-			g_game.toDecayItems.push_front(item);
+			g_game.toDecayItems.push_front(item->shared_from_this());
 		}
 	}
 	return item;

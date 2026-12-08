@@ -172,7 +172,11 @@ void Game::saveGameState()
 
 bool Game::loadMainMap(const std::string& filename)
 {
-	return map.loadMap("data/world/" + filename + ".otbm", true, false);
+	const bool loaded = map.loadMap("data/world/" + filename + ".otbm", true, false);
+
+	// every item created while loading is also in the release list, do not carry that around until the first cycle
+	cleanup();
+	return loaded;
 }
 
 void Game::loadMap(const std::string& path, bool isCalledByLua) { map.loadMap(path, false, isCalledByLua); }
@@ -1277,9 +1281,8 @@ ReturnValue Game::internalMoveItem(Thing* fromThing, Thing* toThing, int32_t ind
 
 	if (moveItem && moveItem->getDuration() > 0) {
 		if (moveItem->getDecaying() != DECAYING_TRUE) {
-			moveItem->incrementReferenceCounter();
 			moveItem->setDecaying(DECAYING_TRUE);
-			toDecayItems.push_front(moveItem);
+			toDecayItems.push_front(moveItem->shared_from_this());
 		}
 	}
 
@@ -1378,9 +1381,8 @@ ReturnValue Game::internalAddItem(Thing* toThing, Item* item, int32_t index, uin
 
 	if (item->getDuration() > 0) {
 		if (item->getDecaying() != DECAYING_TRUE) {
-			item->incrementReferenceCounter();
 			item->setDecaying(DECAYING_TRUE);
-			toDecayItems.push_front(item);
+			toDecayItems.push_front(item->shared_from_this());
 		}
 	}
 
@@ -1424,9 +1426,6 @@ ReturnValue Game::internalRemoveItem(Item* item, int32_t count /*= -1*/, bool te
 
 		if (item->isRemoved()) {
 			item->onRemoved();
-			if (item->canDecay()) {
-				decayItems->remove(item);
-			}
 			ReleaseItem(item);
 		}
 
@@ -1490,7 +1489,8 @@ Item* Game::findItemOfType(Thing* fromThing, uint16_t itemId, bool depthSearch /
 	size_t i = 0;
 	while (i < containers.size()) {
 		Container* container = containers[i++];
-		for (Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			Item* item = itemPtr.get();
 			if (item->getID() == itemId && (subType == -1 || subType == item->getSubType())) {
 				return item;
 			}
@@ -1545,7 +1545,8 @@ bool Game::removeMoney(Thing* fromThing, uint64_t money, uint32_t flags /*= 0*/)
 	size_t i = 0;
 	while (i < containers.size()) {
 		Container* container = containers[i++];
-		for (Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			Item* item = itemPtr.get();
 			Container* tmpContainer = item->getContainer();
 			if (tmpContainer) {
 				containers.push_back(tmpContainer);
@@ -1745,9 +1746,8 @@ Item* Game::transformItem(Item* item, uint16_t newId, int32_t newCount /*= -1*/)
 
 	if (newItem->getDuration() > 0) {
 		if (newItem->getDecaying() != DECAYING_TRUE) {
-			newItem->incrementReferenceCounter();
 			newItem->setDecaying(DECAYING_TRUE);
-			toDecayItems.push_front(newItem);
+			toDecayItems.push_front(newItem->shared_from_this());
 		}
 	}
 
@@ -2364,9 +2364,10 @@ void Game::playerMoveUpContainer(uint32_t playerId, uint8_t cid)
 
 		auto it = browseFields.find(tile);
 		if (it == browseFields.end()) {
-			parentContainer = new Container(tile);
-			parentContainer->incrementReferenceCounter();
+			auto browseField = std::make_shared<Container>(tile);
+			parentContainer = browseField.get();
 			browseFields[tile] = parentContainer;
+			browseFieldTimers[tile] = std::move(browseField);
 			g_scheduler.addEvent(createSchedulerTask(
 			    30000, [this, position = tile->getPosition()]() { decreaseBrowseFieldRef(position); }));
 		} else {
@@ -2534,9 +2535,10 @@ void Game::playerBrowseField(uint32_t playerId, const Position& pos)
 
 	auto it = browseFields.find(tile);
 	if (it == browseFields.end()) {
-		container = new Container(tile);
-		container->incrementReferenceCounter();
+		auto browseField = std::make_shared<Container>(tile);
+		container = browseField.get();
 		browseFields[tile] = container;
+		browseFieldTimers[tile] = std::move(browseField);
 		g_scheduler.addEvent(
 		    createSchedulerTask(30000, [this, position = tile->getPosition()]() { decreaseBrowseFieldRef(position); }));
 	} else {
@@ -2763,9 +2765,8 @@ bool Game::internalStartTrade(Player* player, Player* tradePartner, Item* tradeI
 	}
 
 	player->tradePartner = tradePartner;
-	player->tradeItem = tradeItem;
+	player->tradeItem = tradeItem->shared_from_this();
 	player->tradeState = TRADE_INITIATED;
-	tradeItem->incrementReferenceCounter();
 	tradeItems[tradeItem] = player->getID();
 
 	player->sendTradeItemRequest(player->getName(), tradeItem, true);
@@ -2775,7 +2776,7 @@ bool Game::internalStartTrade(Player* player, Player* tradePartner, Item* tradeI
 		tradePartner->tradeState = TRADE_ACKNOWLEDGE;
 		tradePartner->tradePartner = player;
 	} else {
-		Item* counterOfferItem = tradePartner->tradeItem;
+		Item* counterOfferItem = tradePartner->tradeItem.get();
 		player->sendTradeItemRequest(tradePartner->getName(), counterOfferItem, false);
 		tradePartner->sendTradeItemRequest(player->getName(), tradeItem, false);
 	}
@@ -2809,8 +2810,8 @@ void Game::playerAcceptTrade(uint32_t playerId)
 			return;
 		}
 
-		Item* playerTradeItem = player->tradeItem;
-		Item* partnerTradeItem = tradePartner->tradeItem;
+		Item* playerTradeItem = player->tradeItem.get();
+		Item* partnerTradeItem = tradePartner->tradeItem.get();
 
 		if (!tfs::events::player::onTradeAccept(player, tradePartner, playerTradeItem, partnerTradeItem)) {
 			internalCloseTrade(player, false);
@@ -2964,7 +2965,8 @@ void Game::playerLookInTrade(uint32_t playerId, bool lookAtCounterOffer, uint8_t
 	size_t i = 0;
 	while (i < containers.size()) {
 		const Container* container = containers[i++];
-		for (Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			Item* item = itemPtr.get();
 			Container* tmpContainer = item->getContainer();
 			if (tmpContainer) {
 				containers.push_back(tmpContainer);
@@ -4808,9 +4810,8 @@ void Game::startDecay(Item* item)
 	}
 
 	if (item->getDuration() > 0) {
-		item->incrementReferenceCounter();
 		item->setDecaying(DECAYING_TRUE);
-		toDecayItems.push_front(item);
+		toDecayItems.push_front(item->shared_from_this());
 	} else {
 		internalDecayItem(item);
 	}
@@ -4819,13 +4820,13 @@ void Game::startDecay(Item* item)
 void Game::stopDecay(Item* item)
 {
 	if (item->getDecaying() == DECAYING_TRUE) {
-		// Each entry in the decay lists holds a reference to the item (see startDecay).
-		size_t entries = toDecayItems.remove(item);
+		// The decay lists may be the last owner of the item, keep it until the end of the cycle.
+		ReleaseItem(item);
+
+		const auto isItem = [item](const auto& it) { return it.get() == item; };
+		toDecayItems.remove_if(isItem);
 		for (auto& bucket : decayItems) {
-			entries += bucket.remove(item);
-		}
-		for (size_t i = 0; i < entries; ++i) {
-			ReleaseItem(item);
+			bucket.remove_if(isItem);
 		}
 	}
 	item->setDecaying(DECAYING_FALSE);
@@ -4857,16 +4858,16 @@ void Game::checkDecay()
 
 	// Scripts that run while an item decays may stop the decay of other items, which removes them from the decay
 	// lists. Take this bucket's items out first so that cannot invalidate the iteration.
-	std::list<Item*> items;
+	std::list<std::shared_ptr<Item>> items;
 	items.swap(decayItems[bucket]);
 
 	while (!items.empty()) {
 		auto it = items.begin();
-		Item* item = *it;
+		Item* item = it->get();
 		// The decay state is cleared when an item stops decaying while this bucket is being processed.
 		if (!item->canDecay() || item->getDecaying() != DECAYING_TRUE) {
 			item->setDecaying(DECAYING_FALSE);
-			ReleaseItem(item);
+			ReleaseItem(std::move(*it));
 			items.erase(it);
 			continue;
 		}
@@ -4886,9 +4887,9 @@ void Game::checkDecay()
 		}
 
 		if (duration <= 0) {
+			ReleaseItem(std::move(*it));
 			items.erase(it);
 			internalDecayItem(item);
-			ReleaseItem(item);
 		} else {
 			decayItems[newBucket].splice(decayItems[newBucket].end(), items, it);
 		}
@@ -4926,17 +4927,17 @@ void Game::cleanup()
 	releasedCreatures.swap(ToReleaseCreatures);
 	releasedCreatures.clear();
 
-	for (auto item : ToReleaseItems) {
-		item->decrementReferenceCounter();
-	}
-	ToReleaseItems.clear();
+	// destroying an item may release further items, so empty the list before destroying its content
+	std::vector<std::shared_ptr<Item>> releasedItems;
+	releasedItems.swap(ToReleaseItems);
+	releasedItems.clear();
 
-	for (Item* item : toDecayItems) {
+	for (auto& item : toDecayItems) {
 		const uint32_t dur = item->getDuration();
 		if (dur >= EVENT_DECAYINTERVAL * EVENT_DECAY_BUCKETS) {
-			decayItems[lastBucket].push_back(item);
+			decayItems[lastBucket].push_back(std::move(item));
 		} else {
-			decayItems[(lastBucket + 1 + dur / 1000) % EVENT_DECAY_BUCKETS].push_back(item);
+			decayItems[(lastBucket + 1 + dur / 1000) % EVENT_DECAY_BUCKETS].push_back(std::move(item));
 		}
 	}
 	toDecayItems.clear();
@@ -4944,7 +4945,9 @@ void Game::cleanup()
 
 void Game::ReleaseCreature(Creature* creature) { ToReleaseCreatures.push_back(creature->shared_from_this()); }
 
-void Game::ReleaseItem(Item* item) { ToReleaseItems.push_back(item); }
+void Game::ReleaseItem(Item* item) { ToReleaseItems.push_back(item->shared_from_this()); }
+
+void Game::ReleaseItem(std::shared_ptr<Item> item) { ToReleaseItems.push_back(std::move(item)); }
 
 void Game::broadcastMessage(const std::string& text, MessageClasses type) const
 {
@@ -5435,7 +5438,6 @@ void Game::playerCancelMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 				Item* item = Item::CreateItem(it.id, stackCount);
 				if (internalAddItem(player->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 				    RETURNVALUE_NOERROR) {
-					delete item;
 					break;
 				}
 
@@ -5453,7 +5455,6 @@ void Game::playerCancelMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 				Item* item = Item::CreateItem(it.id, subType);
 				if (internalAddItem(player->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 				    RETURNVALUE_NOERROR) {
-					delete item;
 					break;
 				}
 			}
@@ -5545,7 +5546,6 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 				Item* item = Item::CreateItem(it.id, stackCount);
 				if (internalAddItem(buyerPlayer->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 				    RETURNVALUE_NOERROR) {
-					delete item;
 					break;
 				}
 
@@ -5563,7 +5563,6 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 				Item* item = Item::CreateItem(it.id, subType);
 				if (internalAddItem(buyerPlayer->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 				    RETURNVALUE_NOERROR) {
-					delete item;
 					break;
 				}
 			}
@@ -5593,7 +5592,6 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 				Item* item = Item::CreateItem(it.id, stackCount);
 				if (internalAddItem(player->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 				    RETURNVALUE_NOERROR) {
-					delete item;
 					break;
 				}
 
@@ -5611,7 +5609,6 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 				Item* item = Item::CreateItem(it.id, subType);
 				if (internalAddItem(player->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 				    RETURNVALUE_NOERROR) {
-					delete item;
 					break;
 				}
 			}
@@ -5688,7 +5685,8 @@ std::vector<Item*> Game::getMarketItemList(uint16_t wareId, uint16_t sufficientC
 		Container* container = containers.front();
 		containers.pop_front();
 
-		for (Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			Item* item = itemPtr.get();
 			Container* containerItem = item->getContainer();
 			if (containerItem && !containerItem->empty()) {
 				containers.push_back(containerItem);
@@ -5847,10 +5845,7 @@ void Game::decreaseBrowseFieldRef(const Position& pos)
 		return;
 	}
 
-	auto it = browseFields.find(tile);
-	if (it != browseFields.end()) {
-		it->second->decrementReferenceCounter();
-	}
+	browseFieldTimers.erase(tile);
 }
 
 void Game::internalRemoveItems(std::vector<Item*> itemList, uint32_t amount, bool stackable)

@@ -30,7 +30,8 @@ bool Tile::hasProperty(ITEMPROPERTY prop) const
 	}
 
 	if (const TileItemVector* items = getItemList()) {
-		for (const Item* item : *items) {
+		for (const auto& itemPtr : *items) {
+			const Item* item = itemPtr.get();
 			if (item->hasProperty(prop)) {
 				return true;
 			}
@@ -43,12 +44,13 @@ bool Tile::hasProperty(const Item* exclude, ITEMPROPERTY prop) const
 {
 	assert(exclude);
 
-	if (ground && exclude != ground && ground->hasProperty(prop)) {
+	if (ground && exclude != ground.get() && ground->hasProperty(prop)) {
 		return true;
 	}
 
 	if (const TileItemVector* items = getItemList()) {
-		for (const Item* item : *items) {
+		for (const auto& itemPtr : *items) {
+			const Item* item = itemPtr.get();
 			if (item != exclude && item->hasProperty(prop)) {
 				return true;
 			}
@@ -73,7 +75,8 @@ bool Tile::hasHeight(uint32_t n) const
 	}
 
 	if (const TileItemVector* items = getItemList()) {
-		for (const Item* item : *items) {
+		for (const auto& itemPtr : *items) {
+			const Item* item = itemPtr.get();
 			if (item->hasProperty(CONST_PROP_HASHEIGHT)) {
 				++height;
 			}
@@ -304,11 +307,11 @@ Item* Tile::getItemByTopOrder(int32_t topOrder)
 	// 3: doors etc
 	// 4: creatures
 	if (TileItemVector* items = getItemList()) {
-		for (auto it = ItemVector::const_reverse_iterator(items->getEndTopItem()),
-		          end = ItemVector::const_reverse_iterator(items->getBeginTopItem());
+		for (auto it = TileItemVector::const_reverse_iterator(items->getEndTopItem()),
+		          end = TileItemVector::const_reverse_iterator(items->getBeginTopItem());
 		     it != end; ++it) {
 			if (Item::items[(*it)->getID()].alwaysOnTopOrder == topOrder) {
-				return (*it);
+				return it->get();
 			}
 		}
 	}
@@ -324,25 +327,24 @@ Thing* Tile::getTopVisibleThing(const Creature* creature)
 
 	TileItemVector* items = getItemList();
 	if (items) {
-		for (ItemVector::const_iterator it = items->getBeginDownItem(), end = items->getEndDownItem(); it != end;
-		     ++it) {
+		for (auto it = items->getBeginDownItem(), end = items->getEndDownItem(); it != end; ++it) {
 			const ItemType& iit = Item::items[(*it)->getID()];
 			if (!iit.lookThrough) {
-				return (*it);
+				return it->get();
 			}
 		}
 
-		for (auto it = ItemVector::const_reverse_iterator(items->getEndTopItem()),
-		          end = ItemVector::const_reverse_iterator(items->getBeginTopItem());
+		for (auto it = TileItemVector::const_reverse_iterator(items->getEndTopItem()),
+		          end = TileItemVector::const_reverse_iterator(items->getBeginTopItem());
 		     it != end; ++it) {
 			const ItemType& iit = Item::items[(*it)->getID()];
 			if (!iit.lookThrough) {
-				return (*it);
+				return it->get();
 			}
 		}
 	}
 
-	return ground;
+	return ground.get();
 }
 
 void Tile::onAddTileItem(Item* item)
@@ -610,7 +612,8 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 			}
 
 			if (const auto items = getItemList()) {
-				for (const Item* item : *items) {
+				for (const auto& itemPtr : *items) {
+					const Item* item = itemPtr.get();
 					const ItemType& iiType = Item::items[item->getID()];
 					if (iiType.blockSolid && (!iiType.moveable || item->hasAttribute(ITEM_ATTRIBUTE_UNIQUEID))) {
 						return RETURNVALUE_NOTPOSSIBLE;
@@ -649,7 +652,8 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 
 		if (itemIsHangable && hasFlag(TILESTATE_SUPPORTS_HANGABLE)) {
 			if (items) {
-				for (const Item* tileItem : *items) {
+				for (const auto& tileItemPtr : *items) {
+					const Item* tileItem = tileItemPtr.get();
 					if (tileItem->isHangable()) {
 						return RETURNVALUE_NEEDEXCHANGE;
 					}
@@ -672,7 +676,8 @@ ReturnValue Tile::queryAdd(int32_t, const Thing& thing, uint32_t, uint32_t flags
 			}
 
 			if (items) {
-				for (const Item* tileItem : *items) {
+				for (const auto& tileItemPtr : *items) {
+					const Item* tileItem = tileItemPtr.get();
 					const ItemType& iiType = Item::items[tileItem->getID()];
 					if (!iiType.blockSolid) {
 						continue;
@@ -850,15 +855,15 @@ void Tile::addThing(int32_t, Thing* thing)
 		const ItemType& itemType = Item::items[item->getID()];
 		if (itemType.isGroundTile()) {
 			if (!ground) {
-				ground = item;
+				ground = item->shared_from_this();
 				onAddTileItem(item);
 			} else {
 				const ItemType& oldType = Item::items[ground->getID()];
 
-				Item* oldGround = ground;
+				Item* oldGround = ground.get();
 				ground->setParent(nullptr);
 				g_game.ReleaseItem(ground);
-				ground = item;
+				ground = item->shared_from_this();
 				resetTileFlags(oldGround);
 				setTileFlags(item);
 				onUpdateTileItem(oldGround, oldType, item, itemType);
@@ -867,9 +872,8 @@ void Tile::addThing(int32_t, Thing* thing)
 		} else if (itemType.alwaysOnTop) {
 			if (itemType.isSplash() && items) {
 				// remove old splash if exists
-				for (ItemVector::const_iterator it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end;
-				     ++it) {
-					Item* oldSplash = *it;
+				for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
+					Item* oldSplash = it->get();
 					if (!Item::items[oldSplash->getID()].isSplash()) {
 						continue;
 					}
@@ -888,7 +892,7 @@ void Tile::addThing(int32_t, Thing* thing)
 				for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
 					// Note: this is different from internalAddThing
 					if (itemType.alwaysOnTopOrder < Item::items[(*it)->getID()].alwaysOnTopOrder) {
-						items->insert(it, item);
+						items->insert(it, item->shared_from_this());
 						isInserted = true;
 						break;
 					}
@@ -898,7 +902,7 @@ void Tile::addThing(int32_t, Thing* thing)
 			}
 
 			if (!isInserted) {
-				items->push_back(item);
+				items->push_back(item->shared_from_this());
 			}
 
 			onAddTileItem(item);
@@ -906,8 +910,7 @@ void Tile::addThing(int32_t, Thing* thing)
 			if (itemType.isMagicField()) {
 				// remove old field item if exists
 				if (items) {
-					for (ItemVector::const_iterator it = items->getBeginDownItem(), end = items->getEndDownItem();
-					     it != end; ++it) {
+					for (auto it = items->getBeginDownItem(), end = items->getEndDownItem(); it != end; ++it) {
 						MagicField* oldField = (*it)->getMagicField();
 						if (oldField) {
 							if (oldField->isReplaceable()) {
@@ -929,7 +932,7 @@ void Tile::addThing(int32_t, Thing* thing)
 			}
 
 			items = makeItemList();
-			items->insert(items->getBeginDownItem(), item);
+			items->insert(items->getBeginDownItem(), item->shared_from_this());
 			items->addDownItemCount(1);
 			onAddTileItem(item);
 		}
@@ -971,8 +974,9 @@ void Tile::replaceThing(uint32_t index, Thing* thing)
 
 	if (ground) {
 		if (pos == 0) {
-			oldItem = ground;
-			ground = item;
+			oldItem = ground.get();
+			g_game.ReleaseItem(oldItem);
+			ground = item->shared_from_this();
 			isInserted = true;
 		}
 
@@ -986,9 +990,10 @@ void Tile::replaceThing(uint32_t index, Thing* thing)
 			auto it = items->getBeginTopItem();
 			it += pos;
 
-			oldItem = (*it);
+			oldItem = it->get();
+			g_game.ReleaseItem(oldItem);
 			it = items->erase(it);
-			items->insert(it, item);
+			items->insert(it, item->shared_from_this());
 			isInserted = true;
 		}
 
@@ -1008,9 +1013,10 @@ void Tile::replaceThing(uint32_t index, Thing* thing)
 		int32_t downItemSize = getDownItemCount();
 		if (pos < downItemSize) {
 			auto it = items->getBeginDownItem() + pos;
-			oldItem = *it;
+			oldItem = it->get();
+			g_game.ReleaseItem(oldItem);
 			it = items->erase(it);
-			items->insert(it, item);
+			items->insert(it, item->shared_from_this());
 			isInserted = true;
 		}
 	}
@@ -1058,7 +1064,9 @@ void Tile::removeThing(Thing* thing, uint32_t count)
 		return;
 	}
 
-	if (item == ground) {
+	if (item == ground.get()) {
+		// the tile lets go of the item, keep it until the end of the cycle
+		g_game.ReleaseItem(item);
 		ground->setParent(nullptr);
 		ground = nullptr;
 
@@ -1075,7 +1083,8 @@ void Tile::removeThing(Thing* thing, uint32_t count)
 
 	const ItemType& itemType = Item::items[item->getID()];
 	if (itemType.alwaysOnTop) {
-		auto it = std::find(items->getBeginTopItem(), items->getEndTopItem(), item);
+		auto it = std::find_if(items->getBeginTopItem(), items->getEndTopItem(),
+		                       [item](const auto& it) { return it.get() == item; });
 		if (it == items->getEndTopItem()) {
 			return;
 		}
@@ -1090,11 +1099,13 @@ void Tile::removeThing(Thing* thing, uint32_t count)
 			}
 		}
 
+		g_game.ReleaseItem(item);
 		item->setParent(nullptr);
 		items->erase(it);
 		onRemoveTileItem(spectators, oldStackPosVector, item);
 	} else {
-		auto it = std::find(items->getBeginDownItem(), items->getEndDownItem(), item);
+		auto it = std::find_if(items->getBeginDownItem(), items->getEndDownItem(),
+		                       [item](const auto& it) { return it.get() == item; });
 		if (it == items->getEndDownItem()) {
 			return;
 		}
@@ -1115,6 +1126,7 @@ void Tile::removeThing(Thing* thing, uint32_t count)
 				}
 			}
 
+			g_game.ReleaseItem(item);
 			item->setParent(nullptr);
 			items->erase(it);
 			items->addDownItemCount(-1);
@@ -1141,7 +1153,7 @@ int32_t Tile::getThingIndex(const Thing* thing) const
 {
 	int32_t n = -1;
 	if (ground) {
-		if (ground == thing) {
+		if (ground.get() == thing) {
 			return 0;
 		}
 		++n;
@@ -1153,7 +1165,7 @@ int32_t Tile::getThingIndex(const Thing* thing) const
 		if (item && item->isAlwaysOnTop()) {
 			for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
 				++n;
-				if (*it == item) {
+				if (it->get() == item) {
 					return n;
 				}
 			}
@@ -1180,7 +1192,7 @@ int32_t Tile::getThingIndex(const Thing* thing) const
 		if (item && !item->isAlwaysOnTop()) {
 			for (auto it = items->getBeginDownItem(), end = items->getEndDownItem(); it != end; ++it) {
 				++n;
-				if (*it == item) {
+				if (it->get() == item) {
 					return n;
 				}
 			}
@@ -1220,7 +1232,7 @@ int32_t Tile::getStackposOfItem(const Player* player, const Item* item) const
 {
 	int32_t n = 0;
 	if (ground) {
-		if (ground == item) {
+		if (ground.get() == item) {
 			return n;
 		}
 		++n;
@@ -1230,7 +1242,7 @@ int32_t Tile::getStackposOfItem(const Player* player, const Item* item) const
 	if (items) {
 		if (item->isAlwaysOnTop()) {
 			for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
-				if (*it == item) {
+				if (it->get() == item) {
 					return n;
 				} else if (++n == MAX_STACKPOS) {
 					return -1;
@@ -1256,7 +1268,7 @@ int32_t Tile::getStackposOfItem(const Player* player, const Item* item) const
 
 	if (items && !item->isAlwaysOnTop()) {
 		for (auto it = items->getBeginDownItem(), end = items->getEndDownItem(); it != end; ++it) {
-			if (*it == item) {
+			if (it->get() == item) {
 				return n;
 			} else if (++n >= MAX_STACKPOS) {
 				return -1;
@@ -1270,12 +1282,13 @@ uint32_t Tile::getItemTypeCount(uint16_t itemId, int32_t subType /*= -1*/) const
 {
 	uint32_t count = 0;
 	if (ground && ground->getID() == itemId) {
-		count += Item::countByType(ground, subType);
+		count += Item::countByType(ground.get(), subType);
 	}
 
 	const TileItemVector* items = getItemList();
 	if (items) {
-		for (const Item* item : *items) {
+		for (const auto& itemPtr : *items) {
+			const Item* item = itemPtr.get();
 			if (item->getID() == itemId) {
 				count += Item::countByType(item, subType);
 			}
@@ -1288,7 +1301,7 @@ Thing* Tile::getThing(size_t index) const
 {
 	if (ground) {
 		if (index == 0) {
-			return ground;
+			return ground.get();
 		}
 
 		--index;
@@ -1298,7 +1311,7 @@ Thing* Tile::getThing(size_t index) const
 	if (items) {
 		uint32_t topItemSize = items->getTopItemCount();
 		if (index < topItemSize) {
-			return items->at(items->getDownItemCount() + index);
+			return items->at(items->getDownItemCount() + index).get();
 		}
 		index -= topItemSize;
 	}
@@ -1311,7 +1324,7 @@ Thing* Tile::getThing(size_t index) const
 	}
 
 	if (items && index < items->getDownItemCount()) {
-		return items->at(index);
+		return items->at(index).get();
 	}
 	return nullptr;
 }
@@ -1336,7 +1349,8 @@ void Tile::postAddNotification(Thing* thing, const Thing* oldParent, int32_t ind
 	} else {
 		item = thing->getItem();
 		if (item) {
-			item->incrementReferenceCounter();
+			// kept alive until the end of this cycle
+			g_game.ReleaseItem(item);
 		}
 	}
 
@@ -1364,11 +1378,6 @@ void Tile::postAddNotification(Thing* thing, const Thing* oldParent, int32_t ind
 		} else if (item) {
 			g_moveEvents->onItemMove(item, this, true);
 		}
-	}
-
-	// release the reference to this item onces we are finished
-	if (item) {
-		g_game.ReleaseItem(item);
 	}
 }
 
@@ -1425,7 +1434,7 @@ void Tile::internalAddThing(uint32_t, Thing* thing)
 		const ItemType& itemType = Item::items[item->getID()];
 		if (itemType.isGroundTile()) {
 			if (!ground) {
-				ground = item;
+				ground = item->shared_from_this();
 				setTileFlags(item);
 			}
 			return;
@@ -1440,17 +1449,17 @@ void Tile::internalAddThing(uint32_t, Thing* thing)
 			bool isInserted = false;
 			for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
 				if (Item::items[(*it)->getID()].alwaysOnTopOrder > itemType.alwaysOnTopOrder) {
-					items->insert(it, item);
+					items->insert(it, item->shared_from_this());
 					isInserted = true;
 					break;
 				}
 			}
 
 			if (!isInserted) {
-				items->push_back(item);
+				items->push_back(item->shared_from_this());
 			}
 		} else {
-			items->insert(items->getBeginDownItem(), item);
+			items->insert(items->getBeginDownItem(), item->shared_from_this());
 			items->addDownItemCount(1);
 		}
 
@@ -1587,7 +1596,7 @@ Item* Tile::getUseItem(int32_t index) const
 
 	// no items, get ground
 	if (!items || items->size() == 0) {
-		return ground;
+		return ground.get();
 	}
 
 	// try getting thing by index
@@ -1611,5 +1620,5 @@ Item* Tile::getUseItem(int32_t index) const
 		}
 	}
 
-	return *items->begin();
+	return items->begin()->get();
 }

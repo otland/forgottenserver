@@ -125,7 +125,7 @@ void Map::setTile(uint16_t x, uint16_t y, uint8_t z, Tile* newTile)
 		TileItemVector* items = newTile->getItemList();
 		if (items) {
 			for (auto it = items->rbegin(), end = items->rend(); it != end; ++it) {
-				tile->addThing(*it);
+				tile->addThing(it->get());
 			}
 			items->clear();
 		}
@@ -171,7 +171,7 @@ void Map::removeTile(uint16_t x, uint16_t y, uint8_t z)
 
 		if (TileItemVector* items = tile->getItemList()) {
 			for (auto it = items->begin(), end = items->end(); it != end; ++it) {
-				g_game.internalRemoveItem(*it);
+				g_game.internalRemoveItem(it->get());
 			}
 		}
 
@@ -1058,9 +1058,9 @@ uint32_t Map::clean() const
 
 		if (auto items = tile->getItemList()) {
 			++tiles;
-			for (auto item : *items) {
+			for (const auto& item : *items) {
 				if (item->isCleanable()) {
-					toRemove.emplace_back(item);
+					toRemove.emplace_back(item.get());
 				}
 			}
 		}

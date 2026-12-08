@@ -824,7 +824,7 @@ void ProtocolGame::GetTileDescription(const Tile* tile, NetworkMessage& msg)
 	const TileItemVector* items = tile->getItemList();
 	if (items) {
 		for (auto it = items->getBeginTopItem(), end = items->getEndTopItem(); it != end; ++it) {
-			msg.addItem(*it);
+			msg.addItem(it->get());
 
 			if (++count == MAX_STACKPOS) {
 				break;
@@ -850,7 +850,7 @@ void ProtocolGame::GetTileDescription(const Tile* tile, NetworkMessage& msg)
 
 	if (items && count < MAX_STACKPOS) {
 		for (auto it = items->getBeginDownItem(), end = items->getEndDownItem(); it != end; ++it) {
-			msg.addItem(*it);
+			msg.addItem(it->get());
 
 			if (++count == MAX_STACKPOS) {
 				return;
@@ -1969,7 +1969,7 @@ void ProtocolGame::sendContainer(uint8_t cid, const Container* container, uint16
 
 		msg.addByte(itemsToSend);
 		for (auto it = container->getItemList().begin() + firstIndex, end = it + itemsToSend; it != end; ++it) {
-			msg.addItem(*it);
+			msg.addItem(it->get());
 		}
 	} else {
 		msg.addByte(0x00);
@@ -2126,7 +2126,8 @@ void ProtocolGame::sendMarketEnter()
 		Container* container = containerList.front();
 		containerList.pop_front();
 
-		for (Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			Item* item = itemPtr.get();
 			Container* c = item->getContainer();
 			if (c && !c->empty()) {
 				containerList.push_front(c);
@@ -2373,7 +2374,8 @@ void ProtocolGame::sendTradeItemRequest(const std::string& traderName, const Ite
 			const Container* container = listContainer.front();
 			listContainer.pop_front();
 
-			for (Item* containerItem : container->getItemList()) {
+			for (const auto& containerItemPtr : container->getItemList()) {
+				Item* containerItem = containerItemPtr.get();
 				Container* tmpContainer = containerItem->getContainer();
 				if (tmpContainer) {
 					listContainer.push_back(tmpContainer);

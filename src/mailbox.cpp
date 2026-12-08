@@ -84,7 +84,8 @@ bool Mailbox::getReceiver(Item* item, std::string& name) const
 {
 	const Container* container = item->getContainer();
 	if (container) {
-		for (Item* containerItem : container->getItemList()) {
+		for (const auto& containerItemPtr : container->getItemList()) {
+			Item* containerItem = containerItemPtr.get();
 			if (containerItem->getID() == ITEM_LABEL && getReceiver(containerItem, name)) {
 				return true;
 			}

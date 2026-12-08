@@ -62,25 +62,27 @@ enum ZoneType_t
 	ZONE_NORMAL,
 };
 
-class TileItemVector : private ItemVector
+using OwnedItemVector = std::vector<std::shared_ptr<Item>>;
+
+class TileItemVector : private OwnedItemVector
 {
 public:
-	using ItemVector::at;
-	using ItemVector::begin;
-	using ItemVector::clear;
-	using ItemVector::const_iterator;
-	using ItemVector::const_reverse_iterator;
-	using ItemVector::empty;
-	using ItemVector::end;
-	using ItemVector::erase;
-	using ItemVector::insert;
-	using ItemVector::iterator;
-	using ItemVector::push_back;
-	using ItemVector::rbegin;
-	using ItemVector::rend;
-	using ItemVector::reverse_iterator;
-	using ItemVector::size;
-	using ItemVector::value_type;
+	using OwnedItemVector::at;
+	using OwnedItemVector::begin;
+	using OwnedItemVector::clear;
+	using OwnedItemVector::const_iterator;
+	using OwnedItemVector::const_reverse_iterator;
+	using OwnedItemVector::empty;
+	using OwnedItemVector::end;
+	using OwnedItemVector::erase;
+	using OwnedItemVector::insert;
+	using OwnedItemVector::iterator;
+	using OwnedItemVector::push_back;
+	using OwnedItemVector::rbegin;
+	using OwnedItemVector::rend;
+	using OwnedItemVector::reverse_iterator;
+	using OwnedItemVector::size;
+	using OwnedItemVector::value_type;
 
 	iterator getBeginDownItem() { return begin(); }
 	const_iterator getBeginDownItem() const { return begin(); }
@@ -98,14 +100,14 @@ public:
 		if (getTopItemCount() == 0) {
 			return nullptr;
 		}
-		return *(getEndTopItem() - 1);
+		return (getEndTopItem() - 1)->get();
 	}
 	inline Item* getTopDownItem() const
 	{
 		if (downItemCount == 0) {
 			return nullptr;
 		}
-		return *getBeginDownItem();
+		return getBeginDownItem()->get();
 	}
 	void addDownItemCount(int16_t count) { downItemCount += count; }
 
@@ -120,7 +122,7 @@ class Tile : virtual public Thing
 public:
 	static Tile& nullptr_tile;
 	Tile(uint16_t x, uint16_t y, uint8_t z) : tilePos(x, y, z) {}
-	virtual ~Tile() { delete ground; };
+	virtual ~Tile() = default;
 
 	// non-copyable
 	Tile(const Tile&) = delete;
@@ -240,8 +242,8 @@ public:
 
 	Item* getUseItem(int32_t index) const;
 
-	Item* getGround() const { return ground; }
-	void setGround(Item* item) { ground = item; }
+	Item* getGround() const { return ground.get(); }
+	void setGround(Item* item) { ground = item ? item->shared_from_this() : nullptr; }
 
 private:
 	void onAddTileItem(Item* item);
@@ -251,7 +253,7 @@ private:
 	void setTileFlags(const Item* item);
 	void resetTileFlags(const Item* item);
 
-	Item* ground = nullptr;
+	std::shared_ptr<Item> ground;
 	Position tilePos;
 	uint32_t flags = 0;
 };
@@ -266,12 +268,6 @@ class DynamicTile : public Tile
 
 public:
 	DynamicTile(uint16_t x, uint16_t y, uint8_t z) : Tile(x, y, z) {}
-	~DynamicTile()
-	{
-		for (Item* item : items) {
-			item->decrementReferenceCounter();
-		}
-	}
 
 	// non-copyable
 	DynamicTile(const DynamicTile&) = delete;
@@ -295,14 +291,6 @@ class StaticTile final : public Tile
 
 public:
 	StaticTile(uint16_t x, uint16_t y, uint8_t z) : Tile(x, y, z) {}
-	~StaticTile()
-	{
-		if (items) {
-			for (Item* item : *items) {
-				item->decrementReferenceCounter();
-			}
-		}
-	}
 
 	// non-copyable
 	StaticTile(const StaticTile&) = delete;

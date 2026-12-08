@@ -173,11 +173,13 @@ bool IOMapSerialize::sendHouseItemsToOwner(uint32_t houseId, uint32_t ownerId, u
 
 	// same selection as House::transferToDepot
 	ItemList moveItemList;
-	for (Item* item : holder.getItemList()) {
+	for (const auto& itemPtr : holder.getItemList()) {
+		Item* item = itemPtr.get();
 		if (item->isPickupable()) {
 			moveItemList.push_back(item);
 		} else if (const Container* container = item->getContainer()) {
-			for (Item* containerItem : container->getItemList()) {
+			for (const auto& containerItemPtr : container->getItemList()) {
+				Item* containerItem = containerItemPtr.get();
 				moveItemList.push_back(containerItem);
 			}
 		}
@@ -236,7 +238,6 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 			if (item->unserializeAttr(propStream)) {
 				Container* container = item->getContainer();
 				if (container && !loadContainer(propStream, container)) {
-					delete item;
 					return false;
 				}
 
@@ -244,7 +245,6 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 				item->startDecaying();
 			} else {
 				std::cout << "WARNING: Unserialization error in IOMapSerialize::loadItem()" << id << std::endl;
-				delete item;
 				return false;
 			}
 		}
@@ -252,7 +252,8 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 		// Stationary items like doors/beds/blackboards/bookcases
 		Item* item = nullptr;
 		if (const TileItemVector* items = tile->getItemList()) {
-			for (Item* findItem : *items) {
+			for (const auto& findItemPtr : *items) {
+				Item* findItem = findItemPtr.get();
 				if (findItem->getID() == id) {
 					item = findItem;
 					break;
@@ -312,7 +313,7 @@ void IOMapSerialize::saveItem(PropWriteStream& stream, const Item* item)
 		stream.write<uint8_t>(ATTR_CONTAINER_ITEMS);
 		stream.write<uint32_t>(container->size());
 		for (auto it = container->getReversedItems(), end = container->getReversedEnd(); it != end; ++it) {
-			saveItem(stream, *it);
+			saveItem(stream, it->get());
 		}
 	}
 
@@ -331,7 +332,8 @@ void IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 	// their order.
 	std::vector<Item*> items;
 	std::vector<Item*> downItems;
-	for (Item* item : *tileItems) {
+	for (const auto& itemPtr : *tileItems) {
+		Item* item = itemPtr.get();
 		const ItemType& it = Item::items[item->getID()];
 
 		// Note that these are NEGATED, ie. these are the items that will be saved.
@@ -459,7 +461,8 @@ bool IOMapSerialize::saveHouseInfo()
 			listText.clear();
 		}
 
-		for (Door* door : house->getDoors()) {
+		for (const auto& doorPtr : house->getDoors()) {
+			Door* door = doorPtr.get();
 			if (door->getAccessList(listText) && !listText.empty()) {
 				if (!stmt.addRow(fmt::format("{:d}, {:d}, {:s}", house->getId(), door->getDoorId(),
 				                             db.escapeString(listText)))) {
