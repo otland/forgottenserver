@@ -68,8 +68,10 @@ houseDoorShowPrice = true
 onlyInvitedCanMoveHouseItems = true
 
 -- Item Usage
+-- NOTE: allowAddingItemsToCorpses lets players move items into corpses and the containers inside them
 timeBetweenActions = 200
 timeBetweenExActions = 1000
+allowAddingItemsToCorpses = false
 
 -- Map
 -- NOTE: set mapName WITHOUT .otbm at the end

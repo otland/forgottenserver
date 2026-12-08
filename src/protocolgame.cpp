@@ -1945,8 +1945,10 @@ void ProtocolGame::sendContainer(uint8_t cid, const Container* container, uint16
 
 	msg.addByte(container->capacity());
 	msg.addByte(container->hasContainerParent() ? 0x01 : 0x00);
-	msg.addByte(0x00);                                     // show search icon (boolean)
-	msg.addByte(container->isUnlocked() ? 0x01 : 0x00);    // Drag and drop
+	msg.addByte(0x00); // show search icon (boolean)
+	const bool canAddItems = container->isUnlocked() &&
+	                         (!container->isInCorpse() || getBoolean(ConfigManager::ALLOW_ADDING_ITEMS_TO_CORPSES));
+	msg.addByte(canAddItems ? 0x01 : 0x00);                // Drag and drop
 	msg.addByte(container->hasPagination() ? 0x01 : 0x00); // Pagination
 
 	uint32_t containerSize = container->size();

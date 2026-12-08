@@ -239,6 +239,20 @@ void Container::onRemoveContainerItem(uint32_t index, Item* item)
 	}
 }
 
+bool Container::isInCorpse() const
+{
+	for (const Container* container = this; container;) {
+		if (Item::items[container->getID()].corpseType != RACE_NONE) {
+			return true;
+		}
+
+		const Thing* parent = container->getParent();
+		const Item* parentItem = parent ? parent->getItem() : nullptr;
+		container = parentItem ? parentItem->getContainer() : nullptr;
+	}
+	return false;
+}
+
 ReturnValue Container::queryAdd(int32_t index, const Thing& thing, uint32_t count, uint32_t flags,
                                 Creature* actor /* = nullptr*/) const
 {
@@ -264,6 +278,11 @@ ReturnValue Container::queryAdd(int32_t index, const Thing& thing, uint32_t coun
 
 	if (item == this) {
 		return RETURNVALUE_THISISIMPOSSIBLE;
+	}
+
+	// players can take loot out of a corpse, but not put items into it
+	if (actor && actor->getPlayer() && isInCorpse() && !getBoolean(ConfigManager::ALLOW_ADDING_ITEMS_TO_CORPSES)) {
+		return RETURNVALUE_NOTPOSSIBLE;
 	}
 
 	// quiver: allow ammo only
