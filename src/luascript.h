@@ -764,6 +764,7 @@ private:
 	static int luaPlayerPopupFYI(lua_State* L);
 
 	static int luaPlayerIsPzLocked(lua_State* L);
+	static int luaPlayerSetPzLocked(lua_State* L);
 
 	static int luaPlayerGetClient(lua_State* L);
 

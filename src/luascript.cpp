@@ -2875,6 +2875,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "popupFYI", LuaScriptInterface::luaPlayerPopupFYI);
 
 	registerMethod(L, "Player", "isPzLocked", LuaScriptInterface::luaPlayerIsPzLocked);
+	registerMethod(L, "Player", "setPzLocked", LuaScriptInterface::luaPlayerSetPzLocked);
 
 	registerMethod(L, "Player", "getClient", LuaScriptInterface::luaPlayerGetClient);
 
@@ -10951,6 +10952,19 @@ int LuaScriptInterface::luaPlayerIsPzLocked(lua_State* L)
 	Player* player = tfs::lua::getUserdata<Player>(L, 1);
 	if (player) {
 		tfs::lua::pushBoolean(L, player->isPzLocked());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetPzLocked(lua_State* L)
+{
+	// player:setPzLocked(locked)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setPzLocked(tfs::lua::getBoolean(L, 2));
+		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
 	}
