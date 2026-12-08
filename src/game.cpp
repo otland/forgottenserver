@@ -544,8 +544,6 @@ bool Game::removeCreature(Creature* creature, bool isLogout /* = true*/)
 		return false;
 	}
 
-	creature->releaseFollowers();
-
 	Tile* tile = creature->getTile();
 
 	std::vector<int32_t> oldStackPosVector;
@@ -585,6 +583,8 @@ bool Game::removeCreature(Creature* creature, bool isLogout /* = true*/)
 
 	creature->removeList();
 	creature->setRemoved();
+	creature->releaseFollowers();
+	creature->stopFollowing();
 	ReleaseCreature(creature);
 
 	removeCreatureCheck(creature);
@@ -1219,17 +1219,17 @@ ReturnValue Game::internalMoveItem(Thing* fromThing, Thing* toThing, int32_t ind
 					moveItem = nullptr;
 				}
 			}
-		} else {
-			int32_t newCount = moveCount - allowedCount;
-			if (newCount != item->getItemCount() && newCount > 0) {
-				// we get part of the source, clone the item and remove moved count from source
-				moveItem = item->clone();
-				moveItem->setItemCount(newCount);
+		}
 
-				if (item->isRemoved()) {
-					ReleaseItem(item);
-				}
-			}
+		if (moveItem && moveCount > 0 && moveCount != item->getItemCount()) {
+			// we get part of the source, clone the item and remove moved count from source
+			moveItem = item->clone();
+			moveItem->setItemCount(moveCount);
+		}
+
+		// the source stack was merged into the destination completely, nothing holds it anymore
+		if (!moveItem && !item->hasParent()) {
+			ReleaseItem(item);
 		}
 	}
 

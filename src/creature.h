@@ -215,6 +215,7 @@ public:
 	void removeFollower(Creature* creature);
 	void removeFollowers();
 	void releaseFollowers();
+	void stopFollowing();
 
 	// Pathfinding events
 	void updateFollowersPaths();
