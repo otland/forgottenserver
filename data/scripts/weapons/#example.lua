@@ -61,7 +61,7 @@ arbalest:range(6)
 arbalest:attack(2)
 arbalest:hitChance(2)
 arbalest:level(75)
-arbalest:wieldedUnproperly(true)
+arbalest:wieldUnproperly(true)
 arbalest:register()
 
 --[[

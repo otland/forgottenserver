@@ -81,6 +81,8 @@ configManager = {}
 ---@field getMounts fun(): table
 ---@field getVocations fun(): table
 ---@field getGameState fun(): string
+---@field getRuneSpells fun(): Spell[]
+---@field getInstantSpells fun(): Spell[]
 ---@field setGameState fun(state: string): boolean
 ---@field getWorldType fun(): string
 ---@field setWorldType fun(type: string): boolean
@@ -201,6 +203,7 @@ ModalWindow = {}
 ---@field __eq fun(self: Item, other: Item): boolean
 ---@field isItem fun(self: Item): boolean
 ---@field getParent fun(self: Item): Item
+---@field hasParent fun(self: Item): boolean
 ---@field getTopParent fun(self: Item): Item
 ---@field getId fun(self: Item): number
 ---@field clone fun(self: Item): Item
@@ -249,6 +252,7 @@ Item = {}
 ---@field getItems fun(self: Container): table
 ---@field getItemCountById fun(self: Container, itemId: number, subType: number): number
 ---@field getItem fun(self: Container, index: number): Item
+---@field getItemHoldingCount fun(self: Container): number
 ---@field hasItem fun(self: Container, itemId: number, subType: number): boolean
 ---@field addItem fun(self: Container, itemId: number, count: number): Item
 ---@field addItemEx fun(self: Container, item: Item): boolean
@@ -286,6 +290,7 @@ Podium = {}
 ---@field canSeeGhostMode fun(self: Creature): boolean
 ---@field canSeeInvisibility fun(self: Creature): boolean
 ---@field getParent fun(self: Creature): Creature
+---@field hasParent fun(self: Creature): boolean
 ---@field getId fun(self: Creature): number
 ---@field getName fun(self: Creature): string
 ---@field getTarget fun(self: Creature): Creature
@@ -424,6 +429,7 @@ Creature = {}
 ---@field sendPrivateMessage fun(self: Player, receiver: Player, message: string)
 ---@field channelSay fun(self: Player, channelId: number, message: string)
 ---@field openChannel fun(self: Player, channelId: number)
+---@field leaveChannel fun(self: Player, channelId: number): boolean
 ---@field getSlotItem fun(self: Player, slot: number): Item
 ---@field getParty fun(self: Player): Party
 ---@field addOutfit fun(self: Player, outfitId: number)
@@ -456,12 +462,15 @@ Creature = {}
 ---@field getClient fun(self: Player): table
 ---@field getHouse fun(self: Player): House
 ---@field sendHouseWindow fun(self: Player, houseId: number)
+---@field sendResourceBalance fun(self: Player, resource: number, amount: number): boolean
+---@field sendEnterMarket fun(self: Player): boolean
 ---@field setEditHouse fun(self: Player, houseId: number, editMode: boolean)
 ---@field setGhostMode fun(self: Player, active: boolean)
 ---@field getContainerId fun(self: Player, index: number): number
 ---@field getContainerById fun(self: Player, containerId: number): Container
 ---@field getContainerIndex fun(self: Player, containerId: number): number
 ---@field getInstantSpells fun(self: Player): table
+---@field getRuneSpells fun(self: Player): Spell[]
 ---@field canCast fun(self: Player, spellId: number): boolean
 ---@field hasChaseMode fun(self: Player): boolean
 ---@field hasSecureMode fun(self: Player): boolean
@@ -519,6 +528,10 @@ Monster = {}
 ---@field getSpeechBubble fun(self: Npc): number
 ---@field setSpeechBubble fun(self: Npc, bubbleType: number)
 ---@field getSpectators fun(self: Npc, centerPos: Position, rangeX: number, rangeY: number, multifloor: boolean): table
+---@field getParameter fun(self: Npc, key: string): string?
+---@field setFocus fun(self: Npc, creature: Creature): boolean
+---@field openShopWindow fun(self: Npc, cid: number|Player, items: table, buyCallback?: function, sellCallback?: function): boolean
+---@field closeShopWindow fun(self: Npc, player: Player): boolean
 Npc = {}
 
 ---@class Guild
@@ -543,6 +556,7 @@ Guild = {}
 ---@field getAccess fun(self: Group): number
 ---@field getMaxDepotItems fun(self: Group): number
 ---@field getMaxVipEntries fun(self: Group): number
+---@field getMaxVipGroups fun(self: Group): number
 ---@field hasFlag fun(self: Group, flag: number): boolean
 Group = {}
 
@@ -971,6 +985,7 @@ CreatureEvent = {}
 ---@field onEquip fun(player:Player, item:Item, slot:integer, isCheck:boolean):boolean
 ---@field onDeEquip fun(player:Player, item:Item, slot:integer, isCheck:boolean):boolean
 ---@field onAddItem fun(moveItem:Item, tileItem:Item, pos:Position):boolean
+---@field onRemoveItem fun(moveItem:Item, tileItem:Item, pos:Position):boolean
 ---@operator call():MoveEvent
 MoveEvent = {}
 
@@ -986,6 +1001,7 @@ MoveEvent = {}
 ---@field onStartup fun():boolean
 ---@field onShutdown fun():boolean
 ---@field onRecord fun(current:integer, old:integer):boolean
+---@field onSave fun():boolean
 ---@field onThink fun(interval:integer):boolean
 ---@field onTime fun(interval:integer):boolean
 ---@operator call(string):GlobalEvent
@@ -996,7 +1012,8 @@ GlobalEvent = {}
 ---@field action fun(self:Weapon, callback:string):boolean
 ---@field register fun(self:Weapon):boolean
 ---@field onUseWeapon fun(player:Player, variant:Variant):boolean
----@field wieldedUnproperly fun(self:Weapon, bool:boolean):boolean
+---@field wieldUnproperly fun(self:Weapon, bool:boolean):boolean
+---@field premium fun(self:Weapon, bool:boolean):boolean
 ---@field level fun(self:Weapon, lvl:integer):boolean
 ---@field magicLevel fun(self:Weapon, lvl:integer):boolean
 ---@field mana fun(self:Weapon, mana:integer):boolean

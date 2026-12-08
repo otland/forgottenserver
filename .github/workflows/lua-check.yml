@@ -8,14 +8,20 @@ on:
 
     paths:
       - .github/workflows/lua-check.yml
+      - .github/scripts/check-lua-stubs.lua
       - config.lua.dist
       - "data/**.lua"
+      - src/luascript.cpp
+      - src/npc.cpp
 
   pull_request:
     paths:
       - .github/workflows/lua-check.yml
+      - .github/scripts/check-lua-stubs.lua
       - config.lua.dist
       - "data/**.lua"
+      - src/luascript.cpp
+      - src/npc.cpp
 
 jobs:
   luac:
@@ -37,6 +43,16 @@ jobs:
         run: |
           if command -v luajit >/dev/null; then lua=luajit; else lua=lua; fi
           find data/ config.lua.dist -name '*.lua*' -print0 | xargs -0 $lua .github/scripts/check-lua-syntax.lua
+
+  stubs:
+    name: Lua API stubs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leafo/gh-actions-lua@v13
+
+      - name: Check that every registered Lua method has a stub in data/cpplinter.lua
+        run: lua .github/scripts/check-lua-stubs.lua data/cpplinter.lua src/luascript.cpp src/npc.cpp
 
   lint:
     runs-on: ubuntu-latest
