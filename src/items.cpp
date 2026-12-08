@@ -331,7 +331,7 @@ bool Items::reload()
 constexpr auto OTBI = OTB::Identifier{{'O', 'T', 'B', 'I'}};
 
 bool Items::loadFromOtb(const std::string& file)
-{
+try {
 	OTB::Loader loader{file, OTBI};
 
 	auto& root = loader.parseTree();
@@ -575,6 +575,9 @@ bool Items::loadFromOtb(const std::string& file)
 
 	items.shrink_to_fit();
 	return true;
+} catch (const OTB::LoadError& err) {
+	std::cout << "[Error - Items::loadFromOtb] " << file << ": " << err.what() << std::endl;
+	return false;
 }
 
 bool Items::loadFromXml()
