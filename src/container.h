@@ -79,6 +79,9 @@ public:
 	uint32_t getWeight() const override final;
 
 	bool isUnlocked() const { return unlocked; }
+
+	/// Whether this container is a corpse or is inside one.
+	bool isInCorpse() const;
 	bool hasPagination() const { return pagination; }
 
 	virtual ReturnValue queryAdd(int32_t index, const Thing& thing, uint32_t count, uint32_t flags,

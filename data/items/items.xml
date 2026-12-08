@@ -5263,6 +5263,7 @@
 	<item id="2868" article="a" name="dead minotaur">
 		<attribute key="weight" value="67520" />
 		<attribute key="containerSize" value="30" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="0" />
 		<attribute key="duration" value="900" />
 	</item>
@@ -5284,6 +5285,7 @@
 	<item id="2873" article="a" name="dead minotaur">
 		<attribute key="weight" value="67520" />
 		<attribute key="containerSize" value="30" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="0" />
 		<attribute key="duration" value="900" />
 	</item>
@@ -5904,6 +5906,7 @@
 	<item id="2980" article="a" name="dead elf">
 		<attribute key="weight" value="100000" />
 		<attribute key="containerSize" value="32" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="2947" />
 		<attribute key="duration" value="600" />
 	</item>
@@ -6037,11 +6040,13 @@
 	</item>
 	<item id="3001" article="a" name="dead djinn">
 		<attribute key="containerSize" value="36" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3002" />
 		<attribute key="duration" value="600" />
 	</item>
 	<item id="3002" article="a" name="dead djinn">
 		<attribute key="containerSize" value="36" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="2991" />
 		<attribute key="duration" value="600" />
 	</item>
@@ -6526,6 +6531,7 @@
 	<item id="3085" article="a" name="dead rotworm">
 		<attribute key="weight" value="8000" />
 		<attribute key="containerSize" value="20" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="2825" />
 		<attribute key="duration" value="600" />
 	</item>
@@ -6567,12 +6573,14 @@
 	<item id="3091" article="a" name="dead minotaur">
 		<attribute key="weight" value="105000" />
 		<attribute key="containerSize" value="30" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3092" />
 		<attribute key="duration" value="300" />
 	</item>
 	<item id="3092" article="a" name="dead minotaur">
 		<attribute key="weight" value="85000" />
 		<attribute key="containerSize" value="30" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3093" />
 		<attribute key="duration" value="300" />
 	</item>
@@ -6597,12 +6605,14 @@
 	<item id="3096" article="a" name="dead deer">
 		<attribute key="weight" value="24000" />
 		<attribute key="containerSize" value="5" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3097" />
 		<attribute key="duration" value="600" />
 	</item>
 	<item id="3097" article="a" name="dead deer">
 		<attribute key="weight" value="21000" />
 		<attribute key="containerSize" value="5" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3098" />
 		<attribute key="duration" value="600" />
 	</item>
@@ -6666,11 +6676,13 @@
 	</item>
 	<item id="3110" article="a" name="dead bear">
 		<attribute key="containerSize" value="20" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3111" />
 		<attribute key="duration" value="600" />
 	</item>
 	<item id="3111" article="a" name="dead bear">
 		<attribute key="containerSize" value="20" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="3112" />
 		<attribute key="duration" value="600" />
 	</item>
@@ -8917,6 +8929,7 @@
 	</item>
 	<item id="5535" article="a" name="dead quara predator">
 		<attribute key="containerSize" value="30" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="5536" />
 		<attribute key="duration" value="900" />
 	</item>
@@ -11053,6 +11066,7 @@
 	</item>
 	<item id="6337" article="a" name="dead juggernaut">
 		<attribute key="containerSize" value="40" />
+		<attribute key="corpseType" value="blood" />
 		<attribute key="decayTo" value="6338" />
 		<attribute key="duration" value="900" />
 	</item>
