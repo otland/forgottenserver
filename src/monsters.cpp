@@ -572,7 +572,7 @@ bool Monsters::deserializeSpell(MonsterSpell* spell, spellBlock_t& sb, const std
 	if (spell->range > std::max<uint8_t>(Map::maxClientViewportX + 1, Map::maxClientViewportY + 1)) {
 		spell->range = std::max<uint8_t>(Map::maxClientViewportX + 1, Map::maxClientViewportY + 1);
 		std::cout << "[Warning - Monsters::deserializeSpell] - " << description << " - spell range exceeds limit of "
-		          << spell->range << std::endl;
+		          << static_cast<uint32_t>(spell->range) << std::endl;
 	}
 	sb.range = spell->range;
 
