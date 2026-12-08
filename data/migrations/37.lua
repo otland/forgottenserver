@@ -23,20 +23,14 @@ function onUpdateDatabase()
 		) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 	]])
 
-	local resultId = db.storeQuery("SELECT `id` FROM `accounts`")
-	if resultId ~= false then
-		local values = {}
-		repeat
-			local accountId = result.getNumber(resultId, "id")
-			values[#values + 1] = string.format("(%d, 1, 'Enemies', 0), (%d, 2, 'Friends', 0), (%d, 3, 'Trading Partners', 0)", accountId, accountId, accountId)
-		until not result.next(resultId)
-		result.free(resultId)
+	-- one statement on the server, the number of accounts does not matter for the size of the query
+	db.query([[
+		INSERT IGNORE INTO `account_vipgroups` (`account_id`, `id`, `name`, `editable`)
+		SELECT `a`.`id`, `g`.`id`, `g`.`name`, 0 FROM `accounts` AS `a`
+		CROSS JOIN (SELECT 1 AS `id`, 'Enemies' AS `name` UNION ALL SELECT 2, 'Friends' UNION ALL SELECT 3, 'Trading Partners') AS `g`
+	]])
 
-		if #values > 0 then
-			db.query("INSERT INTO `account_vipgroups` (`account_id`, `id`, `name`, `editable`) VALUES " .. table.concat(values, ","))
-		end
-	end
-
+	db.query("DROP TRIGGER IF EXISTS `oncreate_accounts`")
 	db.query([[
 		CREATE TRIGGER `oncreate_accounts` AFTER INSERT ON `accounts`
 		FOR EACH ROW BEGIN
