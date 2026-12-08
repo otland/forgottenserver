@@ -506,6 +506,15 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 	}
 
 	for (auto& it : openContainersList) {
+		const Thing* owner = it.second;
+		while (owner && owner != player) {
+			owner = owner->getParent();
+		}
+		if (!owner) {
+			// the bag it was in could not be loaded, so the player does not have it
+			continue;
+		}
+
 		player->addContainer(it.first - 1, it.second);
 		player->onSendContainer(it.second);
 	}

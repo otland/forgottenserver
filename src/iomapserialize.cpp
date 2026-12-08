@@ -280,7 +280,7 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 			}
 		} else {
 			// The map changed since the last save, just read the attributes
-			std::unique_ptr<Item> dummy(Item::CreateItem(id));
+			Item* dummy = Item::CreateItem(id); // never placed, so it is released with the other new items
 			if (dummy) {
 				dummy->unserializeAttr(propStream);
 				Container* container = dummy->getContainer();
@@ -288,7 +288,7 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Thing* parent)
 					if (!loadContainer(propStream, container)) {
 						return false;
 					}
-				} else if (BedItem* bedItem = dynamic_cast<BedItem*>(dummy.get())) {
+				} else if (BedItem* bedItem = dynamic_cast<BedItem*>(dummy)) {
 					uint32_t sleeperGUID = bedItem->getSleeper();
 					if (sleeperGUID != 0) {
 						g_game.removeBedSleeper(sleeperGUID);
