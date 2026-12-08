@@ -733,8 +733,12 @@ void Creature::setAttackedCreature(Creature* creature)
 		return;
 	}
 
+	Creature* oldAttackedCreature = attackedCreature;
 	attackedCreature = creature;
 	creature->addFollower(this);
+	if (oldAttackedCreature && oldAttackedCreature != followCreature) {
+		oldAttackedCreature->removeFollower(this);
+	}
 	onAttackedCreature(attackedCreature);
 	attackedCreature->onAttacked();
 	forceUpdatePath();
@@ -746,7 +750,11 @@ void Creature::setAttackedCreature(Creature* creature)
 
 void Creature::removeAttackedCreature()
 {
+	Creature* oldAttackedCreature = attackedCreature;
 	attackedCreature = nullptr;
+	if (oldAttackedCreature && oldAttackedCreature != followCreature) {
+		oldAttackedCreature->removeFollower(this);
+	}
 
 	for (Creature* summon : summons) {
 		summon->removeAttackedCreature();
@@ -782,8 +790,12 @@ void Creature::setFollowCreature(Creature* creature)
 		return;
 	}
 
+	Creature* oldFollowCreature = followCreature;
 	followCreature = creature;
 	creature->addFollower(this);
+	if (oldFollowCreature && oldFollowCreature != attackedCreature) {
+		oldFollowCreature->removeFollower(this);
+	}
 	hasFollowPath = false;
 	onFollowCreature(creature);
 	forceUpdatePath();
@@ -791,7 +803,11 @@ void Creature::setFollowCreature(Creature* creature)
 
 void Creature::removeFollowCreature()
 {
+	Creature* oldFollowCreature = followCreature;
 	followCreature = nullptr;
+	if (oldFollowCreature && oldFollowCreature != attackedCreature) {
+		oldFollowCreature->removeFollower(this);
+	}
 	onUnfollowCreature();
 }
 
@@ -823,6 +839,11 @@ bool Creature::isFollower(const Creature* creature)
 
 void Creature::addFollower(Creature* creature)
 {
+	// a removed creature never leaves the list again, see stopFollowing
+	if (isRemoved() || creature->isRemoved()) {
+		return;
+	}
+
 	if (!isFollower(creature)) {
 		followers.push_back(creature);
 		creature->incrementReferenceCounter();
@@ -861,6 +882,24 @@ void Creature::releaseFollowers()
 {
 	for (const auto& follower : followers) {
 		follower->decrementReferenceCounter();
+	}
+	followers.clear();
+}
+
+void Creature::stopFollowing()
+{
+	// the creatures we attack or follow hold a reference to us in their followers, give it back
+	Creature* oldAttackedCreature = attackedCreature;
+	Creature* oldFollowCreature = followCreature;
+	attackedCreature = nullptr;
+	followCreature = nullptr;
+
+	if (oldAttackedCreature) {
+		oldAttackedCreature->removeFollower(this);
+	}
+
+	if (oldFollowCreature && oldFollowCreature != oldAttackedCreature) {
+		oldFollowCreature->removeFollower(this);
 	}
 }
 
