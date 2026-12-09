@@ -155,6 +155,9 @@ std::string Database::escapeBlob(const char* s, uint32_t length) const
 	escaped.push_back('\'');
 
 	if (length != 0) {
+		// another thread may be reconnecting
+		std::lock_guard<std::recursive_mutex> lockGuard(databaseLock);
+
 		char* output = new char[maxLength];
 		mysql_real_escape_string(handle, output, s, length);
 		escaped.append(output);
