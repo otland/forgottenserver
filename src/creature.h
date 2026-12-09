@@ -9,6 +9,7 @@
 #include "enums.h"
 #include "map.h"
 #include "position.h"
+#include "scripthandle.h"
 #include "tile.h"
 
 class Condition;
@@ -91,6 +92,8 @@ public:
 	// non-copyable
 	Creature(const Creature&) = delete;
 	Creature& operator=(const Creature&) = delete;
+
+	tfs::lua::ScriptReference getScriptReference() const { return scriptHandle.getReference(); }
 
 	Creature* getCreature() override final { return this; }
 	const Creature* getCreature() const override final { return this; }
@@ -383,6 +386,7 @@ protected:
 
 	std::list<std::shared_ptr<Creature>> summons;
 	CreatureEventList eventsList;
+	tfs::lua::ScriptHandle scriptHandle;
 	ConditionList conditions;
 	CreatureIconHashMap creatureIcons;
 

@@ -6,6 +6,7 @@
 
 #include "items.h"
 #include "luascript.h"
+#include "scripthandle.h"
 #include "thing.h"
 
 class BedItem;
@@ -504,6 +505,8 @@ public:
 
 	virtual ~Item() = default;
 
+	tfs::lua::ScriptReference getScriptReference() const { return scriptHandle.getReference(); }
+
 	// non-assignable
 	Item& operator=(const Item&) = delete;
 
@@ -932,6 +935,7 @@ private:
 	uint8_t count = 1; // number of stacked items
 
 	bool loadedFromMap = false;
+	tfs::lua::ScriptHandle scriptHandle;
 
 	// Don't add variables here, use the ItemAttribute class.
 };

@@ -7,6 +7,11 @@
 #include "database.h"
 #include "enums.h"
 #include "position.h"
+#include "scripthandle.h"
+
+#if LUA_VERSION_NUM < 502
+#define lua_rawlen lua_objlen
+#endif
 
 #if LUA_VERSION_NUM >= 502
 #ifndef LUA_COMPAT_ALL
@@ -1437,11 +1442,42 @@ std::string popString(lua_State* L);
 int32_t popCallback(lua_State* L);
 
 // Userdata
+// A creature or an item is pushed as its pointer followed by a weak reference to it. getUserdata answers nullptr once
+// the object is gone, so a script that kept the userdata cannot reach freed memory. Everything else is pushed as the
+// pointer alone; the size of the userdata tells the two apart.
+struct WeakUserdata
+{
+	void* pointer; // has to stay first, the userdata is read as a T** everywhere
+	ScriptReference reference;
+};
+static_assert(std::is_trivially_destructible_v<WeakUserdata>);
+static_assert(sizeof(WeakUserdata) != sizeof(void*) && sizeof(WeakUserdata) != sizeof(std::shared_ptr<void>));
+
+void pushWeakUserdata(lua_State* L, void* pointer, ScriptReference reference);
+void setWeakUserdata(lua_State* L, int32_t arg, void* pointer, ScriptReference reference);
+bool isUserdataAlive(lua_State* L, int32_t arg);
+
 template <class T>
 void pushUserdata(lua_State* L, T* value)
 {
+	static_assert(requires { sizeof(T); }, "pushUserdata needs the complete type to tell how to push it");
+
+	if constexpr (requires { value->getScriptReference(); }) {
+		if (value) {
+			pushWeakUserdata(L, const_cast<std::remove_const_t<T>*>(value), value->getScriptReference());
+			return;
+		}
+	}
+
 	T** userdata = static_cast<T**>(lua_newuserdata(L, sizeof(T*)));
 	*userdata = value;
+}
+
+// Points an existing creature or item userdata at another object, or at none.
+template <class T>
+void setUserdata(lua_State* L, int32_t arg, T* value)
+{
+	setWeakUserdata(L, arg, value, value ? value->getScriptReference() : ScriptReference{});
 }
 
 // Metatables
@@ -1500,7 +1536,7 @@ template <class T>
 T* getUserdata(lua_State* L, int32_t arg)
 {
 	T** userdata = getRawUserdata<T>(L, arg);
-	if (!userdata) {
+	if (!userdata || !isUserdataAlive(L, arg)) {
 		return nullptr;
 	}
 	return *userdata;

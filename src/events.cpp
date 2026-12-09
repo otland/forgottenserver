@@ -6,6 +6,8 @@
 #include "events.h"
 
 #include "item.h"
+#include "monster.h"
+#include "party.h"
 #include "player.h"
 
 namespace {
