@@ -60,11 +60,15 @@ Player::~Player()
 			// remove chest from depot locker, because of possible double free when shared_ptr decides to free up the
 			// resource
 			parent->internalRemoveThing(depot.get());
+			depot->setParent(nullptr);
 		}
 	}
 
 	if (depotLocker) {
 		depotLocker->removeInbox(inbox.get());
+		if (inbox) {
+			inbox->setParent(nullptr);
+		}
 	}
 
 	storeInbox->setParent(nullptr);
