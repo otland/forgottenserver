@@ -594,8 +594,6 @@ void Combat::combatTileEffects(const SpectatorVec& spectators, Creature* caster,
 			ReturnValue ret = g_game.internalAddItem(tile, item);
 			if (ret == RETURNVALUE_NOERROR) {
 				g_game.startDecay(item);
-			} else {
-				delete item;
 			}
 		}
 	}

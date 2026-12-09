@@ -25,10 +25,11 @@ Container::Container(Tile* tile) : Container(ITEM_BROWSEFIELD, 30, false, true)
 {
 	TileItemVector* itemVector = tile->getItemList();
 	if (itemVector) {
-		for (Item* item : *itemVector) {
+		for (const auto& itemPtr : *itemVector) {
+			Item* item = itemPtr.get();
 			if ((item->getContainer() || item->hasProperty(CONST_PROP_MOVEABLE)) &&
 			    !item->hasAttribute(ITEM_ATTRIBUTE_UNIQUEID)) {
-				itemlist.push_front(item);
+				itemlist.push_front(item->shared_from_this());
 				item->setParent(this);
 			}
 		}
@@ -43,13 +44,13 @@ Container::~Container()
 		g_game.browseFields.erase(getTile());
 
 		const auto parent = getParent();
-		for (Item* item : itemlist) {
+		for (const auto& itemPtr : itemlist) {
+			Item* item = itemPtr.get();
 			item->setParent(parent);
 		}
 	} else {
-		for (Item* item : itemlist) {
+		for (const auto& item : itemlist) {
 			item->setParent(nullptr);
-			item->decrementReferenceCounter();
 		}
 	}
 }
@@ -61,7 +62,8 @@ Item* Container::clone() const
 		return nullptr;
 	}
 
-	for (Item* item : itemlist) {
+	for (const auto& itemPtr : itemlist) {
+		Item* item = itemPtr.get();
 		clone->addItem(item->clone());
 	}
 	clone->totalWeight = totalWeight;
@@ -94,7 +96,7 @@ void Container::addItem(Item* item)
 		return;
 	}
 
-	itemlist.push_back(item);
+	itemlist.push_back(item->shared_from_this());
 	item->setParent(this);
 }
 
@@ -163,7 +165,7 @@ Item* Container::getItemByIndex(size_t index) const
 	if (index >= size()) {
 		return nullptr;
 	}
-	return itemlist[index];
+	return itemlist[index].get();
 }
 
 uint32_t Container::getItemHoldingCount() const
@@ -372,7 +374,8 @@ ReturnValue Container::queryMaxCount(int32_t index, const Thing& thing, uint32_t
 		if (index == INDEX_WHEREEVER) {
 			// Iterate through every item and check how much free stackable slots there is.
 			uint32_t slotIndex = 0;
-			for (Item* containerItem : itemlist) {
+			for (const auto& containerItemPtr : itemlist) {
+				Item* containerItem = containerItemPtr.get();
 				if (containerItem != item && containerItem->equals(item) &&
 				    containerItem->getItemCount() < ITEM_STACK_SIZE) {
 					if (queryAdd(slotIndex++, *item, count, flags) == RETURNVALUE_NOERROR) {
@@ -495,7 +498,8 @@ Thing* Container::queryDestination(int32_t& index, const Thing& thing, Item** de
 
 		// try find a suitable item to stack with
 		uint32_t n = 0;
-		for (Item* listItem : itemlist) {
+		for (const auto& listItemPtr : itemlist) {
+			Item* listItem = listItemPtr.get();
 			if (listItem != item && listItem->equals(item) && listItem->getItemCount() < ITEM_STACK_SIZE) {
 				*destItem = listItem;
 				index = n;
@@ -519,7 +523,7 @@ void Container::addThing(int32_t index, Thing* thing)
 	}
 
 	item->setParent(this);
-	itemlist.push_front(item);
+	itemlist.push_front(item->shared_from_this());
 	updateItemWeight(item->getWeight());
 	ammoCount += item->getItemCount();
 
@@ -585,7 +589,9 @@ void Container::replaceThing(uint32_t index, Thing* thing)
 
 	ammoCount -= replacedItem->getItemCount();
 
-	itemlist[index] = item;
+	// the replaced item is still used by the caller, keep it until the end of the cycle
+	g_game.ReleaseItem(replacedItem);
+	itemlist[index] = item->shared_from_this();
 	item->setParent(this);
 	updateItemWeight(-static_cast<int32_t>(replacedItem->getWeight()) + item->getWeight());
 
@@ -638,6 +644,8 @@ void Container::removeThing(Thing* thing, uint32_t count)
 			onRemoveContainerItem(index, item);
 		}
 
+		// the container lets go of the item, keep it until the end of the cycle
+		g_game.ReleaseItem(item);
 		item->setParent(nullptr);
 		itemlist.erase(itemlist.begin() + index);
 	}
@@ -646,7 +654,8 @@ void Container::removeThing(Thing* thing, uint32_t count)
 int32_t Container::getThingIndex(const Thing* thing) const
 {
 	int32_t index = 0;
-	for (Item* item : itemlist) {
+	for (const auto& itemPtr : itemlist) {
+		Item* item = itemPtr.get();
 		if (item == thing) {
 			return index;
 		}
@@ -658,7 +667,8 @@ int32_t Container::getThingIndex(const Thing* thing) const
 uint32_t Container::getItemTypeCount(uint16_t itemId, int32_t subType /* = -1*/) const
 {
 	uint32_t count = 0;
-	for (Item* item : itemlist) {
+	for (const auto& itemPtr : itemlist) {
+		Item* item = itemPtr.get();
 		if (item->getID() == itemId) {
 			count += countByType(item, subType);
 		}
@@ -668,7 +678,8 @@ uint32_t Container::getItemTypeCount(uint16_t itemId, int32_t subType /* = -1*/)
 
 std::map<uint32_t, uint32_t>& Container::getAllItemTypeCount(std::map<uint32_t, uint32_t>& countMap) const
 {
-	for (Item* item : itemlist) {
+	for (const auto& itemPtr : itemlist) {
+		Item* item = itemPtr.get();
 		countMap[item->getID()] += item->getItemCount();
 	}
 	return countMap;
@@ -682,7 +693,8 @@ ItemVector Container::getItems(bool recursive /*= false*/)
 			containerItems.push_back(*it);
 		}
 	} else {
-		for (Item* item : itemlist) {
+		for (const auto& itemPtr : itemlist) {
+			Item* item = itemPtr.get();
 			containerItems.push_back(item);
 		}
 	}
@@ -729,10 +741,12 @@ void Container::postRemoveNotification(Thing* thing, const Thing* newParent, int
 
 void Container::internalRemoveThing(Thing* thing)
 {
-	auto cit = std::find(itemlist.begin(), itemlist.end(), thing);
+	auto cit = std::find_if(itemlist.begin(), itemlist.end(), [thing](const auto& it) { return it.get() == thing; });
 	if (cit == itemlist.end()) {
 		return;
 	}
+
+	g_game.ReleaseItem(*cit);
 	itemlist.erase(cit);
 }
 
@@ -744,7 +758,7 @@ void Container::internalAddThing(uint32_t, Thing* thing)
 	}
 
 	item->setParent(this);
-	itemlist.push_front(item);
+	itemlist.push_front(item->shared_from_this());
 	updateItemWeight(item->getWeight());
 	ammoCount += item->getItemCount();
 }
@@ -753,7 +767,8 @@ void Container::startDecaying()
 {
 	Item::startDecaying();
 
-	for (Item* item : itemlist) {
+	for (const auto& itemPtr : itemlist) {
+		Item* item = itemPtr.get();
 		item->startDecaying();
 	}
 }
@@ -768,11 +783,11 @@ ContainerIterator Container::iterator() const
 	return cit;
 }
 
-Item* ContainerIterator::operator*() { return *cur; }
+Item* ContainerIterator::operator*() { return cur->get(); }
 
 void ContainerIterator::advance()
 {
-	if (Item* i = *cur) {
+	if (Item* i = cur->get()) {
 		if (Container* c = i->getContainer()) {
 			if (!c->empty()) {
 				over.push_back(c);

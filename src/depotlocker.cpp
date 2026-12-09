@@ -36,7 +36,7 @@ void DepotLocker::postRemoveNotification(Thing* thing, const Thing* newParent, i
 
 void DepotLocker::removeInbox(Inbox* inbox)
 {
-	auto cit = std::find(itemlist.begin(), itemlist.end(), inbox);
+	auto cit = std::find_if(itemlist.begin(), itemlist.end(), [inbox](const auto& it) { return it.get() == inbox; });
 	if (cit == itemlist.end()) {
 		return;
 	}

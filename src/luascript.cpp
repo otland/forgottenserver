@@ -287,15 +287,8 @@ void ScriptEnvironment::resetEnv()
 	localMap.clear();
 	tempResults.clear();
 
-	auto pair = tempItems.equal_range(this);
-	auto it = pair.first;
-	while (it != pair.second) {
-		Item* item = it->second;
-		if (item && !item->hasParent()) {
-			g_game.ReleaseItem(item);
-		}
-		it = tempItems.erase(it);
-	}
+	// an item that was not placed anywhere is destroyed at the end of the cycle
+	tempItems.erase(this);
 }
 
 bool ScriptEnvironment::setCallbackId(int32_t callbackId, LuaScriptInterface* scriptInterface)
@@ -3640,7 +3633,6 @@ int LuaScriptInterface::luaDoPlayerAddItem(lua_State* L)
 
 		ReturnValue ret = g_game.internalPlayerAddItem(player, newItem, canDropOnMap);
 		if (ret != RETURNVALUE_NOERROR) {
-			delete newItem;
 			tfs::lua::pushBoolean(L, false);
 			return 1;
 		}
@@ -4974,7 +4966,6 @@ int LuaScriptInterface::luaGameCreateItem(lua_State* L)
 		const Position& position = tfs::lua::getPosition(L, 3);
 		Tile* tile = g_game.map.getTile(position);
 		if (!tile) {
-			delete item;
 			lua_pushnil(L);
 			return 1;
 		}
@@ -5014,7 +5005,6 @@ int LuaScriptInterface::luaGameCreateContainer(lua_State* L)
 		const Position& position = tfs::lua::getPosition(L, 3);
 		Tile* tile = g_game.map.getTile(position);
 		if (!tile) {
-			delete container;
 			lua_pushnil(L);
 			return 1;
 		}
@@ -5607,7 +5597,8 @@ int LuaScriptInterface::luaTileGetItemByType(lua_State* L)
 	}
 
 	if (const TileItemVector* items = tile->getItemList()) {
-		for (Item* item : *items) {
+		for (const auto& itemPtr : *items) {
+			Item* item = itemPtr.get();
 			const ItemType& it = Item::items[item->getID()];
 			if (it.type == itemType) {
 				tfs::lua::pushUserdata(L, item);
@@ -5777,7 +5768,8 @@ int LuaScriptInterface::luaTileGetItems(lua_State* L)
 	lua_createtable(L, itemVector->size(), 0);
 
 	int index = 0;
-	for (Item* item : *itemVector) {
+	for (const auto& itemPtr : *itemVector) {
+		Item* item = itemPtr.get();
 		tfs::lua::pushUserdata(L, item);
 		tfs::lua::setItemMetatable(L, -1, item);
 		lua_rawseti(L, -2, ++index);
@@ -6000,7 +5992,6 @@ int LuaScriptInterface::luaTileAddItem(lua_State* L)
 
 		ReturnValue ret = g_game.internalAddItem(tile, item, INDEX_WHEREEVER, flags);
 		if (ret != RETURNVALUE_NOERROR) {
-			delete item;
 			if (!hasTable) {
 				lua_pushnil(L);
 			}
@@ -7625,7 +7616,6 @@ int LuaScriptInterface::luaContainerAddItem(lua_State* L)
 
 		ReturnValue ret = g_game.internalAddItem(container, item, index, flags);
 		if (ret != RETURNVALUE_NOERROR) {
-			delete item;
 			if (!hasTable) {
 				lua_pushnil(L);
 			}
@@ -10164,7 +10154,6 @@ int LuaScriptInterface::luaPlayerAddItem(lua_State* L)
 
 		ReturnValue ret = g_game.internalPlayerAddItem(player, item, canDropOnMap, slot);
 		if (ret != RETURNVALUE_NOERROR) {
-			delete item;
 			if (!hasTable) {
 				lua_pushnil(L);
 			}
@@ -10364,7 +10353,7 @@ int LuaScriptInterface::luaPlayerShowTextDialog(lua_State* L)
 
 	item->setParent(player);
 	player->windowTextId++;
-	player->writeItem = item;
+	player->writeItem = item->shared_from_this();
 	player->maxWriteLen = length;
 	player->sendTextWindow(item, length, canWrite);
 	lua_pushinteger(L, player->windowTextId);
@@ -12869,7 +12858,8 @@ int LuaScriptInterface::luaHouseGetDoors(lua_State* L)
 	lua_createtable(L, doors.size(), 0);
 
 	int index = 0;
-	for (Door* door : doors) {
+	for (const auto& doorPtr : doors) {
+		Door* door = doorPtr.get();
 		tfs::lua::pushUserdata<Item>(L, door);
 		tfs::lua::setItemMetatable(L, -1, door);
 		lua_rawseti(L, -2, ++index);
@@ -12944,7 +12934,8 @@ int LuaScriptInterface::luaHouseGetItems(lua_State* L)
 	for (Tile* tile : tiles) {
 		TileItemVector* itemVector = tile->getItemList();
 		if (itemVector) {
-			for (Item* item : *itemVector) {
+			for (const auto& itemPtr : *itemVector) {
+				Item* item = itemPtr.get();
 				tfs::lua::pushUserdata(L, item);
 				tfs::lua::setItemMetatable(L, -1, item);
 				lua_rawseti(L, -2, ++index);

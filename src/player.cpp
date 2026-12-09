@@ -42,18 +42,16 @@ Player::Player(ProtocolGame_ptr p) :
     lastPing(OTSYS_TIME()),
     lastPong(lastPing),
     client(std::move(p)),
-    storeInbox(new StoreInbox(ITEM_STORE_INBOX))
+    storeInbox(std::make_shared<StoreInbox>(ITEM_STORE_INBOX))
 {
 	storeInbox->setParent(this);
-	storeInbox->incrementReferenceCounter();
 }
 
 Player::~Player()
 {
-	for (Item* item : inventory) {
+	for (const auto& item : inventory) {
 		if (item) {
 			item->setParent(nullptr);
-			item->decrementReferenceCounter();
 		}
 	}
 
@@ -62,15 +60,18 @@ Player::~Player()
 			// remove chest from depot locker, because of possible double free when shared_ptr decides to free up the
 			// resource
 			parent->internalRemoveThing(depot.get());
+			depot->setParent(nullptr);
 		}
 	}
 
 	if (depotLocker) {
 		depotLocker->removeInbox(inbox.get());
+		if (inbox) {
+			inbox->setParent(nullptr);
+		}
 	}
 
 	storeInbox->setParent(nullptr);
-	storeInbox->decrementReferenceCounter();
 
 	setWriteItem(nullptr);
 	setEditHouse(nullptr);
@@ -206,7 +207,7 @@ Item* Player::getInventoryItem(slots_t slot) const
 	if (slot < CONST_SLOT_FIRST || slot > CONST_SLOT_LAST) {
 		return nullptr;
 	}
-	return inventory[slot];
+	return inventory[slot].get();
 }
 
 void Player::addConditionSuppressions(uint32_t conditions) { conditionSuppressions |= conditions; }
@@ -215,7 +216,7 @@ void Player::removeConditionSuppressions(uint32_t conditions) { conditionSuppres
 
 Item* Player::getWeapon(slots_t slot, bool ignoreAmmo) const
 {
-	Item* item = inventory[slot];
+	Item* item = inventory[slot].get();
 	if (!item) {
 		return nullptr;
 	}
@@ -229,7 +230,7 @@ Item* Player::getWeapon(slots_t slot, bool ignoreAmmo) const
 	if (!ignoreAmmo && weaponType == WEAPON_DISTANCE) {
 		const ItemType& itemType = Item::items[item->getID()];
 		if (itemType.ammoType != AMMO_NONE) {
-			Item* ammoItem = inventory[CONST_SLOT_AMMO];
+			Item* ammoItem = inventory[CONST_SLOT_AMMO].get();
 			if (!ammoItem || ammoItem->getAmmoType() != itemType.ammoType) {
 				// no ammo item was found, search for quiver instead
 				Container* quiver = inventory[CONST_SLOT_RIGHT] ? inventory[CONST_SLOT_RIGHT]->getContainer() : nullptr;
@@ -325,7 +326,7 @@ int32_t Player::getArmor() const
 	static const slots_t armorSlots[] = {CONST_SLOT_HEAD, CONST_SLOT_NECKLACE, CONST_SLOT_ARMOR,
 	                                     CONST_SLOT_LEGS, CONST_SLOT_FEET,     CONST_SLOT_RING};
 	for (slots_t slot : armorSlots) {
-		Item* inventoryItem = inventory[slot];
+		Item* inventoryItem = inventory[slot].get();
 		if (inventoryItem) {
 			armor += inventoryItem->getArmor();
 		}
@@ -339,7 +340,7 @@ void Player::getShieldAndWeapon(const Item*& shield, const Item*& weapon) const
 	weapon = nullptr;
 
 	for (uint32_t slot = CONST_SLOT_RIGHT; slot <= CONST_SLOT_LEFT; slot++) {
-		Item* item = inventory[slot];
+		Item* item = inventory[slot].get();
 		if (!item) {
 			continue;
 		}
@@ -465,7 +466,7 @@ void Player::updateInventoryWeight()
 
 	inventoryWeight = 0;
 	for (int i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; ++i) {
-		const Item* item = inventory[i];
+		const Item* item = inventory[i].get();
 		if (item) {
 			inventoryWeight += item->getWeight();
 		}
@@ -643,26 +644,13 @@ void Player::addContainer(uint8_t cid, Container* container)
 		return;
 	}
 
+	std::shared_ptr<Container> browseField;
 	if (container->getID() == ITEM_BROWSEFIELD) {
-		container->incrementReferenceCounter();
+		browseField = std::static_pointer_cast<Container>(container->shared_from_this());
 	}
 
-	auto it = openContainers.find(cid);
-	if (it != openContainers.end()) {
-		OpenContainer& openContainer = it->second;
-		Container* oldContainer = openContainer.container;
-		if (oldContainer->getID() == ITEM_BROWSEFIELD) {
-			oldContainer->decrementReferenceCounter();
-		}
-
-		openContainer.container = container;
-		openContainer.index = 0;
-	} else {
-		OpenContainer openContainer;
-		openContainer.container = container;
-		openContainer.index = 0;
-		openContainers[cid] = openContainer;
-	}
+	// replacing an entry lets go of the browse field that was open in it
+	openContainers[cid] = OpenContainer{container, 0, std::move(browseField)};
 }
 
 void Player::closeContainer(uint8_t cid)
@@ -672,13 +660,7 @@ void Player::closeContainer(uint8_t cid)
 		return;
 	}
 
-	OpenContainer openContainer = it->second;
-	Container* container = openContainer.container;
 	openContainers.erase(it);
-
-	if (container && container->getID() == ITEM_BROWSEFIELD) {
-		container->decrementReferenceCounter();
-	}
 }
 
 void Player::setContainerIndex(uint8_t cid, uint16_t index)
@@ -874,7 +856,7 @@ DepotLocker& Player::getDepotLocker()
 		depotLocker->internalAddThing(Item::CreateItem(ITEM_MARKET));
 		depotLocker->internalAddThing(getInbox().get());
 
-		DepotChest* depotChest = new DepotChest(ITEM_DEPOT, false);
+		const auto depotChest = std::make_shared<DepotChest>(ITEM_DEPOT, false);
 		// adding in reverse to align them from first to last
 		for (int16_t depotId = depotChest->capacity(); depotId >= 0; --depotId) {
 			if (const auto& box = getDepotChest(depotId, true)) {
@@ -882,7 +864,7 @@ DepotLocker& Player::getDepotLocker()
 			}
 		}
 
-		depotLocker->internalAddThing(depotChest);
+		depotLocker->internalAddThing(depotChest.get());
 	}
 	return *depotLocker;
 }
@@ -942,21 +924,16 @@ Item* Player::getWriteItem(uint32_t& windowTextId, uint16_t& maxWriteLen)
 {
 	windowTextId = this->windowTextId;
 	maxWriteLen = this->maxWriteLen;
-	return writeItem;
+	return writeItem.get();
 }
 
 void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/)
 {
 	windowTextId++;
 
-	if (writeItem) {
-		writeItem->decrementReferenceCounter();
-	}
-
 	if (item) {
-		writeItem = item;
+		writeItem = item->shared_from_this();
 		this->maxWriteLen = maxWriteLen;
-		writeItem->incrementReferenceCounter();
 	} else {
 		writeItem = nullptr;
 		this->maxWriteLen = 0;
@@ -1075,7 +1052,7 @@ void Player::openSavedContainers()
 	std::map<uint8_t, Container*> openContainersList;
 
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; i++) {
-		Item* item = inventory[i];
+		Item* item = inventory[i].get();
 		if (!item) {
 			continue;
 		}
@@ -1121,7 +1098,7 @@ void Player::onUpdateTileItem(const Tile* tile, const Position& pos, const Item*
 	}
 
 	if (tradeState != TRADE_TRANSFER) {
-		if (tradeItem && oldItem == tradeItem) {
+		if (tradeItem.get() && oldItem == tradeItem.get()) {
 			g_game.internalCloseTrade(this);
 		}
 	}
@@ -1136,7 +1113,7 @@ void Player::onRemoveTileItem(const Tile* tile, const Position& pos, const ItemT
 
 		if (tradeItem) {
 			const Container* container = item->getContainer();
-			if (container && container->isHoldingItem(tradeItem)) {
+			if (container && container->isHoldingItem(tradeItem.get())) {
 				g_game.internalCloseTrade(this);
 			}
 		}
@@ -1201,7 +1178,7 @@ void Player::onCreatureAppear(Creature* creature, bool isLogin, MagicEffectClass
 		}
 
 		for (int32_t slot = CONST_SLOT_FIRST; slot <= CONST_SLOT_LAST; ++slot) {
-			if (const auto item = inventory[slot]) {
+			if (const auto item = inventory[slot].get()) {
 				item->startDecaying();
 				g_moveEvents->onPlayerEquip(this, item, static_cast<slots_t>(slot), false);
 				tfs::events::player::onInventoryUpdate(this, item, static_cast<slots_t>(slot), true);
@@ -1344,7 +1321,7 @@ void Player::onRemoveCreature(Creature* creature, bool isLogout)
 		IOLoginData::updateOnlineStatus(guid, false);
 
 		for (int32_t slot = CONST_SLOT_FIRST; slot <= CONST_SLOT_LAST; ++slot) {
-			if (const auto item = inventory[slot]) {
+			if (const auto item = inventory[slot].get()) {
 				g_moveEvents->onPlayerDeEquip(this, item, static_cast<slots_t>(slot));
 				tfs::events::player::onInventoryUpdate(this, item, static_cast<slots_t>(slot), false);
 			}
@@ -1476,7 +1453,7 @@ void Player::onRemoveContainerItem(const Container* container, const Item* item)
 		checkTradeState(item);
 
 		if (tradeItem) {
-			if (tradeItem->getParent() != container && container->isHoldingItem(tradeItem)) {
+			if (tradeItem->getParent() != container && container->isHoldingItem(tradeItem.get())) {
 				g_game.internalCloseTrade(this);
 			}
 		}
@@ -1529,7 +1506,7 @@ void Player::onRemoveInventoryItem(Item* item)
 
 		if (tradeItem) {
 			const Container* container = item->getContainer();
-			if (container && container->isHoldingItem(tradeItem)) {
+			if (container && container->isHoldingItem(tradeItem.get())) {
 				g_game.internalCloseTrade(this);
 			}
 		}
@@ -1542,12 +1519,12 @@ void Player::checkTradeState(const Item* item)
 		return;
 	}
 
-	if (tradeItem == item) {
+	if (tradeItem.get() == item) {
 		g_game.internalCloseTrade(this);
 	} else {
 		const Container* container = dynamic_cast<const Container*>(item->getParent());
 		while (container) {
-			if (container == tradeItem) {
+			if (container == tradeItem.get()) {
 				g_game.internalCloseTrade(this);
 				break;
 			}
@@ -1999,12 +1976,12 @@ void Player::onAttackedCreatureBlockHit(BlockType_t blockType)
 
 bool Player::hasShield() const
 {
-	Item* item = inventory[CONST_SLOT_LEFT];
+	Item* item = inventory[CONST_SLOT_LEFT].get();
 	if (item && item->getWeaponType() == WEAPON_SHIELD) {
 		return true;
 	}
 
-	item = inventory[CONST_SLOT_RIGHT];
+	item = inventory[CONST_SLOT_RIGHT].get();
 	if (item && item->getWeaponType() == WEAPON_SHIELD) {
 		return true;
 	}
@@ -2040,7 +2017,7 @@ BlockType_t Player::blockHit(Creature* attacker, CombatType_t combatType, int32_
 				continue;
 			}
 
-			Item* item = inventory[slot];
+			Item* item = inventory[slot].get();
 			if (!item) {
 				continue;
 			}
@@ -2653,7 +2630,7 @@ ReturnValue Player::queryAdd(int32_t index, const Thing& thing, uint32_t count, 
 					if (item->getWeaponType() != WEAPON_SHIELD && item->getWeaponType() != WEAPON_QUIVER) {
 						ret = RETURNVALUE_CANNOTBEDRESSED;
 					} else {
-						const Item* leftItem = inventory[CONST_SLOT_LEFT];
+						const Item* leftItem = inventory[CONST_SLOT_LEFT].get();
 						if (leftItem) {
 							if ((leftItem->getSlotPosition() | slotPosition) & SLOTP_TWO_HAND) {
 								if (leftItem->getWeaponType() != WEAPON_DISTANCE ||
@@ -2670,14 +2647,14 @@ ReturnValue Player::queryAdd(int32_t index, const Thing& thing, uint32_t count, 
 						}
 					}
 				} else if (slotPosition & SLOTP_TWO_HAND) {
-					const Item* leftItem = inventory[CONST_SLOT_LEFT];
+					const Item* leftItem = inventory[CONST_SLOT_LEFT].get();
 					if (leftItem && leftItem != item) {
 						ret = RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
 					} else {
 						ret = RETURNVALUE_NOERROR;
 					}
 				} else if (inventory[CONST_SLOT_LEFT]) {
-					const Item* leftItem = inventory[CONST_SLOT_LEFT];
+					const Item* leftItem = inventory[CONST_SLOT_LEFT].get();
 					WeaponType_t type = item->getWeaponType(), leftType = leftItem->getWeaponType();
 
 					if (leftItem->getSlotPosition() & SLOTP_TWO_HAND) {
@@ -2708,7 +2685,7 @@ ReturnValue Player::queryAdd(int32_t index, const Thing& thing, uint32_t count, 
 			if (slotPosition & SLOTP_LEFT) {
 				if (!getBoolean(ConfigManager::CLASSIC_EQUIPMENT_SLOTS)) {
 					WeaponType_t type = item->getWeaponType();
-					const Item* rightItem = inventory[CONST_SLOT_RIGHT];
+					const Item* rightItem = inventory[CONST_SLOT_RIGHT].get();
 					if (type == WEAPON_NONE || type == WEAPON_SHIELD || type == WEAPON_AMMO || type == WEAPON_QUIVER) {
 						ret = RETURNVALUE_CANNOTBEDRESSED;
 					} else if (rightItem && (slotPosition & SLOTP_TWO_HAND)) {
@@ -2721,7 +2698,7 @@ ReturnValue Player::queryAdd(int32_t index, const Thing& thing, uint32_t count, 
 						ret = RETURNVALUE_NOERROR;
 					}
 				} else if (slotPosition & SLOTP_TWO_HAND) {
-					const Item* rightItem = inventory[CONST_SLOT_RIGHT];
+					const Item* rightItem = inventory[CONST_SLOT_RIGHT].get();
 					if (rightItem && rightItem != item) {
 						if (item->getWeaponType() != WEAPON_DISTANCE || rightItem->getWeaponType() != WEAPON_QUIVER) {
 							ret = RETURNVALUE_BOTHHANDSNEEDTOBEFREE;
@@ -2732,7 +2709,7 @@ ReturnValue Player::queryAdd(int32_t index, const Thing& thing, uint32_t count, 
 						ret = RETURNVALUE_NOERROR;
 					}
 				} else if (inventory[CONST_SLOT_RIGHT]) {
-					const Item* rightItem = inventory[CONST_SLOT_RIGHT];
+					const Item* rightItem = inventory[CONST_SLOT_RIGHT].get();
 					WeaponType_t type = item->getWeaponType(), rightType = rightItem->getWeaponType();
 
 					if (rightItem->getSlotPosition() & SLOTP_TWO_HAND) {
@@ -2846,7 +2823,7 @@ ReturnValue Player::queryMaxCount(int32_t index, const Thing& thing, uint32_t co
 		const uint32_t wanted = std::max<uint32_t>(count, 1);
 		uint32_t n = 0;
 		for (int32_t slotIndex = CONST_SLOT_FIRST; slotIndex <= CONST_SLOT_LAST && n < wanted; ++slotIndex) {
-			Item* inventoryItem = inventory[slotIndex];
+			Item* inventoryItem = inventory[slotIndex].get();
 			if (inventoryItem) {
 				if (Container* subContainer = inventoryItem->getContainer()) {
 					uint32_t queryCount = 0;
@@ -2950,9 +2927,9 @@ Thing* Player::queryDestination(int32_t& index, const Thing& thing, Item** destI
 		std::vector<Container*> containers;
 
 		for (uint32_t slotIndex = CONST_SLOT_FIRST; slotIndex <= CONST_SLOT_LAST; ++slotIndex) {
-			Item* inventoryItem = inventory[slotIndex];
+			Item* inventoryItem = inventory[slotIndex].get();
 			if (inventoryItem) {
-				if (inventoryItem == tradeItem) {
+				if (inventoryItem == tradeItem.get()) {
 					continue;
 				}
 
@@ -3001,7 +2978,8 @@ Thing* Player::queryDestination(int32_t& index, const Thing& thing, Item** destI
 					--n;
 				}
 
-				for (Item* tmpContainerItem : tmpContainer->getItemList()) {
+				for (const auto& tmpContainerItemPtr : tmpContainer->getItemList()) {
+					Item* tmpContainerItem = tmpContainerItemPtr.get();
 					if (Container* subContainer = tmpContainerItem->getContainer()) {
 						containers.push_back(subContainer);
 					}
@@ -3012,8 +2990,9 @@ Thing* Player::queryDestination(int32_t& index, const Thing& thing, Item** destI
 
 			uint32_t n = 0;
 
-			for (Item* tmpItem : tmpContainer->getItemList()) {
-				if (tmpItem == tradeItem) {
+			for (const auto& tmpItemPtr : tmpContainer->getItemList()) {
+				Item* tmpItem = tmpItemPtr.get();
+				if (tmpItem == tradeItem.get()) {
 					continue;
 				}
 
@@ -3078,7 +3057,7 @@ void Player::addThing(int32_t index, Thing* thing)
 	}
 
 	item->setParent(this);
-	inventory[index] = item;
+	inventory[index] = item->shared_from_this();
 
 	// send to client
 	sendInventoryItem(static_cast<slots_t>(index), item);
@@ -3130,7 +3109,11 @@ void Player::replaceThing(uint32_t index, Thing* thing)
 
 	item->setParent(this);
 
-	inventory[index] = item;
+	// the old item is still used by the caller, keep it until the end of the cycle
+	if (oldItem) {
+		g_game.ReleaseItem(oldItem);
+	}
+	inventory[index] = item->shared_from_this();
 }
 
 void Player::removeThing(Thing* thing, uint32_t count)
@@ -3153,6 +3136,7 @@ void Player::removeThing(Thing* thing, uint32_t count)
 			// event methods
 			onRemoveInventoryItem(item);
 
+			g_game.ReleaseItem(item);
 			item->setParent(nullptr);
 			inventory[index] = nullptr;
 		} else {
@@ -3172,6 +3156,7 @@ void Player::removeThing(Thing* thing, uint32_t count)
 		// event methods
 		onRemoveInventoryItem(item);
 
+		g_game.ReleaseItem(item);
 		item->setParent(nullptr);
 		inventory[index] = nullptr;
 	}
@@ -3180,7 +3165,7 @@ void Player::removeThing(Thing* thing, uint32_t count)
 int32_t Player::getThingIndex(const Thing* thing) const
 {
 	for (int i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; ++i) {
-		if (inventory[i] == thing) {
+		if (inventory[i].get() == thing) {
 			return i;
 		}
 	}
@@ -3191,7 +3176,7 @@ uint32_t Player::getItemTypeCount(uint16_t itemId, int32_t subType /*= -1*/) con
 {
 	uint32_t count = 0;
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; i++) {
-		Item* item = inventory[i];
+		Item* item = inventory[i].get();
 		if (!item) {
 			continue;
 		}
@@ -3221,7 +3206,7 @@ bool Player::removeItemOfType(uint16_t itemId, uint32_t amount, int32_t subType,
 
 	uint32_t count = 0;
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; i++) {
-		Item* item = inventory[i];
+		Item* item = inventory[i].get();
 		if (!item) {
 			continue;
 		}
@@ -3280,7 +3265,7 @@ void Player::scheduleSendItems()
 std::map<uint32_t, uint32_t>& Player::getAllItemTypeCount(std::map<uint32_t, uint32_t>& countMap) const
 {
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; i++) {
-		Item* item = inventory[i];
+		Item* item = inventory[i].get();
 		if (!item) {
 			continue;
 		}
@@ -3299,7 +3284,7 @@ std::map<uint32_t, uint32_t>& Player::getAllItemTypeCount(std::map<uint32_t, uin
 Thing* Player::getThing(size_t index) const
 {
 	if (index >= CONST_SLOT_FIRST && index <= CONST_SLOT_LAST) {
-		return inventory[index];
+		return inventory[index].get();
 	}
 	return nullptr;
 }
@@ -3460,7 +3445,7 @@ bool Player::updateSaleShopList(const Item* item)
 
 			const auto& items = container->getItemList();
 			return std::any_of(items.begin(), items.end(),
-			                   [this](const Item* containerItem) { return updateSaleShopList(containerItem); });
+			                   [this](const auto& containerItem) { return updateSaleShopList(containerItem.get()); });
 		}
 	}
 
@@ -3492,7 +3477,7 @@ void Player::internalAddThing(uint32_t index, Thing* thing)
 			return;
 		}
 
-		inventory[index] = item;
+		inventory[index] = item->shared_from_this();
 		item->setParent(this);
 	}
 }
@@ -3687,7 +3672,7 @@ void Player::updateItemsLight(bool internal /*=false*/)
 	LightInfo maxLight;
 
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; ++i) {
-		Item* item = inventory[i];
+		Item* item = inventory[i].get();
 		if (item) {
 			LightInfo curLight = item->getLightInfo();
 
@@ -4803,7 +4788,7 @@ uint64_t Player::getMoney() const
 	uint64_t moneyCount = 0;
 
 	for (int32_t i = CONST_SLOT_FIRST; i <= CONST_SLOT_LAST; ++i) {
-		Item* item = inventory[i];
+		Item* item = inventory[i].get();
 		if (!item) {
 			continue;
 		}
@@ -4819,7 +4804,8 @@ uint64_t Player::getMoney() const
 	size_t i = 0;
 	while (i < containers.size()) {
 		const Container* container = containers[i++];
-		for (const Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			const Item* item = itemPtr.get();
 			const Container* tmpContainer = item->getContainer();
 			if (tmpContainer) {
 				containers.push_back(tmpContainer);

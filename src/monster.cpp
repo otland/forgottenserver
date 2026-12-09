@@ -1106,7 +1106,7 @@ void Monster::pushItems(Tile* tile)
 
 		int32_t downItemSize = tile->getDownItemCount();
 		for (int32_t i = downItemSize; --i >= 0;) {
-			Item* item = items->at(i);
+			Item* item = items->at(i).get();
 			if (item && item->hasProperty(CONST_PROP_MOVEABLE) &&
 			    (item->hasProperty(CONST_PROP_BLOCKPATH) || item->hasProperty(CONST_PROP_BLOCKSOLID))) {
 				if (moveCount < 20 && Monster::pushItem(item)) {

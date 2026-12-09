@@ -160,7 +160,7 @@ public:
 
 	const HouseTileList& getTiles() const { return houseTiles; }
 
-	const std::set<Door*>& getDoors() const { return doorSet; }
+	const std::set<std::shared_ptr<Door>>& getDoors() const { return doorSet; }
 
 	void addBed(BedItem* bed);
 	const HouseBedItemList& getBeds() const { return bedsList; }
@@ -180,7 +180,7 @@ private:
 	Container transfer_container{ITEM_LOCKER};
 
 	HouseTileList houseTiles;
-	std::set<Door*> doorSet;
+	std::set<std::shared_ptr<Door>> doorSet;
 	HouseBedItemList bedsList;
 
 	std::string houseName;

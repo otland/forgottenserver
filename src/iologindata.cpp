@@ -506,6 +506,15 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 	}
 
 	for (auto& it : openContainersList) {
+		const Thing* owner = it.second;
+		while (owner && owner != player) {
+			owner = owner->getParent();
+		}
+		if (!owner) {
+			// the bag it was in could not be loaded, so the player does not have it
+			continue;
+		}
+
 		player->addContainer(it.first - 1, it.second);
 		player->onSendContainer(it.second);
 	}
@@ -599,7 +608,8 @@ bool IOLoginData::saveItems(const Player* player, const ItemBlockList& itemList,
 		Container* container = cb.first;
 		int32_t parentId = cb.second;
 
-		for (Item* item : container->getItemList()) {
+		for (const auto& itemPtr : container->getItemList()) {
+			Item* item = itemPtr.get();
 			++runningId;
 
 			Container* subContainer = item->getContainer();
@@ -792,7 +802,7 @@ bool IOLoginData::savePlayer(Player* player)
 
 	ItemBlockList itemList;
 	for (int32_t slotId = CONST_SLOT_FIRST; slotId <= CONST_SLOT_LAST; ++slotId) {
-		Item* item = player->inventory[slotId];
+		Item* item = player->inventory[slotId].get();
 		if (item) {
 			itemList.emplace_back(slotId, item);
 		}
@@ -812,7 +822,8 @@ bool IOLoginData::savePlayer(Player* player)
 	itemList.clear();
 
 	for (const auto& it : player->depotChests) {
-		for (Item* item : it.second->getItemList()) {
+		for (const auto& itemPtr : it.second->getItemList()) {
+			Item* item = itemPtr.get();
 			itemList.emplace_back(it.first, item);
 		}
 	}
@@ -830,7 +841,8 @@ bool IOLoginData::savePlayer(Player* player)
 	    "INSERT INTO `player_inboxitems` (`player_id`, `pid`, `sid`, `itemtype`, `count`, `attributes`) VALUES ");
 	itemList.clear();
 
-	for (Item* item : player->getInbox()->getItemList()) {
+	for (const auto& itemPtr : player->getInbox()->getItemList()) {
+		Item* item = itemPtr.get();
 		itemList.emplace_back(0, item);
 	}
 
@@ -848,7 +860,8 @@ bool IOLoginData::savePlayer(Player* player)
 	    "INSERT INTO `player_storeinboxitems` (`player_id`, `pid`, `sid`, `itemtype`, `count`, `attributes`) VALUES ");
 	itemList.clear();
 
-	for (Item* item : player->getStoreInbox()->getItemList()) {
+	for (const auto& itemPtr : player->getStoreInbox()->getItemList()) {
+		Item* item = itemPtr.get();
 		itemList.emplace_back(0, item);
 	}
 

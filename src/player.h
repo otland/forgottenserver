@@ -81,6 +81,7 @@ struct OpenContainer
 {
 	Container* container;
 	uint16_t index;
+	std::shared_ptr<Container> browseField = nullptr; // a browse field lives as long as someone has it open
 };
 
 inline constexpr int16_t MINIMUM_SKILL_LEVEL = 10;
@@ -204,7 +205,7 @@ public:
 		return inbox;
 	}
 
-	StoreInbox* getStoreInbox() const { return storeInbox; }
+	StoreInbox* getStoreInbox() const { return storeInbox.get(); }
 
 	uint32_t getClientIcons() const;
 
@@ -400,7 +401,7 @@ public:
 	// safe-trade functions
 	void setTradeState(tradestate_t state) { tradeState = state; }
 	tradestate_t getTradeState() const { return tradeState; }
-	Item* getTradeItem() { return tradeItem; }
+	Item* getTradeItem() { return tradeItem.get(); }
 
 	// shop functions
 	void setShopOwner(Npc* owner, int32_t onBuy, int32_t onSell)
@@ -1289,9 +1290,9 @@ private:
 	GuildRank_ptr guildRank = nullptr;
 	Group* group = nullptr;
 	Inbox_ptr inbox = nullptr;
-	Item* tradeItem = nullptr;
-	Item* inventory[CONST_SLOT_LAST + 1] = {};
-	Item* writeItem = nullptr;
+	std::shared_ptr<Item> tradeItem;
+	std::shared_ptr<Item> inventory[CONST_SLOT_LAST + 1] = {};
+	std::shared_ptr<Item> writeItem;
 	House* editHouse = nullptr;
 	Npc* shopOwner = nullptr;
 	Party* party = nullptr;
@@ -1299,7 +1300,7 @@ private:
 	SchedulerTask* walkTask = nullptr;
 	const Town* town = nullptr;
 	Vocation* vocation = nullptr;
-	StoreInbox* storeInbox = nullptr;
+	std::shared_ptr<StoreInbox> storeInbox;
 	DepotLocker_ptr depotLocker = nullptr;
 
 	uint32_t inventoryWeight = 0;

@@ -68,7 +68,8 @@ void House::setOwner(uint32_t guid, bool updateDatabase /* = true*/, Player* pla
 		setAccessList(SUBOWNER_LIST, "");
 		setAccessList(GUEST_LIST, "");
 
-		for (Door* door : doorSet) {
+		for (const auto& doorPtr : doorSet) {
+			Door* door = doorPtr.get();
 			door->setAccessList("");
 		}
 	} else {
@@ -219,13 +220,15 @@ bool House::transferToDepot(Player* player) const
 	ItemList moveItemList;
 	for (HouseTile* tile : houseTiles) {
 		if (const TileItemVector* items = tile->getItemList()) {
-			for (Item* item : *items) {
+			for (const auto& itemPtr : *items) {
+				Item* item = itemPtr.get();
 				if (item->isPickupable()) {
 					moveItemList.push_back(item);
 				} else {
 					Container* container = item->getContainer();
 					if (container) {
-						for (Item* containerItem : container->getItemList()) {
+						for (const auto& containerItemPtr : container->getItemList()) {
+							Item* containerItem = containerItemPtr.get();
 							moveItemList.push_back(containerItem);
 						}
 					}
@@ -263,18 +266,13 @@ bool House::isInvited(const Player* player) const { return getHouseAccessLevel(p
 
 void House::addDoor(Door* door)
 {
-	door->incrementReferenceCounter();
-	doorSet.insert(door);
+	doorSet.insert(std::static_pointer_cast<Door>(door->shared_from_this()));
 	door->setHouse(this);
 }
 
 void House::removeDoor(Door* door)
 {
-	auto it = doorSet.find(door);
-	if (it != doorSet.end()) {
-		door->decrementReferenceCounter();
-		doorSet.erase(it);
-	}
+	std::erase_if(doorSet, [door](const auto& it) { return it.get() == door; });
 }
 
 void House::addBed(BedItem* bed)
@@ -285,7 +283,8 @@ void House::addBed(BedItem* bed)
 
 Door* House::getDoorByNumber(uint32_t doorId) const
 {
-	for (Door* door : doorSet) {
+	for (const auto& doorPtr : doorSet) {
+		Door* door = doorPtr.get();
 		if (door->getDoorId() == doorId) {
 			return door;
 		}
@@ -295,7 +294,8 @@ Door* House::getDoorByNumber(uint32_t doorId) const
 
 Door* House::getDoorByPosition(const Position& pos)
 {
-	for (Door* door : doorSet) {
+	for (const auto& doorPtr : doorSet) {
+		Door* door = doorPtr.get();
 		if (door->getPosition() == pos) {
 			return door;
 		}
@@ -343,8 +343,9 @@ void House::resetTransferItem()
 
 HouseTransferItem* HouseTransferItem::createHouseTransferItem(House* house)
 {
-	HouseTransferItem* transferItem = new HouseTransferItem(house);
-	transferItem->incrementReferenceCounter();
+	auto newItem = std::make_shared<HouseTransferItem>(house);
+	HouseTransferItem* transferItem = newItem.get();
+	g_game.ReleaseItem(std::move(newItem));
 	transferItem->setID(ITEM_DOCUMENT_RO);
 	transferItem->setSubType(1);
 	transferItem->setSpecialDescription(fmt::format("It is a house transfer document for '{:s}'.", house->getName()));

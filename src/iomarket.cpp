@@ -143,7 +143,6 @@ void processExpiredOffers(DBResult_ptr result, bool)
 					Item* item = Item::CreateItem(itemType.id, stackCount);
 					if (g_game.internalAddItem(player->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 					    RETURNVALUE_NOERROR) {
-						delete item;
 						break;
 					}
 
@@ -161,7 +160,6 @@ void processExpiredOffers(DBResult_ptr result, bool)
 					Item* item = Item::CreateItem(itemType.id, subType);
 					if (g_game.internalAddItem(player->getInbox().get(), item, INDEX_WHEREEVER, FLAG_NOLIMIT) !=
 					    RETURNVALUE_NOERROR) {
-						delete item;
 						break;
 					}
 				}

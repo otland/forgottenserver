@@ -314,7 +314,6 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 						std::cout << "[Warning - IOMap::loadMap] Moveable item with ID: " << item->getID()
 						          << ", in house: " << house->getId() << ", at position [x: " << x << ", y: " << y
 						          << ", z: " << z << "]." << std::endl;
-						delete item;
 					} else {
 						if (item->getItemCount() == 0) {
 							item->setItemCount(1);
@@ -325,7 +324,6 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 							item->startDecaying();
 							markLoadedFromMap(item);
 						} else if (item->isGroundTile()) {
-							delete ground_item;
 							ground_item = item;
 						} else {
 							tile = createTile(ground_item, item, x, y, z);
@@ -364,7 +362,6 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 			if (!item->unserializeItemNode(loader, itemNode, stream)) {
 				setLastErrorString(
 				    fmt::format("[x:{:d}, y:{:d}, z:{:d}] Failed to load item {:d}.", x, y, z, item->getID()));
-				delete item;
 				return false;
 			}
 
@@ -372,7 +369,6 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 				std::cout << "[Warning - IOMap::loadMap] Moveable item with ID: " << item->getID()
 				          << ", in house: " << house->getId() << ", at position [x: " << x << ", y: " << y
 				          << ", z: " << z << "]." << std::endl;
-				delete item;
 			} else {
 				if (item->getItemCount() == 0) {
 					item->setItemCount(1);
@@ -383,7 +379,6 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 					item->startDecaying();
 					markLoadedFromMap(item);
 				} else if (item->isGroundTile()) {
-					delete ground_item;
 					ground_item = item;
 				} else {
 					tile = createTile(ground_item, item, x, y, z);

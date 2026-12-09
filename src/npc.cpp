@@ -906,7 +906,6 @@ int NpcScriptInterface::luaDoSellItem(lua_State* L)
 			}
 
 			if (g_game.internalPlayerAddItem(player, item, canDropOnMap) != RETURNVALUE_NOERROR) {
-				delete item;
 				tfs::lua::pushNumber(L, sellCount);
 				return 1;
 			}
@@ -922,7 +921,6 @@ int NpcScriptInterface::luaDoSellItem(lua_State* L)
 			}
 
 			if (g_game.internalPlayerAddItem(player, item, canDropOnMap) != RETURNVALUE_NOERROR) {
-				delete item;
 				tfs::lua::pushNumber(L, sellCount);
 				return 1;
 			}
