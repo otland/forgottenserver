@@ -1024,7 +1024,6 @@ static LuaVariant getVariant(lua_State* L, int32_t arg)
 		}
 
 		default: {
-			var = {};
 			lua_pop(L, 1);
 			break;
 		}
