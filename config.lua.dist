@@ -61,6 +61,9 @@ deathLosePercent = -1
 -- use any other value to disable the rent system
 housePriceEachSQM = 1000
 houseRentPeriod = "never"
+-- NOTE: housePriceAsRent makes a house without a rent in the map pay its price (housePriceEachSQM per tile) as rent
+-- every rent period
+housePriceAsRent = false
 houseOwnedByAccount = false
 -- NOTE: with premiumToOwnHouse, an owner without a premium account loses the house at the next server start
 premiumToOwnHouse = false
