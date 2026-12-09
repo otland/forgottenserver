@@ -25,7 +25,7 @@ Creature::Creature() { onIdleStatus(); }
 
 Creature::~Creature()
 {
-	for (Creature* summon : summons) {
+	for (const auto& summon : summons) {
 		summon->removeAttackedCreature();
 		summon->removeMaster();
 	}
@@ -391,10 +391,10 @@ void Creature::onCreatureMove(Creature* creature, const Tile* newTile, const Pos
 		if (!summons.empty()) {
 			// check if any of our summons is out of range (+/- 2 floors or 30 tiles away)
 			std::forward_list<Creature*> despawnList;
-			for (Creature* summon : summons) {
+			for (const auto& summon : summons) {
 				const Position& pos = summon->getPosition();
 				if (newPos.getDistanceZ(pos) > 2 || std::max(newPos.getDistanceX(pos), newPos.getDistanceY(pos)) > 30) {
-					despawnList.push_front(summon);
+					despawnList.push_front(summon.get());
 				}
 			}
 
@@ -743,7 +743,7 @@ void Creature::setAttackedCreature(Creature* creature)
 	attackedCreature->onAttacked();
 	forceUpdatePath();
 
-	for (Creature* summon : summons) {
+	for (const auto& summon : summons) {
 		summon->setAttackedCreature(creature);
 	}
 }
@@ -756,7 +756,7 @@ void Creature::removeAttackedCreature()
 		oldAttackedCreature->removeFollower(this);
 	}
 
-	for (Creature* summon : summons) {
+	for (const auto& summon : summons) {
 		summon->removeAttackedCreature();
 	}
 }
@@ -833,8 +833,8 @@ void Creature::onUnfollowCreature() { hasFollowPath = false; }
 // Pathfinding Events
 bool Creature::isFollower(const Creature* creature)
 {
-	auto it = std::find(followers.begin(), followers.end(), creature);
-	return it != followers.end();
+	return std::any_of(followers.begin(), followers.end(),
+	                   [creature](const auto& follower) { return follower.lock().get() == creature; });
 }
 
 void Creature::addFollower(Creature* creature)
@@ -844,51 +844,41 @@ void Creature::addFollower(Creature* creature)
 		return;
 	}
 
+	// drop the followers that do not exist anymore
+	std::erase_if(followers, [](const auto& follower) { return follower.expired(); });
+
 	if (!isFollower(creature)) {
-		followers.push_back(creature);
-		creature->incrementReferenceCounter();
+		followers.push_back(creature->weak_from_this());
 	}
 }
 
 void Creature::removeFollower(Creature* creature)
 {
-	auto it = std::find(followers.begin(), followers.end(), creature);
-	if (it != followers.end()) {
-		creature->decrementReferenceCounter();
-		followers.erase(it);
-	}
+	std::erase_if(followers,
+	              [creature](const auto& follower) { return follower.expired() || follower.lock().get() == creature; });
 }
 
 void Creature::removeFollowers()
 {
 	const Position& position = getPosition();
 
-	followers.erase(std::remove_if(followers.begin(), followers.end(),
-	                               [&position](Creature* creature) {
-		                               const Position& followerPosition = creature->getPosition();
-		                               uint16_t distance = position.getDistanceX(followerPosition) +
-		                                                   position.getDistanceY(followerPosition);
-		                               bool isInRemoveRange = distance >= Map::maxViewportX + Map::maxViewportY ||
-		                                                      position.z != followerPosition.z;
-		                               if (isInRemoveRange) {
-			                               creature->decrementReferenceCounter();
-		                               }
-		                               return isInRemoveRange;
-	                               }),
-	                followers.end());
+	std::erase_if(followers, [&position](const auto& follower) {
+		const auto creature = follower.lock();
+		if (!creature) {
+			return true;
+		}
+
+		const Position& followerPosition = creature->getPosition();
+		uint16_t distance = position.getDistanceX(followerPosition) + position.getDistanceY(followerPosition);
+		return distance >= Map::maxViewportX + Map::maxViewportY || position.z != followerPosition.z;
+	});
 }
 
-void Creature::releaseFollowers()
-{
-	for (const auto& follower : followers) {
-		follower->decrementReferenceCounter();
-	}
-	followers.clear();
-}
+void Creature::releaseFollowers() { followers.clear(); }
 
 void Creature::stopFollowing()
 {
-	// the creatures we attack or follow hold a reference to us in their followers, give it back
+	// take us out of the followers of the creatures we attack or follow
 	Creature* oldAttackedCreature = attackedCreature;
 	Creature* oldFollowCreature = followCreature;
 	attackedCreature = nullptr;
@@ -910,8 +900,8 @@ void Creature::updateFollowersPaths()
 	}
 
 	const Position& thisPosition = getPosition();
-	for (const auto& follower : followers) {
-		if (follower != nullptr) {
+	for (const auto& weakFollower : followers) {
+		if (const auto follower = weakFollower.lock()) {
 			const Position& followerPosition = follower->getPosition();
 
 			if (follower->lastPathUpdate < OTSYS_TIME()) {
@@ -1093,18 +1083,18 @@ bool Creature::setMaster(Creature* newMaster)
 	}
 
 	if (newMaster) {
-		incrementReferenceCounter();
-		newMaster->summons.push_back(this);
+		newMaster->summons.push_back(shared_from_this());
 	}
 
 	Creature* oldMaster = master;
 	master = newMaster;
 
 	if (oldMaster) {
-		auto summon = std::find(oldMaster->summons.begin(), oldMaster->summons.end(), this);
+		// this may have been the last owner of this creature, so it has to be the last thing done here
+		auto summon = std::find_if(oldMaster->summons.begin(), oldMaster->summons.end(),
+		                           [this](const auto& it) { return it.get() == this; });
 		if (summon != oldMaster->summons.end()) {
 			oldMaster->summons.erase(summon);
-			decrementReferenceCounter();
 		}
 	}
 	return true;

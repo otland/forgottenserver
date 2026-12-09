@@ -315,7 +315,7 @@ private:
 	friend class Player;
 
 	std::unordered_set<uint32_t> knownCreatureSet;
-	Player* player = nullptr;
+	std::shared_ptr<Player> player;
 
 	uint32_t eventConnect = 0;
 	uint32_t challengeTimestamp = 0;

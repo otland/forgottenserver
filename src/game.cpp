@@ -158,7 +158,7 @@ void Game::saveGameState()
 
 	for (const auto& it : players) {
 		it.second->loginPosition = it.second->getPosition();
-		IOLoginData::savePlayer(it.second);
+		IOLoginData::savePlayer(it.second.get());
 	}
 
 	Map::save();
@@ -362,7 +362,7 @@ Monster* Game::getMonsterByID(uint32_t id)
 	if (it == monsters.end()) {
 		return nullptr;
 	}
-	return it->second;
+	return it->second.get();
 }
 
 Npc* Game::getNpcByID(uint32_t id)
@@ -375,7 +375,7 @@ Npc* Game::getNpcByID(uint32_t id)
 	if (it == npcs.end()) {
 		return nullptr;
 	}
-	return it->second;
+	return it->second.get();
 }
 
 Player* Game::getPlayerByID(uint32_t id)
@@ -388,7 +388,7 @@ Player* Game::getPlayerByID(uint32_t id)
 	if (it == players.end()) {
 		return nullptr;
 	}
-	return it->second;
+	return it->second.get();
 }
 
 Creature* Game::getCreatureByName(const std::string& s)
@@ -403,7 +403,7 @@ Creature* Game::getCreatureByName(const std::string& s)
 		return it->second;
 	}
 
-	auto equalCreatureName = [&](const std::pair<uint32_t, Creature*>& it) {
+	auto equalCreatureName = [&](const auto& it) {
 		auto name = it.second->getName();
 		return lowerCaseName.size() == name.size() &&
 		       std::equal(lowerCaseName.begin(), lowerCaseName.end(), name.begin(),
@@ -411,11 +411,11 @@ Creature* Game::getCreatureByName(const std::string& s)
 	};
 
 	if (auto it = std::find_if(npcs.begin(), npcs.end(), equalCreatureName); it != npcs.end()) {
-		return it->second;
+		return it->second.get();
 	}
 
 	if (auto it = std::find_if(monsters.begin(), monsters.end(), equalCreatureName); it != monsters.end()) {
-		return it->second;
+		return it->second.get();
 	}
 
 	return nullptr;
@@ -430,7 +430,7 @@ Npc* Game::getNpcByName(const std::string& s)
 	const char* npcName = s.c_str();
 	for (const auto& it : npcs) {
 		if (caseInsensitiveEqual(npcName, it.second->getName())) {
-			return it.second;
+			return it.second.get();
 		}
 	}
 	return nullptr;
@@ -493,7 +493,7 @@ Player* Game::getPlayerByAccount(uint32_t acc)
 {
 	for (const auto& it : players) {
 		if (it.second->getAccount() == acc) {
-			return it.second;
+			return it.second.get();
 		}
 	}
 	return nullptr;
@@ -510,7 +510,6 @@ bool Game::internalPlaceCreature(Creature* creature, const Position& pos, bool e
 		return false;
 	}
 
-	creature->incrementReferenceCounter();
 	creature->setID();
 	creature->addList();
 	return true;
@@ -581,17 +580,18 @@ bool Game::removeCreature(Creature* creature, bool isLogout /* = true*/)
 
 	creature->getParent()->postRemoveNotification(creature, nullptr, 0);
 
+	// the creature lists own the creature, keep it alive until the end of this cycle
+	ReleaseCreature(creature);
 	creature->removeList();
 	creature->setRemoved();
 	creature->releaseFollowers();
 	creature->stopFollowing();
-	ReleaseCreature(creature);
 
 	removeCreatureCheck(creature);
 
-	for (Creature* summon : creature->summons) {
+	for (const auto& summon : creature->summons) {
 		summon->setSkillLoss(false);
-		removeCreature(summon);
+		removeCreature(summon.get());
 	}
 	return true;
 }
@@ -3915,8 +3915,7 @@ void Game::addCreatureCheck(Creature* creature)
 	}
 
 	creature->inCheckCreaturesVector = true;
-	checkCreatureLists[uniform_random(0, EVENT_CREATURECOUNT - 1)].push_back(creature);
-	creature->incrementReferenceCounter();
+	checkCreatureLists[uniform_random(0, EVENT_CREATURECOUNT - 1)].push_back(creature->shared_from_this());
 }
 
 void Game::removeCreatureCheck(Creature* creature)
@@ -3934,7 +3933,7 @@ void Game::checkCreatures(size_t index)
 	auto& checkCreatureList = checkCreatureLists[index];
 	auto it = checkCreatureList.begin(), end = checkCreatureList.end();
 	while (it != end) {
-		Creature* creature = *it;
+		Creature* creature = it->get();
 		if (creature->creatureCheck) {
 			if (!creature->isDead()) {
 				creature->onThink(EVENT_CREATURE_THINK_INTERVAL);
@@ -3949,8 +3948,8 @@ void Game::checkCreatures(size_t index)
 			++it;
 		} else {
 			creature->inCheckCreaturesVector = false;
+			ToReleaseCreatures.push_back(std::move(*it));
 			it = checkCreatureList.erase(it);
-			ReleaseCreature(creature);
 		}
 	}
 
@@ -3963,7 +3962,7 @@ void Game::updateCreaturesPath(size_t index)
 	                                         [=, this]() { updateCreaturesPath((index + 1) % EVENT_CREATURECOUNT); }));
 
 	auto& checkCreatureList = checkCreatureLists[index];
-	for (Creature* creature : checkCreatureList) {
+	for (const auto& creature : checkCreatureList) {
 		if (!creature->isDead()) {
 			creature->forceUpdatePath();
 		}
@@ -4922,10 +4921,10 @@ void Game::shutdown()
 void Game::cleanup()
 {
 	// free memory
-	for (auto creature : ToReleaseCreatures) {
-		creature->decrementReferenceCounter();
-	}
-	ToReleaseCreatures.clear();
+	// destroying a creature may release further creatures, so empty the list before destroying its content
+	std::vector<std::shared_ptr<Creature>> releasedCreatures;
+	releasedCreatures.swap(ToReleaseCreatures);
+	releasedCreatures.clear();
 
 	for (auto item : ToReleaseItems) {
 		item->decrementReferenceCounter();
@@ -4943,7 +4942,7 @@ void Game::cleanup()
 	toDecayItems.clear();
 }
 
-void Game::ReleaseCreature(Creature* creature) { ToReleaseCreatures.push_back(creature); }
+void Game::ReleaseCreature(Creature* creature) { ToReleaseCreatures.push_back(creature->shared_from_this()); }
 
 void Game::ReleaseItem(Item* item) { ToReleaseItems.push_back(item); }
 
@@ -5798,7 +5797,7 @@ void Game::addPlayer(Player* player)
 	mappedPlayerNames[lowercase_name] = player;
 	mappedPlayerGuids[player->getGUID()] = player;
 	wildcardTree.insert(lowercase_name);
-	players[player->getID()] = player;
+	players[player->getID()] = std::static_pointer_cast<Player>(player->shared_from_this());
 }
 
 void Game::removePlayer(Player* player)
@@ -5810,11 +5809,14 @@ void Game::removePlayer(Player* player)
 	players.erase(player->getID());
 }
 
-void Game::addNpc(Npc* npc) { npcs[npc->getID()] = npc; }
+void Game::addNpc(Npc* npc) { npcs[npc->getID()] = std::static_pointer_cast<Npc>(npc->shared_from_this()); }
 
 void Game::removeNpc(Npc* npc) { npcs.erase(npc->getID()); }
 
-void Game::addMonster(Monster* monster) { monsters[monster->getID()] = monster; }
+void Game::addMonster(Monster* monster)
+{
+	monsters[monster->getID()] = std::static_pointer_cast<Monster>(monster->shared_from_this());
+}
 
 void Game::removeMonster(Monster* monster) { monsters.erase(monster->getID()); }
 

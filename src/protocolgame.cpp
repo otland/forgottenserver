@@ -151,9 +151,10 @@ void ProtocolGame::release()
 	// dispatcher thread
 	if (player && player->client == shared_from_this()) {
 		player->client.reset();
-		player->decrementReferenceCounter();
-		player = nullptr;
 	}
+
+	// the player must not outlive this call through us, the protocol can be destroyed on another thread
+	player.reset();
 
 	tfs::net::remove_protocol_from_autosend(shared_from_this());
 
@@ -165,13 +166,11 @@ void ProtocolGame::login(uint32_t characterId, uint32_t accountId, OperatingSyst
 	// dispatcher thread
 	Player* foundPlayer = g_game.getPlayerByGUID(characterId);
 	if (!foundPlayer || getBoolean(ConfigManager::ALLOW_CLONES)) {
-		player = new Player(getThis());
-
-		player->incrementReferenceCounter();
+		player = std::make_shared<Player>(getThis());
 		player->setID();
 		player->setGUID(characterId);
 
-		if (!IOLoginData::preloadPlayer(player)) {
+		if (!IOLoginData::preloadPlayer(player.get())) {
 			disconnectClient("Your character could not be loaded.");
 			return;
 		}
@@ -225,15 +224,15 @@ void ProtocolGame::login(uint32_t characterId, uint32_t accountId, OperatingSyst
 			return;
 		}
 
-		if (!IOLoginData::loadPlayerById(player, player->getGUID())) {
+		if (!IOLoginData::loadPlayerById(player.get(), player->getGUID())) {
 			disconnectClient("Your character could not be loaded.");
 			return;
 		}
 
 		player->setOperatingSystem(operatingSystem);
 
-		if (!g_game.placeCreature(player, player->getLoginPosition(), false, false, CONST_ME_TELEPORT)) {
-			if (!g_game.placeCreature(player, player->getTemplePosition(), false, true, CONST_ME_TELEPORT)) {
+		if (!g_game.placeCreature(player.get(), player->getLoginPosition(), false, false, CONST_ME_TELEPORT)) {
+			if (!g_game.placeCreature(player.get(), player->getTemplePosition(), false, true, CONST_ME_TELEPORT)) {
 				disconnectClient("Temple position is wrong. Contact the administrator.");
 				return;
 			}
@@ -286,8 +285,7 @@ void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 		return;
 	}
 
-	player = foundPlayer;
-	player->incrementReferenceCounter();
+	player = std::static_pointer_cast<Player>(foundPlayer->shared_from_this());
 
 	g_chat->removeUserFromAllChannels(*player);
 	player->clearModalWindows();
@@ -295,13 +293,13 @@ void ProtocolGame::connect(uint32_t playerId, OperatingSystem_t operatingSystem)
 	player->isConnecting = false;
 
 	player->client = getThis();
-	player->onCreatureAppear(player, false, CONST_ME_NONE);
+	player->onCreatureAppear(player.get(), false, CONST_ME_NONE);
 	player->lastIP = player->getIP();
 	player->lastLoginSaved = std::max<time_t>(time(nullptr), player->lastLoginSaved + 1);
 	player->resetIdleTime();
 	acceptPackets = true;
 
-	g_creatureEvents->playerReconnect(player);
+	g_creatureEvents->playerReconnect(player.get());
 }
 
 void ProtocolGame::logout(bool displayEffect, bool forced)
@@ -326,7 +324,7 @@ void ProtocolGame::logout(bool displayEffect, bool forced)
 			}
 
 			// scripting event - onLogout
-			if (!g_creatureEvents->playerLogout(player)) {
+			if (!g_creatureEvents->playerLogout(player.get())) {
 				// Let the script handle the error message
 				return;
 			}
@@ -340,7 +338,7 @@ void ProtocolGame::logout(bool displayEffect, bool forced)
 	sendSessionEnd(forced ? SESSION_END_FORCECLOSE : SESSION_END_LOGOUT);
 	disconnect();
 
-	g_game.removeCreature(player);
+	g_game.removeCreature(player.get());
 }
 
 // Login to the game world request
@@ -2763,7 +2761,7 @@ void ProtocolGame::sendFightModes()
 void ProtocolGame::sendAddCreature(const Creature* creature, const Position& pos, int32_t stackpos,
                                    MagicEffectClasses magicEffect /*= CONST_ME_NONE*/)
 {
-	assert(creature != player);
+	assert(creature != player.get());
 
 	if (!canSee(pos)) {
 		return;
@@ -2802,7 +2800,7 @@ void ProtocolGame::sendAddCreature(const Creature* creature, const Position& pos
 void ProtocolGame::sendMoveCreature(const Creature* creature, const Position& newPos, int32_t newStackPos,
                                     const Position& oldPos, int32_t oldStackPos, bool teleport)
 {
-	if (creature == player) {
+	if (creature == player.get()) {
 		if (teleport) {
 			sendRemoveTileCreature(creature, oldPos, oldStackPos);
 			sendMapDescription(newPos);
@@ -3668,7 +3666,7 @@ void ProtocolGame::RemoveTileCreature(NetworkMessage& msg, const Creature* creat
 void ProtocolGame::MoveUpCreature(NetworkMessage& msg, const Creature* creature, const Position& newPos,
                                   const Position& oldPos)
 {
-	if (creature != player) {
+	if (creature != player.get()) {
 		return;
 	}
 
@@ -3717,7 +3715,7 @@ void ProtocolGame::MoveUpCreature(NetworkMessage& msg, const Creature* creature,
 void ProtocolGame::MoveDownCreature(NetworkMessage& msg, const Creature* creature, const Position& newPos,
                                     const Position& oldPos)
 {
-	if (creature != player) {
+	if (creature != player.get()) {
 		return;
 	}
 

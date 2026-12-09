@@ -20,13 +20,13 @@ int32_t Monster::despawnRadius;
 
 uint32_t Monster::monsterAutoID = 0x21000000;
 
-Monster* Monster::createMonster(const std::string& name)
+std::shared_ptr<Monster> Monster::createMonster(const std::string& name)
 {
 	MonsterType* mType = g_monsters.getMonsterType(name);
 	if (!mType) {
 		return nullptr;
 	}
-	return new Monster(mType);
+	return std::make_shared<Monster>(mType);
 }
 
 Monster::Monster(MonsterType* mType) : Creature(), nameDescription(mType->nameDescription), mType(mType)
@@ -46,12 +46,6 @@ Monster::Monster(MonsterType* mType) : Creature(), nameDescription(mType->nameDe
 			std::cout << "[Warning - Monster::Monster] Unknown event name: " << scriptName << std::endl;
 		}
 	}
-}
-
-Monster::~Monster()
-{
-	clearTargetList();
-	clearFriendList();
 }
 
 void Monster::addList() { g_game.addMonster(this); }
@@ -304,42 +298,40 @@ void Monster::onCreatureSay(Creature* creature, SpeakClasses type, const std::st
 	}
 }
 
+CreatureList::iterator Monster::findTarget(const Creature* creature)
+{
+	return std::find_if(targetList.begin(), targetList.end(),
+	                    [creature](const auto& it) { return it.get() == creature; });
+}
+
 void Monster::addFriend(Creature* creature)
 {
 	assert(creature != this);
-	auto result = friendList.insert(creature);
-	if (result.second) {
-		creature->incrementReferenceCounter();
-	}
+	friendList.insert(creature->shared_from_this());
 }
 
 void Monster::removeFriend(Creature* creature)
 {
-	auto it = friendList.find(creature);
-	if (it != friendList.end()) {
-		creature->decrementReferenceCounter();
-		friendList.erase(it);
-	}
+	// the list may be the last owner of the creature
+	std::erase_if(friendList, [creature](const auto& it) { return it.get() == creature; });
 }
 
 void Monster::addTarget(Creature* creature, bool pushFront /* = false*/)
 {
 	assert(creature != this);
-	if (std::find(targetList.begin(), targetList.end(), creature) == targetList.end()) {
-		creature->incrementReferenceCounter();
+	if (findTarget(creature) == targetList.end()) {
 		if (pushFront) {
-			targetList.push_front(creature);
+			targetList.push_front(creature->shared_from_this());
 		} else {
-			targetList.push_back(creature);
+			targetList.push_back(creature->shared_from_this());
 		}
 	}
 }
 
 void Monster::removeTarget(Creature* creature)
 {
-	auto it = std::find(targetList.begin(), targetList.end(), creature);
+	auto it = findTarget(creature);
 	if (it != targetList.end()) {
-		creature->decrementReferenceCounter();
 		targetList.erase(it);
 	}
 }
@@ -348,9 +340,8 @@ void Monster::updateTargetList()
 {
 	auto friendIterator = friendList.begin();
 	while (friendIterator != friendList.end()) {
-		Creature* creature = *friendIterator;
+		Creature* creature = friendIterator->get();
 		if (creature->isDead() || !canSee(creature->getPosition())) {
-			creature->decrementReferenceCounter();
 			friendIterator = friendList.erase(friendIterator);
 		} else {
 			++friendIterator;
@@ -359,9 +350,8 @@ void Monster::updateTargetList()
 
 	auto targetIterator = targetList.begin();
 	while (targetIterator != targetList.end()) {
-		Creature* creature = *targetIterator;
+		Creature* creature = targetIterator->get();
 		if (creature->isDead() || !canSee(creature->getPosition())) {
-			creature->decrementReferenceCounter();
 			targetIterator = targetList.erase(targetIterator);
 		} else {
 			++targetIterator;
@@ -376,21 +366,9 @@ void Monster::updateTargetList()
 	}
 }
 
-void Monster::clearTargetList()
-{
-	for (Creature* creature : targetList) {
-		creature->decrementReferenceCounter();
-	}
-	targetList.clear();
-}
+void Monster::clearTargetList() { targetList.clear(); }
 
-void Monster::clearFriendList()
-{
-	for (Creature* creature : friendList) {
-		creature->decrementReferenceCounter();
-	}
-	friendList.clear();
-}
+void Monster::clearFriendList() { friendList.clear(); }
 
 void Monster::onCreatureFound(Creature* creature, bool pushFront /* = false*/)
 {
@@ -500,7 +478,8 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 	std::list<Creature*> resultList;
 	const Position& myPos = getPosition();
 
-	for (Creature* creature : targetList) {
+	for (const auto& creaturePtr : targetList) {
+		Creature* creature = creaturePtr.get();
 		if (followCreature != creature && isTarget(creature)) {
 			if (searchType == TARGETSEARCH_RANDOM || canUseAttack(myPos, creature)) {
 				resultList.push_back(creature);
@@ -529,7 +508,8 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 				}
 			} else {
 				int32_t minRange = std::numeric_limits<int32_t>::max();
-				for (Creature* creature : targetList) {
+				for (const auto& creaturePtr : targetList) {
+					Creature* creature = creaturePtr.get();
 					if (!isTarget(creature)) {
 						continue;
 					}
@@ -567,7 +547,8 @@ bool Monster::searchTarget(TargetSearchType_t searchType /*= TARGETSEARCH_DEFAUL
 	}
 
 	// lets just pick the first target in the list
-	for (Creature* target : targetList) {
+	for (const auto& targetPtr : targetList) {
+		Creature* target = targetPtr.get();
 		if (followCreature != target && selectTarget(target)) {
 			return true;
 		}
@@ -613,17 +594,14 @@ void Monster::goToFollowCreature()
 
 void Monster::onFollowCreatureComplete()
 {
-	auto it = std::find(targetList.begin(), targetList.end(), followCreature);
+	auto it = findTarget(followCreature);
 	if (it != targetList.end()) {
-		Creature* target = (*it);
-		targetList.erase(it);
-
 		if (hasFollowPath) {
-			targetList.push_front(target);
+			targetList.splice(targetList.begin(), targetList, it);
 		} else if (!isSummon()) {
-			targetList.push_back(target);
+			targetList.splice(targetList.end(), targetList, it);
 		} else {
-			target->decrementReferenceCounter();
+			targetList.erase(it);
 		}
 	}
 }
@@ -672,8 +650,7 @@ bool Monster::selectTarget(Creature* creature)
 		return false;
 	}
 
-	auto it = std::find(targetList.begin(), targetList.end(), creature);
-	if (it == targetList.end()) {
+	if (findTarget(creature) == targetList.end()) {
 		// Target not found in our target list.
 		return false;
 	}
@@ -1009,7 +986,7 @@ void Monster::onThinkDefense(uint32_t interval)
 			}
 
 			uint32_t summonCount = 0;
-			for (Creature* summon : summons) {
+			for (const auto& summon : summons) {
 				if (summon->getName() == summonBlock.name) {
 					++summonCount;
 				}
@@ -1023,17 +1000,14 @@ void Monster::onThinkDefense(uint32_t interval)
 				continue;
 			}
 
-			Monster* summon = Monster::createMonster(summonBlock.name);
-			if (summon) {
-				if (g_game.placeCreature(summon, getPosition(), false, summonBlock.force, summonBlock.effect)) {
+			if (const auto summon = Monster::createMonster(summonBlock.name)) {
+				if (g_game.placeCreature(summon.get(), getPosition(), false, summonBlock.force, summonBlock.effect)) {
 					summon->setDropLoot(false);
 					summon->setSkillLoss(false);
 					summon->setMaster(this);
 					if (summonBlock.masterEffect != CONST_ME_NONE) {
 						g_game.addMagicEffect(getPosition(), summonBlock.masterEffect);
 					}
-				} else {
-					delete summon;
 				}
 			}
 		}
@@ -1868,7 +1842,7 @@ void Monster::death(Creature*)
 {
 	removeAttackedCreature();
 
-	for (Creature* summon : summons) {
+	for (const auto& summon : summons) {
 		summon->changeHealth(-summon->getHealth());
 		summon->removeMaster();
 	}

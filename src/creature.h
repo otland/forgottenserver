@@ -78,7 +78,7 @@ private:
 // Defines the Base class for all creatures and base functions which
 // every creature has
 
-class Creature : virtual public Thing
+class Creature : virtual public Thing, public std::enable_shared_from_this<Creature>
 {
 protected:
 	Creature();
@@ -235,16 +235,14 @@ public:
 
 	void removeMaster()
 	{
-		if (master) {
-			master = nullptr;
-			decrementReferenceCounter();
-		}
+		// the master's summons list keeps owning this creature until the master clears it
+		master = nullptr;
 	}
 
 	bool isSummon() const { return master != nullptr; }
 	Creature* getMaster() const { return master; }
 
-	const std::list<Creature*>& getSummons() const { return summons; }
+	const std::list<std::shared_ptr<Creature>>& getSummons() const { return summons; }
 
 	virtual int32_t getArmor() const { return 0; }
 	virtual int32_t getDefense() const { return 0; }
@@ -367,14 +365,6 @@ public:
 	               int32_t maxTargetDist, bool fullPathSearch = true, bool clearSight = true,
 	               int32_t maxSearchDist = 0) const;
 
-	void incrementReferenceCounter() { ++referenceCounter; }
-	void decrementReferenceCounter()
-	{
-		if (--referenceCounter == 0) {
-			delete this;
-		}
-	}
-
 	virtual void setStorageValue(uint32_t key, std::optional<int32_t> value, bool isSpawn = false);
 	virtual std::optional<int32_t> getStorageValue(uint32_t key) const;
 	decltype(auto) getStorageMap() const { return storageMap; }
@@ -391,7 +381,7 @@ protected:
 	using CountMap = std::map<uint32_t, CountBlock_t>;
 	CountMap damageMap;
 
-	std::list<Creature*> summons;
+	std::list<std::shared_ptr<Creature>> summons;
 	CreatureEventList eventsList;
 	ConditionList conditions;
 	CreatureIconHashMap creatureIcons;
@@ -402,11 +392,10 @@ protected:
 	Creature* attackedCreature = nullptr;
 	Creature* master = nullptr;
 	Creature* followCreature = nullptr;
-	std::vector<Creature*> followers;
+	std::vector<std::weak_ptr<Creature>> followers;
 
 	uint64_t lastStep = 0;
 	int64_t lastPathUpdate = 0;
-	uint32_t referenceCounter = 0;
 	uint32_t id = 0;
 	uint32_t scriptEventsBitField = 0;
 	uint32_t eventWalk = 0;
