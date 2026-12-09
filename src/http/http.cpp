@@ -32,7 +32,17 @@ void tfs::http::start(bool bindOnlyOtsIP, std::string_view otsIP, unsigned short
 
 	workers.reserve(threads);
 	for (auto i = 0; i < threads; ++i) {
-		workers.emplace_back([] { ioc.run(); });
+		workers.emplace_back([] {
+			while (true) {
+				try {
+					ioc.run();
+					return;
+				} catch (const std::exception& e) {
+					// only the request that failed is lost
+					fmt::print(stderr, "[Error - HTTP worker] {}\n", e.what());
+				}
+			}
+		});
 	}
 }
 
