@@ -151,6 +151,11 @@ function onUse(player, item, fromPosition, target, toPosition, isHotkey)
 		item:remove(1)
 		return true
 	else
+		-- used without a target, the script gets a placeholder table instead of a creature
+		if type(target) ~= "userdata" then
+			return false
+		end
+
 		if potion.health then
 			doTargetCombat(player, target, COMBAT_HEALING, potion.health[1], potion.health[2])
 		end
