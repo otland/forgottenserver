@@ -253,6 +253,12 @@ private:
 	void setTileFlags(const Item* item);
 	void resetTileFlags(const Item* item);
 
+protected:
+	// Items can outlive their tile, scripts or other objects may still hold them. Each tile type calls this from its
+	// destructor, while it still has its item list, so that they are left without a parent instead of a stale one.
+	void releaseItems();
+
+private:
 	std::shared_ptr<Item> ground;
 	Position tilePos;
 	uint32_t flags = 0;
@@ -268,6 +274,7 @@ class DynamicTile : public Tile
 
 public:
 	DynamicTile(uint16_t x, uint16_t y, uint8_t z) : Tile(x, y, z) {}
+	~DynamicTile() override { releaseItems(); }
 
 	// non-copyable
 	DynamicTile(const DynamicTile&) = delete;
@@ -291,6 +298,7 @@ class StaticTile final : public Tile
 
 public:
 	StaticTile(uint16_t x, uint16_t y, uint8_t z) : Tile(x, y, z) {}
+	~StaticTile() override { releaseItems(); }
 
 	// non-copyable
 	StaticTile(const StaticTile&) = delete;

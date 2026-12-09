@@ -1622,3 +1622,18 @@ Item* Tile::getUseItem(int32_t index) const
 
 	return items->begin()->get();
 }
+
+void Tile::releaseItems()
+{
+	if (ground && ground->getRealParent() == this) {
+		ground->setParent(nullptr);
+	}
+
+	if (TileItemVector* items = getItemList()) {
+		for (const auto& item : *items) {
+			if (item->getRealParent() == this) {
+				item->setParent(nullptr);
+			}
+		}
+	}
+}
