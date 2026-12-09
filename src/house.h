@@ -202,7 +202,7 @@ private:
 	bool isLoaded = false;
 };
 
-using HouseMap = std::map<uint32_t, House*>;
+using HouseMap = std::map<uint32_t, std::unique_ptr<House>>;
 
 enum RentPeriod_t
 {
@@ -217,12 +217,6 @@ class Houses
 {
 public:
 	Houses() = default;
-	~Houses()
-	{
-		for (const auto& it : houseMap) {
-			delete it.second;
-		}
-	}
 
 	// non-copyable
 	Houses(const Houses&) = delete;
@@ -230,14 +224,11 @@ public:
 
 	House* addHouse(uint32_t id)
 	{
-		auto it = houseMap.find(id);
-		if (it != houseMap.end()) {
-			return it->second;
+		auto& house = houseMap[id];
+		if (!house) {
+			house = std::make_unique<House>(id);
 		}
-
-		House* house = new House(id);
-		houseMap[id] = house;
-		return house;
+		return house.get();
 	}
 
 	House* getHouse(uint32_t houseId)
@@ -246,7 +237,7 @@ public:
 		if (it == houseMap.end()) {
 			return nullptr;
 		}
-		return it->second;
+		return it->second.get();
 	}
 
 	House* getHouseByPlayerId(uint32_t playerId);

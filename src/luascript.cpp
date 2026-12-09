@@ -4821,8 +4821,8 @@ int LuaScriptInterface::luaGameGetHouses(lua_State* L)
 	lua_createtable(L, houses.size(), 0);
 
 	int index = 0;
-	for (auto houseEntry : houses) {
-		tfs::lua::pushUserdata(L, houseEntry.second);
+	for (const auto& houseEntry : houses) {
+		tfs::lua::pushUserdata(L, houseEntry.second.get());
 		tfs::lua::setMetatable(L, -1, "House");
 		lua_rawseti(L, -2, ++index);
 	}
@@ -5125,13 +5125,18 @@ int LuaScriptInterface::luaGameCreateTile(lua_State* L)
 
 	Tile* tile = g_game.map.getTile(position);
 	if (!tile) {
+		std::unique_ptr<Tile> newTile;
 		if (isDynamic) {
-			tile = new DynamicTile(position.x, position.y, position.z);
+			newTile = std::make_unique<DynamicTile>(position.x, position.y, position.z);
 		} else {
-			tile = new StaticTile(position.x, position.y, position.z);
+			newTile = std::make_unique<StaticTile>(position.x, position.y, position.z);
 		}
 
-		g_game.map.setTile(position, tile);
+		tile = g_game.map.setTile(position, std::move(newTile));
+		if (!tile) {
+			lua_pushnil(L);
+			return 1;
+		}
 	}
 
 	tfs::lua::pushUserdata(L, tile);

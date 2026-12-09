@@ -75,7 +75,7 @@ bool IOMapSerialize::saveHouseItems()
 	PropWriteStream stream;
 	for (const auto& it : g_game.map.houses.getHouses()) {
 		// save house items
-		House* house = it.second;
+		House* house = it.second.get();
 		for (HouseTile* tile : house->getTiles()) {
 			saveTile(stream, tile);
 
@@ -420,7 +420,7 @@ bool IOMapSerialize::saveHouseInfo()
 	}
 
 	for (const auto& it : g_game.map.houses.getHouses()) {
-		House* house = it.second;
+		House* house = it.second.get();
 		DBResult_ptr result = db.storeQuery(fmt::format("SELECT `id` FROM `houses` WHERE `id` = {:d}", house->getId()));
 		if (result) {
 			db.executeQuery(fmt::format(
@@ -440,7 +440,7 @@ bool IOMapSerialize::saveHouseInfo()
 	DBInsert stmt("INSERT INTO `house_lists` (`house_id` , `listid` , `list`) VALUES ");
 
 	for (const auto& it : g_game.map.houses.getHouses()) {
-		House* house = it.second;
+		House* house = it.second.get();
 
 		std::string listText;
 		if (house->getAccessList(GUEST_LIST, listText) && !listText.empty()) {
