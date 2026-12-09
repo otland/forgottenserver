@@ -77,7 +77,15 @@ public:
 	Position getPosition();
 
 	// skips count unknown/unused bytes in an incoming message
-	void skipBytes(int16_t count) { info.position += count; }
+	void skipBytes(int16_t count)
+	{
+		const int32_t position = info.position + count;
+		if (position < 0 || position > NETWORKMESSAGE_MAXSIZE) {
+			info.overrun = true;
+			return;
+		}
+		info.position = static_cast<MsgSize_t>(position);
+	}
 
 	// simply write functions for outgoing message
 	void addByte(uint8_t value)
@@ -123,7 +131,7 @@ public:
 
 	MsgSize_t getBufferPosition() const { return info.position; }
 
-	MsgSize_t getRemainingBufferLength() const { return info.length - info.position; }
+	MsgSize_t getRemainingBufferLength() const { return info.position < info.length ? info.length - info.position : 0; }
 
 	uint16_t getLengthHeader() const { return static_cast<uint16_t>(buffer[0] | buffer[1] << 8); }
 

@@ -27,14 +27,15 @@ auto router(std::string_view type, const json::object& body, std::string_view ip
 	return make_error_response();
 }
 
-thread_local json::monotonic_resource mr;
-
 } // namespace
 
 beast::http::message_generator tfs::http::handle_request(const beast::http::request<beast::http::string_body>& req,
                                                          std::string_view ip, bool proxied)
 {
-	auto&& [status, responseBody] = [&req, ip, proxied]() {
+	// frees everything the request body needed when the request is done
+	json::monotonic_resource mr;
+
+	auto&& [status, responseBody] = [&req, &mr, ip, proxied]() {
 		boost::system::error_code ec;
 		auto requestBody = json::parse(req.body(), ec, &mr);
 		if (ec || !requestBody.is_object()) {
