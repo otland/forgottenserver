@@ -1405,7 +1405,7 @@ private:
 
 	std::unordered_map<uint32_t, LuaTimerEventDesc> timerEvents;
 	std::unordered_map<uint32_t, Combat_ptr> combatMap;
-	std::unordered_map<uint32_t, AreaCombat*> areaMap;
+	std::unordered_map<uint32_t, std::unique_ptr<AreaCombat>> areaMap;
 
 	std::unordered_map<LuaScriptInterface*, std::vector<uint32_t>> combatIdMap;
 	std::unordered_map<LuaScriptInterface*, std::vector<uint32_t>> areaIdMap;
