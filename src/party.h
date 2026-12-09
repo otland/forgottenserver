@@ -34,7 +34,7 @@ public:
 	size_t getMemberCount() const { return memberList.size(); }
 	size_t getInvitationCount() const { return inviteList.size(); }
 
-	void disband();
+	void disband(bool force = false);
 	bool invitePlayer(Player& player);
 	bool joinParty(Player& player);
 	void revokeInvitation(Player& player);

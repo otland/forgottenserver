@@ -99,6 +99,7 @@ public:
 
 	ChatChannel* createChannel(const Player& player, uint16_t channelId);
 	bool deleteChannel(const Player& player, uint16_t channelId);
+	void deletePartyChannel(Party* party) { partyChannels.erase(party); }
 
 	ChatChannel* addUserToChannel(Player& player, uint16_t channelId);
 	bool removeUserFromChannel(const Player& player, uint16_t channelId);
