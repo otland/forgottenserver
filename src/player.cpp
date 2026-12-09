@@ -4421,9 +4421,10 @@ void Player::sendPlayerPartyIcons(Player* player)
 	sendCreatureSkull(player);
 }
 
-bool Player::addPartyInvitation(Party* party)
+bool Player::addPartyInvitation(const std::shared_ptr<Party>& party)
 {
-	auto it = std::find(invitePartyList.begin(), invitePartyList.end(), party);
+	auto it = std::find_if(invitePartyList.begin(), invitePartyList.end(),
+	                       [&party](const auto& invitingParty) { return invitingParty.lock() == party; });
 	if (it != invitePartyList.end()) {
 		return false;
 	}
@@ -4432,14 +4433,18 @@ bool Player::addPartyInvitation(Party* party)
 	return true;
 }
 
-void Player::removePartyInvitation(Party* party) { invitePartyList.remove(party); }
+void Player::removePartyInvitation(Party* party)
+{
+	invitePartyList.remove_if([party](const auto& invitingParty) { return invitingParty.lock().get() == party; });
+}
 
 void Player::clearPartyInvitations()
 {
-	for (Party* invitingParty : invitePartyList) {
-		invitingParty->removeInvite(*this, false);
+	for (const auto& invitation : std::exchange(invitePartyList, {})) {
+		if (const auto invitingParty = invitation.lock()) {
+			invitingParty->removeInvite(*this, false);
+		}
 	}
-	invitePartyList.clear();
 }
 
 GuildEmblems_t Player::getGuildEmblem(const Player* player) const

@@ -5,6 +5,7 @@
 #define FS_PARTY_H
 
 #include "const.h"
+#include "scripthandle.h"
 
 class Creature;
 class Player;
@@ -23,10 +24,19 @@ enum SharedExpStatus_t : uint8_t
 	SHAREDEXP_EMPTYPARTY
 };
 
-class Party
+// Owned by the leader and the members. Scripts can disband a party from any of its events; whoever still works with it
+// then finds a party without leader and members.
+class Party : public std::enable_shared_from_this<Party>
 {
 public:
-	explicit Party(Player* leader);
+	explicit Party(Player* leader) : leader(leader) {}
+
+	// creates a party and makes the player its leader
+	static Party* create(Player* leader);
+
+	// non-copyable
+	Party(const Party&) = delete;
+	Party& operator=(const Party&) = delete;
 
 	Player* getLeader() const { return leader; }
 	PlayerVector& getMembers() { return memberList; }
@@ -34,7 +44,7 @@ public:
 	size_t getMemberCount() const { return memberList.size(); }
 	size_t getInvitationCount() const { return inviteList.size(); }
 
-	void disband();
+	void disband(bool force = false);
 	bool invitePlayer(Player& player);
 	bool joinParty(Player& player);
 	void revokeInvitation(Player& player);
@@ -60,6 +70,8 @@ public:
 	void updatePlayerTicks(Player* player, uint32_t points);
 	void clearPlayerPoints(Player* player);
 
+	tfs::lua::ScriptReference getScriptReference() const { return scriptHandle.getReference(); }
+
 private:
 	SharedExpStatus_t getSharedExperienceStatus();
 
@@ -72,6 +84,8 @@ private:
 
 	bool sharedExpActive = false;
 	bool sharedExpEnabled = false;
+
+	tfs::lua::ScriptHandle scriptHandle;
 };
 
 #endif // FS_PARTY_H

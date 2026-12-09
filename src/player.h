@@ -227,13 +227,13 @@ public:
 
 	bool hasSecureMode() const { return secureMode; }
 
-	void setParty(Party* party) { this->party = party; }
-	Party* getParty() const { return party; }
+	void setParty(std::shared_ptr<Party> party) { this->party = std::move(party); }
+	Party* getParty() const { return party.get(); }
 	PartyShields_t getPartyShield(const Player* player) const;
 	bool isInviting(const Player* player) const;
 	bool isPartner(const Player* player) const;
 	void sendPlayerPartyIcons(Player* player);
-	bool addPartyInvitation(Party* party);
+	bool addPartyInvitation(const std::shared_ptr<Party>& party);
 	void removePartyInvitation(Party* party);
 	void clearPartyInvitations();
 
@@ -1253,7 +1253,7 @@ private:
 
 	std::list<ShopInfo> shopItemList;
 
-	std::forward_list<Party*> invitePartyList;
+	std::forward_list<std::weak_ptr<Party>> invitePartyList;
 	std::forward_list<uint32_t> modalWindows;
 	std::forward_list<std::string> learnedInstantSpellList;
 	std::forward_list<Condition*>
@@ -1295,7 +1295,7 @@ private:
 	std::shared_ptr<Item> writeItem;
 	House* editHouse = nullptr;
 	Npc* shopOwner = nullptr;
-	Party* party = nullptr;
+	std::shared_ptr<Party> party;
 	Player* tradePartner = nullptr;
 	SchedulerTask* walkTask = nullptr;
 	const Town* town = nullptr;

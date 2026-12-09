@@ -16133,7 +16133,7 @@ int32_t LuaScriptInterface::luaPartyCreate(lua_State* L)
 
 	Party* party = player->getParty();
 	if (!party) {
-		party = new Party(player);
+		party = Party::create(player);
 		g_game.updatePlayerShield(player);
 		player->sendCreatureSkull(player);
 		tfs::lua::pushUserdata(L, party);
@@ -16147,11 +16147,10 @@ int32_t LuaScriptInterface::luaPartyCreate(lua_State* L)
 int LuaScriptInterface::luaPartyDisband(lua_State* L)
 {
 	// party:disband()
-	Party** partyPtr = tfs::lua::getRawUserdata<Party>(L, 1);
-	if (partyPtr && *partyPtr) {
-		Party*& party = *partyPtr;
+	Party* party = tfs::lua::getUserdata<Party>(L, 1);
+	if (party) {
 		party->disband();
-		party = nullptr;
+		tfs::lua::setUserdata<Party>(L, 1, nullptr);
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);

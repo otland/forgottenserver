@@ -5062,15 +5062,16 @@ void Game::playerInviteToParty(uint32_t playerId, uint32_t invitedId)
 
 	Party* party = player->getParty();
 	if (!party) {
-		party = new Party(player);
+		party = Party::create(player);
 	} else if (party->getLeader() != player) {
 		return;
 	}
 
+	const auto partyPtr = party->shared_from_this();
 	if (!tfs::events::party::onInvite(party, invitedPlayer)) {
-		if (party->empty()) {
+		if (party->empty() && player->getParty() == party) {
+			g_chat->deletePartyChannel(party);
 			player->setParty(nullptr);
-			delete party;
 		}
 		return;
 	}
