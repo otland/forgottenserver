@@ -63,14 +63,14 @@ inline constexpr int32_t FLOOR_MASK = (FLOOR_SIZE - 1);
 
 struct Floor
 {
-	constexpr Floor() = default;
+	Floor() = default;
 	~Floor();
 
 	// non-copyable
 	Floor(const Floor&) = delete;
 	Floor& operator=(const Floor&) = delete;
 
-	Tile* tiles[FLOOR_SIZE][FLOOR_SIZE] = {};
+	std::unique_ptr<Tile> tiles[FLOOR_SIZE][FLOOR_SIZE];
 };
 
 class FrozenPathingConditionCall;
@@ -79,8 +79,8 @@ class QTreeLeafNode;
 class QTreeNode
 {
 public:
-	constexpr QTreeNode() = default;
-	virtual ~QTreeNode();
+	QTreeNode() = default;
+	virtual ~QTreeNode() = default;
 
 	// non-copyable
 	QTreeNode(const QTreeNode&) = delete;
@@ -94,7 +94,7 @@ public:
 	static Leaf getLeafStatic(Node node, uint32_t x, uint32_t y)
 	{
 		do {
-			node = node->child[((x & 0x8000) >> 15) | ((y & 0x8000) >> 14)];
+			node = node->child[((x & 0x8000) >> 15) | ((y & 0x8000) >> 14)].get();
 			if (!node) {
 				return nullptr;
 			}
@@ -111,7 +111,7 @@ protected:
 	bool leaf = false;
 
 private:
-	QTreeNode* child[4] = {};
+	std::unique_ptr<QTreeNode> child[4];
 
 	friend class Map;
 };
@@ -124,14 +124,13 @@ public:
 		leaf = true;
 		newLeaf = true;
 	}
-	~QTreeLeafNode();
 
 	// non-copyable
 	QTreeLeafNode(const QTreeLeafNode&) = delete;
 	QTreeLeafNode& operator=(const QTreeLeafNode&) = delete;
 
 	Floor* createFloor(uint32_t z);
-	Floor* getFloor(uint8_t z) const { return array[z]; }
+	Floor* getFloor(uint8_t z) const { return array[z].get(); }
 
 	void addCreature(Creature* c);
 	void removeCreature(Creature* c);
@@ -140,7 +139,7 @@ private:
 	static bool newLeaf;
 	QTreeLeafNode* leafS = nullptr;
 	QTreeLeafNode* leafE = nullptr;
-	Floor* array[MAP_MAX_LAYERS] = {};
+	std::unique_ptr<Floor> array[MAP_MAX_LAYERS];
 	CreatureVector creature_list;
 	CreatureVector player_list;
 
@@ -184,10 +183,14 @@ public:
 	Tile* getTile(const Position& pos) const { return getTile(pos.x, pos.y, pos.z); }
 
 	/**
-	 * Set a single tile.
+	 * Set a single tile. If there is a tile already, it takes over the items of the new one.
+	 * \returns The tile that is now at the position, nullptr if the position is invalid.
 	 */
-	void setTile(uint16_t x, uint16_t y, uint8_t z, Tile* newTile);
-	void setTile(const Position& pos, Tile* newTile) { setTile(pos.x, pos.y, pos.z, newTile); }
+	Tile* setTile(uint16_t x, uint16_t y, uint8_t z, std::unique_ptr<Tile> newTile);
+	Tile* setTile(const Position& pos, std::unique_ptr<Tile> newTile)
+	{
+		return setTile(pos.x, pos.y, pos.z, std::move(newTile));
+	}
 
 	/**
 	 * Removes a single tile.

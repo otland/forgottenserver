@@ -642,8 +642,11 @@ bool Spell::playerInstantSpellCheck(Player* player, const Position& toPos)
 
 	Tile* tile = g_game.map.getTile(toPos);
 	if (!tile) {
-		tile = new StaticTile(toPos.x, toPos.y, toPos.z);
-		g_game.map.setTile(toPos, tile);
+		tile = g_game.map.setTile(toPos, std::make_unique<StaticTile>(toPos.x, toPos.y, toPos.z));
+		if (!tile) {
+			player->sendCancelMessage(RETURNVALUE_NOTPOSSIBLE);
+			return false;
+		}
 	}
 
 	if (blockingCreature && tile->getBottomVisibleCreature(player)) {

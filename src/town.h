@@ -18,7 +18,7 @@ using TownMap = std::map<uint32_t, std::unique_ptr<Town>>;
 class Towns
 {
 public:
-	void setTown(uint32_t townId, Town* town) { townMap[townId].reset(town); }
+	void setTown(uint32_t townId, std::unique_ptr<Town> town) { townMap[townId] = std::move(town); }
 
 	const Town* getTown(uint32_t townId) const
 	{

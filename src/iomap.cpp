@@ -49,17 +49,17 @@ void markLoadedFromMap(Item* item)
 
 } // namespace
 
-Tile* IOMap::createTile(Item*& ground, Item* item, uint16_t x, uint16_t y, uint8_t z)
+std::unique_ptr<Tile> IOMap::createTile(Item*& ground, Item* item, uint16_t x, uint16_t y, uint8_t z)
 {
 	if (!ground) {
-		return new StaticTile(x, y, z);
+		return std::make_unique<StaticTile>(x, y, z);
 	}
 
-	Tile* tile;
+	std::unique_ptr<Tile> tile;
 	if ((item && item->isBlocking()) || ground->isBlocking()) {
-		tile = new StaticTile(x, y, z);
+		tile = std::make_unique<StaticTile>(x, y, z);
 	} else {
-		tile = new DynamicTile(x, y, z);
+		tile = std::make_unique<DynamicTile>(x, y, z);
 	}
 
 	tile->internalAddThing(ground);
@@ -255,7 +255,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 
 		bool isHouseTile = false;
 		House* house = nullptr;
-		Tile* tile = nullptr;
+		std::unique_ptr<Tile> tile;
 		Item* ground_item = nullptr;
 		uint32_t tileflags = TILESTATE_NONE;
 
@@ -273,8 +273,7 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 				return false;
 			}
 
-			tile = new HouseTile(x, y, z, house);
-			house->addTile(static_cast<HouseTile*>(tile));
+			tile = std::make_unique<HouseTile>(x, y, z, house);
 			isHouseTile = true;
 		}
 
@@ -395,7 +394,12 @@ bool IOMap::parseTileArea(OTB::Loader& loader, const OTB::Node& tileAreaNode, Ma
 
 		tile->setFlag(static_cast<tileflags_t>(tileflags));
 
-		map.setTile(x, y, z, tile);
+		const Tile* newTile = tile.get();
+		Tile* mapTile = map.setTile(x, y, z, std::move(tile));
+		// not if the map had a tile there already, the new one is gone then
+		if (house && mapTile == newTile) {
+			house->addTile(static_cast<HouseTile*>(mapTile));
+		}
 	}
 	return true;
 }
@@ -432,9 +436,8 @@ bool IOMap::parseTowns(OTB::Loader& loader, const OTB::Node& townsNode, Map& map
 			return false;
 		}
 
-		map.towns.setTown(townId, new Town{.id = townId,
-		                                   .name = std::string{townName},
-		                                   .templePosition = {town_coords.x, town_coords.y, town_coords.z}});
+		map.towns.setTown(townId, std::make_unique<Town>(townId, std::string{townName},
+		                                                 Position{town_coords.x, town_coords.y, town_coords.z}));
 	}
 	return true;
 }
