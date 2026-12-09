@@ -28,14 +28,20 @@ extern Chat* g_chat;
 
 namespace {
 
-std::deque<std::pair<int64_t, uint32_t>> waitList; // (timeout, player guid)
-auto priorityEnd = waitList.end();
+struct WaitingClient
+{
+	int64_t timeout;
+	uint32_t guid;
+	bool priority;
+};
+
+std::deque<WaitingClient> waitList; // clients with priority come first
 
 auto findClient(uint32_t guid)
 {
 	std::size_t slot = 1;
 	for (auto it = waitList.begin(), end = waitList.end(); it != end; ++it, ++slot) {
-		if (it->second == guid) {
+		if (it->guid == guid) {
 			return std::make_pair(it, slot);
 		}
 	}
@@ -77,7 +83,7 @@ std::size_t clientLogin(const Player& player)
 
 	auto it = waitList.begin();
 	while (it != waitList.end()) {
-		if ((it->first - time) <= 0) {
+		if ((it->timeout - time) <= 0) {
 			it = waitList.erase(it);
 		} else {
 			++it;
@@ -94,16 +100,19 @@ std::size_t clientLogin(const Player& player)
 		}
 
 		// let them wait a bit longer
-		it->first = time + (getTimeout(slot) * 1000);
+		it->timeout = time + (getTimeout(slot) * 1000);
 		return slot;
 	}
 
 	if (player.isPremium()) {
-		priorityEnd = waitList.emplace(priorityEnd, time + (getTimeout(slot + 1) * 1000), player.getGUID());
-		return std::distance(waitList.begin(), priorityEnd);
+		it = std::find_if(waitList.begin(), waitList.end(),
+		                  [](const WaitingClient& client) { return !client.priority; });
+		slot = std::distance(waitList.begin(), it) + 1;
+		waitList.insert(it, {time + (getTimeout(slot) * 1000), player.getGUID(), true});
+		return slot;
 	}
 
-	waitList.emplace_back(time + (getTimeout(waitList.size() + 1) * 1000), player.getGUID());
+	waitList.push_back({time + (getTimeout(waitList.size() + 1) * 1000), player.getGUID(), false});
 	return waitList.size();
 }
 

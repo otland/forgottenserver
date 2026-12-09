@@ -11,6 +11,7 @@
 #include <fmt/chrono.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <openssl/rand.h>
 
 void printXMLError(const std::string& where, std::string_view fileName, const pugi::xml_parse_result& result)
 {
@@ -130,7 +131,7 @@ std::string generateToken(std::string_view key, uint64_t counter, size_t length 
 	    (static_cast<unsigned char>(mac[offset + 0]) << 24u) | (static_cast<unsigned char>(mac[offset + 1]) << 16u) |
 	    (static_cast<unsigned char>(mac[offset + 2]) << 8u) | (static_cast<unsigned char>(mac[offset + 3]) << 0u);
 
-	auto token = std::to_string(p & 0x7fffffff);
+	auto token = fmt::format("{:0{}d}", p & 0x7fffffff, length);
 	return token.substr(token.size() - length);
 }
 
@@ -209,11 +210,10 @@ bool boolean_random(double probability /* = 0.5*/)
 
 std::string randomBytes(size_t length)
 {
-	static std::uniform_int_distribution<unsigned> distribution(0, 255);
-	static auto& generator = getRandomGenerator();
-
 	std::string bytes(length, '\x00');
-	std::generate(bytes.begin(), bytes.end(), []() { return static_cast<char>(distribution(generator)); });
+	if (RAND_bytes(reinterpret_cast<unsigned char*>(bytes.data()), static_cast<int>(length)) != 1) {
+		throw std::runtime_error("Failed to generate random bytes");
+	}
 	return bytes;
 }
 
