@@ -45,9 +45,6 @@ class Action : public Event
 			checkFloor = v;
 		}
 
-		void clearItemIdRange() {
-			return ids.clear();
-		}
 		const std::vector<uint16_t>& getItemIdRange() const {
 			return ids;
 		}
@@ -55,9 +52,6 @@ class Action : public Event
 			ids.emplace_back(id);
 		}
 
-		void clearUniqueIdRange() {
-			return uids.clear();
-		}
 		const std::vector<uint16_t>& getUniqueIdRange() const {
 			return uids;
 		}
@@ -65,9 +59,6 @@ class Action : public Event
 			uids.emplace_back(id);
 		}
 
-		void clearActionIdRange() {
-			return aids.clear();
-		}
 		const std::vector<uint16_t>& getActionIdRange() const {
 			return aids;
 		}
