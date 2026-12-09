@@ -799,8 +799,9 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		default:
 			// we cannot pass an unique_ptr as capture here because
 			// std::function requires the callable object to be *copyable*
-			g_dispatcher.addTask([=, playerID = player->getID(), msg = new NetworkMessage(msg)]() {
-				g_game.parsePlayerNetworkMessage(playerID, recvbyte, NetworkMessage_ptr(msg));
+			g_dispatcher.addTask([=, playerID = player->getID(),
+			                      msg = std::make_shared<NetworkMessage_ptr>(std::make_unique<NetworkMessage>(msg))]() {
+				g_game.parsePlayerNetworkMessage(playerID, recvbyte, std::move(*msg));
 			});
 			break;
 	}
