@@ -7,6 +7,7 @@
 #include "database.h"
 #include "enums.h"
 #include "position.h"
+#include "scripthandle.h"
 
 #if LUA_VERSION_NUM < 502
 #define lua_rawlen lua_objlen
@@ -1447,12 +1448,13 @@ int32_t popCallback(lua_State* L);
 struct WeakUserdata
 {
 	void* pointer; // has to stay first, the userdata is read as a T** everywhere
-	std::weak_ptr<void> reference;
+	ScriptReference reference;
 };
+static_assert(std::is_trivially_destructible_v<WeakUserdata>);
 static_assert(sizeof(WeakUserdata) != sizeof(void*) && sizeof(WeakUserdata) != sizeof(std::shared_ptr<void>));
 
-void pushWeakUserdata(lua_State* L, void* pointer, std::weak_ptr<void> reference);
-void setWeakUserdata(lua_State* L, int32_t arg, void* pointer, std::weak_ptr<void> reference);
+void pushWeakUserdata(lua_State* L, void* pointer, ScriptReference reference);
+void setWeakUserdata(lua_State* L, int32_t arg, void* pointer, ScriptReference reference);
 bool isUserdataAlive(lua_State* L, int32_t arg);
 
 template <class T>
@@ -1460,14 +1462,10 @@ void pushUserdata(lua_State* L, T* value)
 {
 	static_assert(requires { sizeof(T); }, "pushUserdata needs the complete type to tell how to push it");
 
-	if constexpr (requires { value->weak_from_this(); }) {
+	if constexpr (requires { value->getScriptReference(); }) {
 		if (value) {
-			// an object no shared_ptr manages, such as an offline player on the stack, is pushed as a plain pointer
-			auto* object = const_cast<std::remove_const_t<T>*>(value);
-			if (auto reference = object->weak_from_this(); !reference.expired()) {
-				pushWeakUserdata(L, object, std::move(reference));
-				return;
-			}
+			pushWeakUserdata(L, const_cast<std::remove_const_t<T>*>(value), value->getScriptReference());
+			return;
 		}
 	}
 
@@ -1479,7 +1477,7 @@ void pushUserdata(lua_State* L, T* value)
 template <class T>
 void setUserdata(lua_State* L, int32_t arg, T* value)
 {
-	setWeakUserdata(L, arg, value, value ? value->weak_from_this() : std::weak_ptr<void>{});
+	setWeakUserdata(L, arg, value, value ? value->getScriptReference() : ScriptReference{});
 }
 
 // Metatables

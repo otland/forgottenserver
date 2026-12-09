@@ -805,9 +805,9 @@ std::string tfs::lua::popString(lua_State* L)
 int32_t tfs::lua::popCallback(lua_State* L) { return luaL_ref(L, LUA_REGISTRYINDEX); }
 
 // Userdata
-void tfs::lua::pushWeakUserdata(lua_State* L, void* pointer, std::weak_ptr<void> reference)
+void tfs::lua::pushWeakUserdata(lua_State* L, void* pointer, tfs::lua::ScriptReference reference)
 {
-	new (lua_newuserdata(L, sizeof(WeakUserdata))) WeakUserdata{pointer, std::move(reference)};
+	new (lua_newuserdata(L, sizeof(WeakUserdata))) WeakUserdata{pointer, reference};
 }
 
 static tfs::lua::WeakUserdata* getWeakUserdata(lua_State* L, int32_t arg)
@@ -818,11 +818,11 @@ static tfs::lua::WeakUserdata* getWeakUserdata(lua_State* L, int32_t arg)
 	return static_cast<tfs::lua::WeakUserdata*>(lua_touserdata(L, arg));
 }
 
-void tfs::lua::setWeakUserdata(lua_State* L, int32_t arg, void* pointer, std::weak_ptr<void> reference)
+void tfs::lua::setWeakUserdata(lua_State* L, int32_t arg, void* pointer, tfs::lua::ScriptReference reference)
 {
 	if (auto userdata = getWeakUserdata(L, arg)) {
 		userdata->pointer = pointer;
-		userdata->reference = std::move(reference);
+		userdata->reference = reference;
 	} else if (auto plainUserdata = static_cast<void**>(lua_touserdata(L, arg))) {
 		*plainUserdata = pointer;
 	}
@@ -832,15 +832,6 @@ bool tfs::lua::isUserdataAlive(lua_State* L, int32_t arg)
 {
 	const auto userdata = getWeakUserdata(L, arg);
 	return !userdata || !userdata->reference.expired();
-}
-
-static int luaWeakUserdataGc(lua_State* L)
-{
-	// lets go of the weak reference, without it the memory of the object could never be returned
-	if (auto userdata = getWeakUserdata(L, 1)) {
-		userdata->reference.reset();
-	}
-	return 0;
 }
 
 // Metatables
@@ -2567,7 +2558,6 @@ void LuaScriptInterface::registerFunctions()
 	// Item
 	registerClass(L, "Item", "", LuaScriptInterface::luaItemCreate);
 	registerMetaMethod(L, "Item", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Item", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Item", "isItem", LuaScriptInterface::luaItemIsItem);
 
@@ -2629,7 +2619,6 @@ void LuaScriptInterface::registerFunctions()
 	// Container
 	registerClass(L, "Container", "Item", LuaScriptInterface::luaContainerCreate);
 	registerMetaMethod(L, "Container", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Container", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Container", "getSize", LuaScriptInterface::luaContainerGetSize);
 	registerMethod(L, "Container", "getCapacity", LuaScriptInterface::luaContainerGetCapacity);
@@ -2647,7 +2636,6 @@ void LuaScriptInterface::registerFunctions()
 	// Teleport
 	registerClass(L, "Teleport", "Item", LuaScriptInterface::luaTeleportCreate);
 	registerMetaMethod(L, "Teleport", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Teleport", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Teleport", "getDestination", LuaScriptInterface::luaTeleportGetDestination);
 	registerMethod(L, "Teleport", "setDestination", LuaScriptInterface::luaTeleportSetDestination);
@@ -2655,7 +2643,6 @@ void LuaScriptInterface::registerFunctions()
 	// Podium
 	registerClass(L, "Podium", "Item", LuaScriptInterface::luaPodiumCreate);
 	registerMetaMethod(L, "Podium", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Podium", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Podium", "getOutfit", LuaScriptInterface::luaPodiumGetOutfit);
 	registerMethod(L, "Podium", "setOutfit", LuaScriptInterface::luaPodiumSetOutfit);
@@ -2667,7 +2654,6 @@ void LuaScriptInterface::registerFunctions()
 	// Creature
 	registerClass(L, "Creature", "", LuaScriptInterface::luaCreatureCreate);
 	registerMetaMethod(L, "Creature", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Creature", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Creature", "getEvents", LuaScriptInterface::luaCreatureGetEvents);
 	registerMethod(L, "Creature", "registerEvent", LuaScriptInterface::luaCreatureRegisterEvent);
@@ -2760,7 +2746,6 @@ void LuaScriptInterface::registerFunctions()
 	// Player
 	registerClass(L, "Player", "Creature", LuaScriptInterface::luaPlayerCreate);
 	registerMetaMethod(L, "Player", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Player", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Player", "isPlayer", LuaScriptInterface::luaPlayerIsPlayer);
 
@@ -2965,7 +2950,6 @@ void LuaScriptInterface::registerFunctions()
 	// Monster
 	registerClass(L, "Monster", "Creature", LuaScriptInterface::luaMonsterCreate);
 	registerMetaMethod(L, "Monster", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Monster", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Monster", "isMonster", LuaScriptInterface::luaMonsterIsMonster);
 
@@ -3008,7 +2992,6 @@ void LuaScriptInterface::registerFunctions()
 	// Npc
 	registerClass(L, "Npc", "Creature", LuaScriptInterface::luaNpcCreate);
 	registerMetaMethod(L, "Npc", "__eq", LuaScriptInterface::luaUserdataCompare);
-	registerMetaMethod(L, "Npc", "__gc", luaWeakUserdataGc);
 
 	registerMethod(L, "Npc", "isNpc", LuaScriptInterface::luaNpcIsNpc);
 
@@ -4441,7 +4424,12 @@ int LuaScriptInterface::luaUserdataCompare(lua_State* L)
 	// compares what the userdata were made for, whether or not those objects still exist
 	void** lhs = tfs::lua::getRawUserdata<void>(L, 1);
 	void** rhs = tfs::lua::getRawUserdata<void>(L, 2);
-	tfs::lua::pushBoolean(L, (lhs ? *lhs : nullptr) == (rhs ? *rhs : nullptr));
+	bool equal = (lhs ? *lhs : nullptr) == (rhs ? *rhs : nullptr);
+	if (const auto lhsWeak = getWeakUserdata(L, 1), rhsWeak = getWeakUserdata(L, 2); equal && lhsWeak && rhsWeak) {
+		// a new object may have the address of one that is gone
+		equal = lhsWeak->reference == rhsWeak->reference;
+	}
+	tfs::lua::pushBoolean(L, equal);
 	return 1;
 }
 
