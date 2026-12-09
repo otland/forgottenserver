@@ -26,6 +26,11 @@ enum checksumMode_t
 inline constexpr int32_t CONNECTION_WRITE_TIMEOUT = 30;
 inline constexpr int32_t CONNECTION_READ_TIMEOUT = 30;
 
+// A client that does not read what it is sent makes its messages pile up on the server. Every queued message holds a
+// whole buffer of NETWORKMESSAGE_MAXSIZE bytes, so this caps a connection at about 1.5 MB; a client that is that far
+// behind is disconnected.
+inline constexpr size_t CONNECTION_MAX_QUEUED_MESSAGES = 64;
+
 class Protocol;
 using Protocol_ptr = std::shared_ptr<Protocol>;
 class OutputMessage;

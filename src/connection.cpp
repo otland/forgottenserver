@@ -423,6 +423,25 @@ void Connection::send(const OutputMessage_ptr& msg)
 	}
 
 	bool noPendingWrite = messageQueue.empty();
+
+	// The first message is being written, the others are waiting. Those are not encrypted yet, so a new message can
+	// be added to the last one instead of taking a buffer of its own.
+	if (messageQueue.size() >= 2) {
+		const auto& last = messageQueue.back();
+		if (last->getLength() + msg->getLength() <= NetworkMessage::MAX_PROTOCOL_BODY_LENGTH) {
+			last->append(msg);
+			return;
+		}
+	}
+
+	if (messageQueue.size() >= CONNECTION_MAX_QUEUED_MESSAGES) {
+		std::cout << getIP() << " disconnected for not reading what the server sends." << std::endl;
+		// the first message is being written, it is freed when that ends
+		messageQueue.resize(1);
+		close(FORCE_CLOSE);
+		return;
+	}
+
 	messageQueue.emplace_back(msg);
 	if (noPendingWrite) {
 		try {
