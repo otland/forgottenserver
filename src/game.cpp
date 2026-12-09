@@ -5510,10 +5510,11 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 		}
 
 		Player* buyerPlayer = getPlayerByGUID(offer.playerId);
+		std::shared_ptr<Player> offlinePlayer;
 		if (!buyerPlayer) {
-			buyerPlayer = new Player(nullptr);
+			offlinePlayer = std::make_shared<Player>(nullptr);
+			buyerPlayer = offlinePlayer.get();
 			if (!IOLoginData::loadPlayerById(buyerPlayer, offer.playerId)) {
-				delete buyerPlayer;
 				return;
 			}
 		}
@@ -5566,9 +5567,8 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 			}
 		}
 
-		if (buyerPlayer->isOffline()) {
+		if (offlinePlayer) {
 			IOLoginData::savePlayer(buyerPlayer);
-			delete buyerPlayer;
 		} else {
 			buyerPlayer->onReceiveMail();
 		}

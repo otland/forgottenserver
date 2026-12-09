@@ -128,10 +128,11 @@ void processExpiredOffers(DBResult_ptr result, bool)
 			}
 
 			Player* player = g_game.getPlayerByGUID(playerId);
+			std::shared_ptr<Player> offlinePlayer;
 			if (!player) {
-				player = new Player(nullptr);
+				offlinePlayer = std::make_shared<Player>(nullptr);
+				player = offlinePlayer.get();
 				if (!IOLoginData::loadPlayerById(player, playerId)) {
-					delete player;
 					continue;
 				}
 			}
@@ -165,9 +166,8 @@ void processExpiredOffers(DBResult_ptr result, bool)
 				}
 			}
 
-			if (player->isOffline()) {
+			if (offlinePlayer) {
 				IOLoginData::savePlayer(player);
-				delete player;
 			}
 		} else {
 			uint64_t totalPrice = result->getNumber<uint64_t>("price") * amount;

@@ -69,22 +69,11 @@ struct spellBlock_t
 	~spellBlock_t();
 	spellBlock_t(const spellBlock_t& other) = delete;
 	spellBlock_t& operator=(const spellBlock_t& other) = delete;
-	spellBlock_t(spellBlock_t&& other) :
-	    spell(other.spell),
-	    spellName(std::move(other.spellName)),
-	    chance(other.chance),
-	    speed(other.speed),
-	    range(other.range),
-	    minCombatValue(other.minCombatValue),
-	    maxCombatValue(other.maxCombatValue),
-	    combatSpell(other.combatSpell),
-	    isMelee(other.isMelee)
-	{
-		other.spell = nullptr;
-	}
+	spellBlock_t(spellBlock_t&& other);
 
 	BaseSpell* spell = nullptr;
-	std::string spellName; // set if the spell belongs to g_spells
+	std::unique_ptr<BaseSpell> ownedSpell; // set if the spell belongs to the monster
+	std::string spellName;                 // set if the spell belongs to g_spells
 	uint32_t chance = 100;
 	uint32_t speed = 2000;
 	uint32_t range = 0;
