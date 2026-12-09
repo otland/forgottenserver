@@ -85,6 +85,7 @@ class Database
 		 * @return id on success, 0 if last query did not result on any rows with auto_increment keys
 		 */
 		uint64_t getLastInsertId() const {
+			std::lock_guard<std::recursive_mutex> lockGuard(databaseLock);
 			return static_cast<uint64_t>(mysql_insert_id(handle));
 		}
 
@@ -114,7 +115,7 @@ class Database
 		bool commit();
 
 		MYSQL* handle = nullptr;
-		std::recursive_mutex databaseLock;
+		mutable std::recursive_mutex databaseLock;
 		uint64_t maxPacketSize = 1048576;
 
 	friend class DBTransaction;
