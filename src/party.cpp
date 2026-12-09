@@ -5,26 +5,35 @@
 
 #include "party.h"
 
+#include "chat.h"
 #include "configmanager.h"
 #include "events.h"
 #include "game.h"
+#include "tasks.h"
 
+extern Chat* g_chat;
 extern Game g_game;
 extern Events* g_events;
 
 Party::Party(Player* leader) : leader(leader) { leader->setParty(this); }
 
-void Party::disband()
+void Party::disband(bool force /* = false*/)
 {
-	if (!g_events->eventPartyOnDisband(this)) {
+	if (!leader || (!g_events->eventPartyOnDisband(this) && !force) || !leader) {
 		return;
 	}
+
+	// has to be done while the players are in the party
+	leader->sendClosePrivate(CHANNEL_PARTY);
+	for (Player* member : memberList) {
+		member->sendClosePrivate(CHANNEL_PARTY);
+	}
+	g_chat->deletePartyChannel(this);
 
 	Player* currentLeader = leader;
 	leader = nullptr;
 
 	currentLeader->setParty(nullptr);
-	currentLeader->sendClosePrivate(CHANNEL_PARTY);
 	g_game.updatePlayerShield(currentLeader);
 	currentLeader->sendCreatureSkull(currentLeader);
 	currentLeader->sendTextMessage(MESSAGE_INFO_DESCR, "Your party has been disbanded.");
@@ -37,7 +46,6 @@ void Party::disband()
 
 	for (Player* member : memberList) {
 		member->setParty(nullptr);
-		member->sendClosePrivate(CHANNEL_PARTY);
 		member->sendTextMessage(MESSAGE_INFO_DESCR, "Your party has been disbanded.");
 	}
 
@@ -52,7 +60,10 @@ void Party::disband()
 		currentLeader->sendCreatureSkull(member);
 	}
 	memberList.clear();
-	delete this;
+
+	// the party can be disbanded by a script inside one of its own events, so it has to stay valid until the caller
+	// returns
+	g_dispatcher.addTask([party = this]() { delete party; });
 }
 
 bool Party::leaveParty(Player* player, bool forceRemove /* = false */)
@@ -70,6 +81,10 @@ bool Party::leaveParty(Player* player, bool forceRemove /* = false */)
 		return false;
 	}
 
+	if (!leader || (player->getParty() != this && leader != player)) {
+		return true; // the script disbanded the party or removed the player
+	}
+
 	bool missingLeader = false;
 	if (leader == player) {
 		if (!memberList.empty()) {
@@ -77,6 +92,12 @@ bool Party::leaveParty(Player* player, bool forceRemove /* = false */)
 				missingLeader = true;
 			} else {
 				passPartyLeadership(memberList.front(), true);
+				if (!leader || player->getParty() != this) {
+					return true; // changed by the script
+				}
+
+				// nobody took over
+				missingLeader = leader == player;
 			}
 		} else {
 			missingLeader = true;
@@ -89,8 +110,9 @@ bool Party::leaveParty(Player* player, bool forceRemove /* = false */)
 		memberList.erase(it);
 	}
 
-	player->setParty(nullptr);
+	// has to be done while the player is in the party
 	player->sendClosePrivate(CHANNEL_PARTY);
+	player->setParty(nullptr);
 	g_game.updatePlayerShield(player);
 
 	for (Player* member : memberList) {
@@ -115,7 +137,10 @@ bool Party::leaveParty(Player* player, bool forceRemove /* = false */)
 
 	broadcastPartyMessage(MESSAGE_INFO_DESCR, fmt::format("{:s} has left the party.", player->getName()));
 
-	if (missingLeader || empty()) {
+	if (missingLeader) {
+		// the leader is gone, scripts cannot keep the party
+		disband(true);
+	} else if (empty()) {
 		disband();
 	}
 
@@ -130,6 +155,10 @@ bool Party::passPartyLeadership(Player* player, bool forceRemove /* = false*/)
 
 	if (!g_events->eventPartyOnPassLeadership(this, player) && !forceRemove) {
 		return false;
+	}
+
+	if (!leader || leader == player || player->getParty() != this) {
+		return false; // changed by the script
 	}
 
 	// Remove it before to broadcast the message correctly
@@ -168,14 +197,23 @@ bool Party::passPartyLeadership(Player* player, bool forceRemove /* = false*/)
 bool Party::joinParty(Player& player)
 {
 	// check if lua scripts allow the player to join
-	if (!g_events->eventPartyOnJoin(this, &player)) {
+	if (!leader || !g_events->eventPartyOnJoin(this, &player)) {
 		return false;
+	}
+
+	if (!leader || player.getParty()) {
+		return false; // changed by the script
 	}
 
 	// first player accepted the invitation the party gets officially formed the leader can no longer take invitations
 	// from others
 	if (memberList.empty()) {
 		leader->clearPartyInvitations();
+
+		// this can disband other parties, which runs scripts
+		if (!leader || player.getParty()) {
+			return false;
+		}
 	}
 
 	// add player to the party
@@ -185,6 +223,9 @@ bool Party::joinParty(Player& player)
 
 	// remove player pending invitations to this and other parties
 	player.clearPartyInvitations();
+	if (!leader || player.getParty() != this) {
+		return true; // changed by the script
+	}
 
 	// update player icon on the screen
 	g_game.updatePlayerShield(&player);
@@ -242,7 +283,7 @@ bool Party::removeInvite(Player& player, bool removeFromPlayer /* = true*/)
 
 void Party::revokeInvitation(Player& player)
 {
-	if (!g_events->eventPartyOnRevokeInvitation(this, &player)) {
+	if (!g_events->eventPartyOnRevokeInvitation(this, &player) || !leader) {
 		return;
 	}
 
@@ -254,7 +295,7 @@ void Party::revokeInvitation(Player& player)
 
 bool Party::invitePlayer(Player& player)
 {
-	if (isPlayerInvited(&player)) {
+	if (!leader || isPlayerInvited(&player)) {
 		return false;
 	}
 
@@ -294,6 +335,10 @@ bool Party::isPlayerInvited(const Player* player) const
 
 void Party::updateAllPartyIcons()
 {
+	if (!leader) {
+		return;
+	}
+
 	for (Player* member : memberList) {
 		for (Player* otherMember : memberList) {
 			member->sendCreatureShield(otherMember);
@@ -307,6 +352,10 @@ void Party::updateAllPartyIcons()
 
 void Party::broadcastPartyMessage(MessageClasses msgClass, const std::string& msg, bool sendToInvitations /*= false*/)
 {
+	if (!leader) {
+		return;
+	}
+
 	for (Player* member : memberList) {
 		member->sendTextMessage(msgClass, msg);
 	}
@@ -382,10 +431,16 @@ void Party::shareExperience(uint64_t experience, Creature* source /* = nullptr*/
 	uint64_t shareExperience = experience;
 	g_events->eventPartyOnShareExperience(this, shareExperience);
 
-	for (Player* member : memberList) {
-		member->onGainSharedExperience(shareExperience, source);
+	if (!leader) {
+		return;
 	}
-	leader->onGainSharedExperience(shareExperience, source);
+
+	// gaining experience can run scripts that change the party
+	auto players = memberList;
+	players.push_back(leader);
+	for (Player* player : players) {
+		player->onGainSharedExperience(shareExperience, source);
+	}
 }
 
 bool Party::canUseSharedExperience(const Player* player) const
@@ -467,7 +522,7 @@ void Party::clearPlayerPoints(Player* player)
 bool Party::canOpenCorpse(uint32_t ownerId) const
 {
 	if (Player* player = g_game.getPlayerByID(ownerId)) {
-		return leader->getID() == ownerId || player->getParty() == this;
+		return (leader && leader->getID() == ownerId) || player->getParty() == this;
 	}
 	return false;
 }

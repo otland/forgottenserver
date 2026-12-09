@@ -4949,9 +4949,10 @@ void Game::playerInviteToParty(uint32_t playerId, uint32_t invitedId)
 	}
 
 	if (!g_events->eventPartyOnInvite(party, invitedPlayer)) {
-		if (party->empty()) {
+		if (party->empty() && player->getParty() == party) {
+			g_chat->deletePartyChannel(party);
 			player->setParty(nullptr);
-			delete party;
+			g_dispatcher.addTask([party]() { delete party; });
 		}
 		return;
 	}
