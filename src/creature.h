@@ -341,6 +341,7 @@ public:
 	// creature script events
 	bool registerCreatureEvent(const std::string& name);
 	bool unregisterCreatureEvent(const std::string& name);
+	void removeInvalidCreatureEvents();
 
 	Thing* getParent() const override final { return tile; }
 	void setParent(Thing* thing) override final

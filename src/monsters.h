@@ -65,12 +65,13 @@ struct summonBlock_t
 class BaseSpell;
 struct spellBlock_t
 {
-	constexpr spellBlock_t() = default;
+	spellBlock_t() = default;
 	~spellBlock_t();
 	spellBlock_t(const spellBlock_t& other) = delete;
 	spellBlock_t& operator=(const spellBlock_t& other) = delete;
 	spellBlock_t(spellBlock_t&& other) :
 	    spell(other.spell),
+	    spellName(std::move(other.spellName)),
 	    chance(other.chance),
 	    speed(other.speed),
 	    range(other.range),
@@ -83,6 +84,7 @@ struct spellBlock_t
 	}
 
 	BaseSpell* spell = nullptr;
+	std::string spellName; // set if the spell belongs to g_spells
 	uint32_t chance = 100;
 	uint32_t speed = 2000;
 	uint32_t range = 0;
@@ -253,6 +255,8 @@ public:
 	bool loadFromXml(bool reloading = false);
 	bool isLoaded() const { return loaded; }
 	bool reload();
+	// looks up the spells that belong to g_spells again, they are other objects after a reload
+	void updateSpells();
 
 	MonsterType* getMonsterType(const std::string& name, bool loadFromFile = true);
 	bool deserializeSpell(MonsterSpell* spell, spellBlock_t& sb, const std::string& description = "");

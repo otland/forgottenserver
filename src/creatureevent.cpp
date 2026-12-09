@@ -5,8 +5,13 @@
 
 #include "creatureevent.h"
 
+#include "game.h"
 #include "item.h"
+#include "monster.h"
+#include "npc.h"
 #include "tools.h"
+
+extern Game g_game;
 
 CreatureEvents::CreatureEvents() : scriptInterface("CreatureScript Interface") { scriptInterface.initState(); }
 
@@ -23,6 +28,17 @@ void CreatureEvents::clear(bool fromLua)
 
 void CreatureEvents::removeInvalidEvents()
 {
+	// creatures point to the events they are registered for
+	for (const auto& it : g_game.getPlayers()) {
+		it.second->removeInvalidCreatureEvents();
+	}
+	for (const auto& it : g_game.getMonsters()) {
+		it.second->removeInvalidCreatureEvents();
+	}
+	for (const auto& it : g_game.getNpcs()) {
+		it.second->removeInvalidCreatureEvents();
+	}
+
 	for (auto it = creatureEvents.begin(); it != creatureEvents.end();) {
 		if (it->second.getScriptId() == 0) {
 			it = creatureEvents.erase(it);

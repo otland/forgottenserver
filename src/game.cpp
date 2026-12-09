@@ -5974,6 +5974,7 @@ bool Game::reload(ReloadTypes_t reloadType)
 				std::cout << "[Error - Game::reload] Failed to reload monsters." << std::endl;
 				std::terminate();
 			}
+			g_monsters.updateSpells();
 			return true;
 		}
 
@@ -5997,6 +5998,7 @@ bool Game::reload(ReloadTypes_t reloadType)
 			g_weapons->loadDefaults();
 			g_spells->clear(true);
 			g_scripts->loadScripts("scripts", false, true);
+			g_monsters.updateSpells();
 			g_creatureEvents->removeInvalidEvents();
 			/*
 			Npcs::reload();
@@ -6040,6 +6042,7 @@ bool Game::reload(ReloadTypes_t reloadType)
 			g_globalEvents->clear(true);
 			g_spells->clear(true);
 			g_scripts->loadScripts("scripts", false, true);
+			g_monsters.updateSpells();
 			g_creatureEvents->removeInvalidEvents();
 			return true;
 		}

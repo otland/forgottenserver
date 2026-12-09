@@ -1449,6 +1449,11 @@ bool Creature::unregisterCreatureEvent(const std::string& name)
 	return true;
 }
 
+void Creature::removeInvalidCreatureEvents()
+{
+	eventsList.remove_if([](CreatureEvent* event) { return event->getScriptId() == 0; });
+}
+
 CreatureEventList Creature::getCreatureEvents(CreatureEventType_t type)
 {
 	CreatureEventList tmpEventList;
