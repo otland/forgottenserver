@@ -10375,10 +10375,12 @@ int LuaScriptInterface::luaPlayerShowTextDialog(lua_State* L)
 		length = std::max<int32_t>(text.size(), length);
 	}
 
-	item->setParent(player);
-	player->windowTextId++;
-	player->writeItem = item->shared_from_this();
-	player->maxWriteLen = length;
+	player->setWriteItem(item, length);
+	// An item that lies somewhere keeps its parent. A new one gets the player, so that it is not removed and is in
+	// reach when the player writes; setWriteItem takes that parent back.
+	if (!item->hasParent()) {
+		item->setParent(player);
+	}
 	player->sendTextWindow(item, length, canWrite);
 	lua_pushinteger(L, player->windowTextId);
 	return 1;

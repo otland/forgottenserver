@@ -375,6 +375,8 @@ bool House::executeTransfer(HouseTransferItem* item, Player* newOwner)
 
 	setOwner(newOwner->getGUID());
 	transferItem = nullptr;
+	// the seller was made its parent for the trade, and may leave
+	transfer_container.setParent(nullptr);
 	return true;
 }
 

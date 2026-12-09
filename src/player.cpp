@@ -931,6 +931,11 @@ void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/)
 {
 	windowTextId++;
 
+	// a dialog item that Player:showTextDialog made the player the parent of, without the player holding it
+	if (writeItem && writeItem->getRealParent() == this && getThingIndex(writeItem.get()) == -1) {
+		writeItem->setParent(nullptr);
+	}
+
 	if (item) {
 		writeItem = item->shared_from_this();
 		this->maxWriteLen = maxWriteLen;
