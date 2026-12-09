@@ -92,3 +92,36 @@ def test_modal_window(player, server):
     client.click_text("Coffee")
     client.click_text("Choose")
     assert [int(value) for value in server.wait("return E2E.answer")] == [77, 1, 6]
+
+
+def test_sell_house_and_leave(two_players, server):
+    (one, first), (two, second) = two_players
+    house = server.lua("for _, house in ipairs(Game.getHouses()) do "
+                       "if house:getOwnerGuid() == 0 then return house:getId() end end")
+    server.lua("House(%d):setOwnerGuid(Player(%s):getGuid())" % (house, quote(first.name)))
+    for someone in (first, second):
+        someone.give("backpack", slot=3)
+    shield = second.give("wooden shield", slot=5)
+    two.wait("return T.state().inventory.s5")
+    marks = one.mark(), two.mark()
+    assert server.lua("return House(%d):startTrade(Player(%s), Player(%s))"
+                      % (house, quote(first.name), quote(second.name))) == 0
+    two.message("wants to trade with you", marks[1])
+    two.lua("g_game.requestTrade(g_game.getLocalPlayer():getInventoryItem(5), g_map.getCreatureById(%d))"
+            % first.state["id"])
+    one.event("onCounterTrade", since=marks[0])
+    two.event("onCounterTrade", since=marks[1])
+    one.lua("g_game.acceptTrade()")
+    two.lua("g_game.acceptTrade()")
+    one.event("onCloseTrade", since=marks[0])
+    assert server.lua("return House(%d):getOwnerName()" % house) == second.name, (one.events[marks[0]:], two.events[marks[1]:])
+    assert shield in [item["client"] for item in first.state["inventory"].values()]
+
+    # the seller leaves; nothing may point at them afterwards
+    one.logout()
+    server.wait("return not Player(%s)" % quote(first.name))
+    server.lua("E2E.gone = os.mtime() + 2000")
+    server.wait("return os.mtime() > E2E.gone")
+    if server.lua("return Game.getCensus ~= nil"):
+        assert server.lua("return Game.getCensus().danglingParents") == 0
+    server.lua("House(%d):setOwnerGuid(0)" % house)

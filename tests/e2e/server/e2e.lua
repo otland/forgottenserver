@@ -106,6 +106,15 @@ function health.onHealthChange(creature, attacker, ...)
 end
 health:register()
 
+local textEdit = CreatureEvent("E2ETextEdit")
+function textEdit.onTextEdit(player, item, text, windowTextId)
+	if E2E.hooks.onTextEdit then
+		E2E.hooks.onTextEdit(player, item, text, windowTextId)
+	end
+	return true
+end
+textEdit:register()
+
 for _, name in ipairs({"onJoin", "onLeave", "onDisband", "onInvite", "onRevokeInvitation", "onPassLeadership"}) do
 	local event = Event()
 	event[name] = function(...)

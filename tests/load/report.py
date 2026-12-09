@@ -25,7 +25,19 @@ def parse(marker):
 stats = parse("LOADSTAT ")
 census = parse("LOADCENSUS ")
 census_kinds = {}
+parent_kinds = {}
+# the unreachable creatures of each census, in order; their lines come before the census's LOADCENSUS line
+creatures_by_census, current = [], set()
 for line in log:
+    if line.startswith("CENSUS unreachable x") and ": creature " in line:
+        current.add(line.partition(": ")[2])
+    elif "LOADCENSUS " in line:
+        creatures_by_census.append(current)
+        current = set()
+for line in log:
+    if line.startswith("CENSUS parent x"):
+        count, _, kind = line[len("CENSUS parent x"):].partition(": ")
+        parent_kinds[kind] = max(parent_kinds.get(kind, 0), int(count))
     if line.startswith("CENSUS unreachable x"):
         count, _, kind = line[len("CENSUS unreachable x"):].partition(": ")
         census_kinds[kind] = max(census_kinds.get(kind, 0), int(count))
@@ -69,9 +81,15 @@ if not clean_shutdown:
     problems.append("no clean shutdown")
 if census:
     final = census[-1]
-    if final["unreachable_items"] or final["unreachable_creatures"]:
+    # A player whose removal is still queued in a task looks unreachable for a moment, because the census cannot
+    # see into the task queues. A leaked creature stays unreachable, so it has to be in the last two censuses.
+    leaked = creatures_by_census[-1] & creatures_by_census[-2] if len(creatures_by_census) > 1 else set()
+    if final["unreachable_items"] or leaked:
         problems.append("%d item(s) and %d creature(s) alive but unreachable at the end" % (
-            final["unreachable_items"], final["unreachable_creatures"]))
+            final["unreachable_items"], len(leaked)))
+dangling = [kind for kind in parent_kinds if kind.startswith("dangling")]
+if dangling:
+    problems.append("%d kind(s) of item with a parent that does not exist" % len(dangling))
 if not bots:
     problems.append("bots did not finish")
 elif bots.get("logins", 0) == 0:
@@ -92,6 +110,10 @@ if census:
                      max(c["held_creatures"] for c in census), census[-1]["held_creatures"]))
     for kind, count in sorted(census_kinds.items(), key=lambda item: -item[1])[:12]:
         lines.append("   %5dx %s" % (count, kind[:150]))
+    if parent_kinds:
+        lines.append("parents          : items whose parent is gone or does not hold them (most at once)")
+        for kind, count in sorted(parent_kinds.items(), key=lambda item: -item[1])[:12]:
+            lines.append("   %5dx %s" % (count, kind[:150]))
 else:
     lines.append("census           : not available (build without instrument.py)")
 deaths = column("deaths")

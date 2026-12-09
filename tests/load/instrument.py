@@ -87,6 +87,7 @@ struct Census
 {
 	long long liveItems = 0, reachableItems = 0, pendingItems = 0, unreachableItems = 0;
 	long long liveCreatures = 0, heldCreatures = 0, pendingCreatures = 0, unreachableCreatures = 0;
+	long long danglingParents = 0;
 };
 
 } // namespace leakprobe
@@ -121,6 +122,7 @@ const T* censusPtr(const std::unique_ptr<T>& pointer)
 struct CensusWalker
 {
 	std::unordered_set<const Item*> seen;
+	std::unordered_set<const Thing*> tiles;
 
 	void visit(const Item* item)
 	{
@@ -139,6 +141,7 @@ struct CensusWalker
 
 	void visit(const Tile* tile)
 	{
+		tiles.insert(tile);
 		visit(tile->getGround());
 		if (const TileItemVector* tileItems = tile->getItemList()) {
 			for (const auto& item : *tileItems) {
@@ -286,6 +289,52 @@ leakprobe::Census Game::loadtestCensus()
 		}
 	}
 
+	// Parents. An item's parent must exist, or the item points at freed memory and the next getParent(),
+	// getTopParent() or getHoldingPlayer() on it reads it. A parent that exists but does not hold the item is
+	// reported too: when that parent goes away, it does not know to clear the pointer.
+	{
+		std::unordered_set<const Thing*> things = walker.tiles;
+		for (const Item* item : leakprobe::liveItems) {
+			things.insert(item);
+		}
+		for (const Creature* creature : leakprobe::liveCreatures) {
+			things.insert(creature);
+		}
+
+		std::map<std::string, int> parentKinds;
+		for (const Item* item : leakprobe::liveItems) {
+			const Thing* parent = item->getRealParent();
+			if (!parent) {
+				continue;
+			}
+
+			const auto what = fmt::format("item {:d} ({:s})", item->getID(), item->getName());
+			if (!things.contains(parent)) {
+				++census.danglingParents;
+				++parentKinds["dangling: " + what];
+			} else if (parent->getThingIndex(item) < 0) {
+				std::string holder = "something else";
+				// a creature answers getTile() with the tile it stands on, so ask for creatures first
+				if (const Item* parentItem = parent->getItem()) {
+					holder = fmt::format("item {:d}", parentItem->getID());
+				} else if (const Creature* creature = parent->getCreature()) {
+					holder = creature->getPlayer() ? "a player" : "a creature";
+				} else if (parent->getTile()) {
+					holder = "a tile";
+				}
+				++parentKinds[fmt::format("not held: {:s}, parent {:s}", what, holder)];
+			}
+		}
+
+		int shownParents = 0;
+		for (const auto& [kind, count] : parentKinds) {
+			if (++shownParents > 20) {
+				break;
+			}
+			std::cout << "CENSUS parent x" << count << ": " << kind << std::endl;
+		}
+	}
+
 	// Creatures: in the game, or still referenced by something that is. A creature that was removed stays around
 	// while a spawn, a target list, a summoner or a connection refers to it ("held"); one that nothing refers to
 	// any more, or only other such creatures, is a leak.
@@ -385,7 +434,7 @@ LUA = '''int LuaScriptInterface::luaGameGetLiveObjects(lua_State* L)
 int LuaScriptInterface::luaGameGetCensus(lua_State* L)
 {
 	const leakprobe::Census census = g_game.loadtestCensus();
-	lua_createtable(L, 0, 8);
+	lua_createtable(L, 0, 9);
 	setField(L, "heldCreatures", census.heldCreatures);
 	setField(L, "liveItems", census.liveItems);
 	setField(L, "reachableItems", census.reachableItems);
@@ -394,6 +443,7 @@ int LuaScriptInterface::luaGameGetCensus(lua_State* L)
 	setField(L, "liveCreatures", census.liveCreatures);
 	setField(L, "pendingCreatures", census.pendingCreatures);
 	setField(L, "unreachableCreatures", census.unreachableCreatures);
+	setField(L, "danglingParents", census.danglingParents);
 	return 1;
 }
 

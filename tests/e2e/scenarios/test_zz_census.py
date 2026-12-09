@@ -13,7 +13,7 @@ def test_nothing_leaked(server, pool):
     server.wait("return Game.getPlayerCount() == 0", 30)
     for _ in range(30):  # removed creatures go a moment later, and Lua lets go when it collects garbage
         census = server.lua("collectgarbage() collectgarbage() return Game.getCensus()")
-        if census["unreachableItems"] == census["unreachableCreatures"] == 0:
+        if census["unreachableItems"] == census["unreachableCreatures"] == census.get("danglingParents", 0) == 0:
             return
         time.sleep(1)
     pytest.fail("unreachable objects: %s" % census)
