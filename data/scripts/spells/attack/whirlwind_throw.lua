@@ -6,8 +6,8 @@ combat:setParameter(COMBAT_PARAM_BLOCKARMOR, true)
 combat:setParameter(COMBAT_PARAM_USECHARGES, true)
 
 function onGetFormulaValues(player, skill, attack, factor)
-	local min = math.floormath.floor(player:getLevel() / 5) + (skill * attack * 0.01) + 1
-	local max = math.floormath.floor(player:getLevel() / 5) + (skill * attack * 0.03) + 6
+	local min = math.floor(player:getLevel() / 5) + (skill * attack * 0.01) + 1
+	local max = math.floor(player:getLevel() / 5) + (skill * attack * 0.03) + 6
 	return -min, -max
 end
 

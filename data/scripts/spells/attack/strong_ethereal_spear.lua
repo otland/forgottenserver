@@ -6,8 +6,8 @@ combat:setParameter(COMBAT_PARAM_BLOCKARMOR, true)
 
 function onGetFormulaValues(player, skill, attack, factor)
 	local distanceSkill = player:getEffectiveSkillLevel(SKILL_DISTANCE)
-	local min = math.floormath.floor(player:getLevel() / 5) + distanceSkill + 7
-	local max = math.floormath.floor(player:getLevel() / 5) + (distanceSkill * 1.5) + 13
+	local min = math.floor(player:getLevel() / 5) + distanceSkill + 7
+	local max = math.floor(player:getLevel() / 5) + (distanceSkill * 1.5) + 13
 	return -min, -max
 end
 
