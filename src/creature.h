@@ -19,7 +19,7 @@ class Monster;
 class Npc;
 class Player;
 
-using ConditionList = std::list<Condition*>;
+using ConditionList = std::list<std::shared_ptr<Condition>>;
 using CreatureEventList = std::list<CreatureEvent*>;
 using CreatureIconHashMap = std::unordered_map<CreatureIcon_t, uint16_t>;
 
@@ -252,8 +252,8 @@ public:
 	virtual float getAttackFactor() const { return 1.0f; }
 	virtual float getDefenseFactor() const { return 1.0f; }
 
-	bool addCondition(Condition* condition, bool force = false);
-	bool addCombatCondition(Condition* condition);
+	bool addCondition(std::shared_ptr<Condition> condition, bool force = false);
+	bool addCombatCondition(std::shared_ptr<Condition> condition);
 	void removeCondition(ConditionType_t type, ConditionId_t conditionId, bool force = false);
 	void removeCondition(ConditionType_t type, bool force = false);
 	void removeCondition(Condition* condition, bool force = false);
@@ -385,6 +385,9 @@ protected:
 	CountMap damageMap;
 
 	std::list<std::shared_ptr<Creature>> summons;
+	// takes the condition off the creature, does nothing if it is already gone
+	void endCondition(std::shared_ptr<Condition> condition);
+
 	CreatureEventList eventsList;
 	tfs::lua::ScriptHandle scriptHandle;
 	ConditionList conditions;

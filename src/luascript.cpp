@@ -8620,6 +8620,11 @@ int LuaScriptInterface::luaCreatureRemoveCondition(lua_State* L)
 
 	if (lua_isuserdata(L, 2)) {
 		const Condition* const condition = tfs::lua::getUserdata<Condition>(L, 2);
+		if (!condition) {
+			lua_pushnil(L);
+			return 1;
+		}
+
 		const ConditionType_t conditionType = condition->getType();
 		const ConditionId_t conditionId = condition->getId();
 		const uint32_t subId = condition->getSubId();
@@ -14261,9 +14266,8 @@ int LuaScriptInterface::luaConditionCreate(lua_State* L)
 	ConditionType_t conditionType = tfs::lua::getNumber<ConditionType_t>(L, 2);
 	ConditionId_t conditionId = tfs::lua::getNumber<ConditionId_t>(L, 3, CONDITIONID_COMBAT);
 
-	Condition* condition = Condition::createCondition(conditionId, conditionType, 0, 0);
-	if (condition) {
-		tfs::lua::pushUserdata(L, condition);
+	if (auto condition = Condition::createCondition(conditionId, conditionType, 0, 0)) {
+		tfs::lua::pushUserdata(L, condition.release());
 		tfs::lua::setMetatable(L, -1, "Condition");
 	} else {
 		lua_pushnil(L);
@@ -14347,7 +14351,7 @@ int LuaScriptInterface::luaConditionClone(lua_State* L)
 	// condition:clone()
 	Condition* condition = tfs::lua::getUserdata<Condition>(L, 1);
 	if (condition) {
-		tfs::lua::pushUserdata(L, condition->clone());
+		tfs::lua::pushUserdata(L, condition->clone().release());
 		tfs::lua::setMetatable(L, -1, "Condition");
 	} else {
 		lua_pushnil(L);

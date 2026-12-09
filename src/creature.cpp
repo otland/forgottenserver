@@ -29,14 +29,6 @@ Creature::~Creature()
 		summon->removeAttackedCreature();
 		summon->removeMaster();
 	}
-
-	for (Condition* condition : conditions) {
-		condition->endCondition(this);
-	}
-
-	for (auto condition : conditions) {
-		delete condition;
-	}
 }
 
 bool Creature::canSee(const Position& myPos, const Position& pos, int32_t viewRangeX, int32_t viewRangeY)
@@ -1100,7 +1092,20 @@ bool Creature::setMaster(Creature* newMaster)
 	return true;
 }
 
-bool Creature::addCondition(Condition* condition, bool force /* = false*/)
+namespace {
+
+// Ending a condition can run scripts that change the list, so it must not be done while iterating over it.
+std::vector<std::shared_ptr<Condition>> findConditions(const ConditionList& conditions, ConditionType_t type)
+{
+	std::vector<std::shared_ptr<Condition>> result;
+	std::copy_if(conditions.begin(), conditions.end(), std::back_inserter(result),
+	             [type](const auto& condition) { return condition->getType() == type; });
+	return result;
+}
+
+} // namespace
+
+bool Creature::addCondition(std::shared_ptr<Condition> condition, bool force /* = false*/)
 {
 	if (!condition) {
 		return false;
@@ -1115,10 +1120,14 @@ bool Creature::addCondition(Condition* condition, bool force /* = false*/)
 		}
 	}
 
-	Condition* prevCond = getCondition(condition->getType(), condition->getId(), condition->getSubId());
-	if (prevCond) {
-		prevCond->addCondition(this, condition);
-		delete condition;
+	auto it = std::find_if(conditions.begin(), conditions.end(), [&](const auto& other) {
+		return other->getType() == condition->getType() && other->getId() == condition->getId() &&
+		       other->getSubId() == condition->getSubId();
+	});
+	if (it != conditions.end()) {
+		// scripts can remove the condition while it is updated
+		const auto prevCond = *it;
+		prevCond->addCondition(this, condition.get());
 		return true;
 	}
 
@@ -1127,17 +1136,14 @@ bool Creature::addCondition(Condition* condition, bool force /* = false*/)
 		onAddCondition(condition->getType());
 		return true;
 	}
-
-	delete condition;
 	return false;
 }
 
-bool Creature::addCombatCondition(Condition* condition)
+bool Creature::addCombatCondition(std::shared_ptr<Condition> condition)
 {
-	// Caution: condition variable could be deleted after the call to addCondition
 	ConditionType_t type = condition->getType();
 
-	if (!addCondition(condition)) {
+	if (!addCondition(std::move(condition))) {
 		return false;
 	}
 
@@ -1147,14 +1153,7 @@ bool Creature::addCombatCondition(Condition* condition)
 
 void Creature::removeCondition(ConditionType_t type, bool force /* = false*/)
 {
-	auto it = conditions.begin(), end = conditions.end();
-	while (it != end) {
-		Condition* condition = *it;
-		if (condition->getType() != type) {
-			++it;
-			continue;
-		}
-
+	for (const auto& condition : findConditions(conditions, type)) {
 		if (!force && type == CONDITION_PARALYZE) {
 			int64_t walkDelay = getWalkDelay();
 			if (walkDelay > 0) {
@@ -1164,22 +1163,14 @@ void Creature::removeCondition(ConditionType_t type, bool force /* = false*/)
 			}
 		}
 
-		it = conditions.erase(it);
-
-		condition->endCondition(this);
-		delete condition;
-
-		onEndCondition(type);
+		endCondition(condition);
 	}
 }
 
 void Creature::removeCondition(ConditionType_t type, ConditionId_t conditionId, bool force /* = false*/)
 {
-	auto it = conditions.begin(), end = conditions.end();
-	while (it != end) {
-		Condition* condition = *it;
-		if (condition->getType() != type || condition->getId() != conditionId) {
-			++it;
+	for (const auto& condition : findConditions(conditions, type)) {
+		if (condition->getId() != conditionId) {
 			continue;
 		}
 
@@ -1192,32 +1183,21 @@ void Creature::removeCondition(ConditionType_t type, ConditionId_t conditionId, 
 			}
 		}
 
-		it = conditions.erase(it);
-
-		condition->endCondition(this);
-		delete condition;
-
-		onEndCondition(type);
+		endCondition(condition);
 	}
 }
 
 void Creature::removeCombatCondition(ConditionType_t type)
 {
-	std::vector<Condition*> removeConditions;
-	for (Condition* condition : conditions) {
-		if (condition->getType() == type) {
-			removeConditions.push_back(condition);
-		}
-	}
-
-	for (Condition* condition : removeConditions) {
-		onCombatRemoveCondition(condition);
+	for (const auto& condition : findConditions(conditions, type)) {
+		onCombatRemoveCondition(condition.get());
 	}
 }
 
 void Creature::removeCondition(Condition* condition, bool force /* = false*/)
 {
-	auto it = std::find(conditions.begin(), conditions.end(), condition);
+	auto it = std::find_if(conditions.begin(), conditions.end(),
+	                       [condition](const auto& other) { return other.get() == condition; });
 	if (it == conditions.end()) {
 		return;
 	}
@@ -1231,18 +1211,26 @@ void Creature::removeCondition(Condition* condition, bool force /* = false*/)
 		}
 	}
 
-	conditions.erase(it);
+	endCondition(*it);
+}
 
+void Creature::endCondition(std::shared_ptr<Condition> condition)
+{
+	auto it = std::find(conditions.begin(), conditions.end(), condition);
+	if (it == conditions.end()) {
+		return;
+	}
+
+	conditions.erase(it);
 	condition->endCondition(this);
 	onEndCondition(condition->getType());
-	delete condition;
 }
 
 Condition* Creature::getCondition(ConditionType_t type) const
 {
-	for (Condition* condition : conditions) {
+	for (const auto& condition : conditions) {
 		if (condition->getType() == type) {
-			return condition;
+			return condition.get();
 		}
 	}
 	return nullptr;
@@ -1250,9 +1238,9 @@ Condition* Creature::getCondition(ConditionType_t type) const
 
 Condition* Creature::getCondition(ConditionType_t type, ConditionId_t conditionId, uint32_t subId /* = 0*/) const
 {
-	for (Condition* condition : conditions) {
+	for (const auto& condition : conditions) {
 		if (condition->getType() == type && condition->getId() == conditionId && condition->getSubId() == subId) {
-			return condition;
+			return condition.get();
 		}
 	}
 	return nullptr;
@@ -1260,21 +1248,14 @@ Condition* Creature::getCondition(ConditionType_t type, ConditionId_t conditionI
 
 void Creature::executeConditions(uint32_t interval)
 {
-	ConditionList tempConditions{conditions};
-	for (Condition* condition : tempConditions) {
-		auto it = std::find(conditions.begin(), conditions.end(), condition);
-		if (it == conditions.end()) {
+	// a tick can run scripts that remove conditions, this one included
+	for (const auto& condition : ConditionList{conditions}) {
+		if (std::find(conditions.begin(), conditions.end(), condition) == conditions.end()) {
 			continue;
 		}
 
 		if (!condition->executeCondition(this, interval)) {
-			it = std::find(conditions.begin(), conditions.end(), condition);
-			if (it != conditions.end()) {
-				conditions.erase(it);
-				condition->endCondition(this);
-				onEndCondition(condition->getType());
-				delete condition;
-			}
+			endCondition(condition);
 		}
 	}
 }
@@ -1286,7 +1267,7 @@ bool Creature::hasCondition(ConditionType_t type, uint32_t subId /* = 0*/) const
 	}
 
 	int64_t timeNow = OTSYS_TIME();
-	for (Condition* condition : conditions) {
+	for (const auto& condition : conditions) {
 		if (condition->getType() != type || condition->getSubId() != subId) {
 			continue;
 		}
@@ -1549,7 +1530,7 @@ bool FrozenPathingConditionCall::operator()(const Position& startPos, const Posi
 
 bool Creature::isInvisible() const
 {
-	return std::find_if(conditions.begin(), conditions.end(), [](const Condition* condition) {
+	return std::find_if(conditions.begin(), conditions.end(), [](const auto& condition) {
 		       return condition->getType() == CONDITION_INVISIBLE;
 	       }) != conditions.end();
 }
