@@ -5,6 +5,7 @@
 #define FS_CONDITION_H
 
 #include "enums.h"
+#include "scripthandle.h"
 
 class Creature;
 class Player;
@@ -81,7 +82,7 @@ public:
 	ConditionId_t getId() const { return id; }
 	uint32_t getSubId() const { return subId; }
 
-	virtual Condition* clone() const = 0;
+	virtual std::unique_ptr<Condition> clone() const = 0;
 
 	ConditionType_t getType() const { return conditionType; }
 	int64_t getEndTime() const { return endTime; }
@@ -91,10 +92,10 @@ public:
 
 	// Without isAggressive, damage conditions are aggressive and all others are not. An aggressive condition keeps a
 	// monster from going idle, which would stop its conditions from ticking.
-	static Condition* createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks, int32_t param = 0,
-	                                  bool buff = false, uint32_t subId = 0,
-	                                  std::optional<bool> isAggressive = std::nullopt);
-	static Condition* createCondition(PropStream& propStream);
+	static std::unique_ptr<Condition> createCondition(ConditionId_t id, ConditionType_t type, int32_t ticks,
+	                                                  int32_t param = 0, bool buff = false, uint32_t subId = 0,
+	                                                  std::optional<bool> isAggressive = std::nullopt);
+	static std::unique_ptr<Condition> createCondition(PropStream& propStream);
 
 	virtual bool setParam(ConditionParam_t param, int32_t value);
 	virtual int32_t getParam(ConditionParam_t param);
@@ -105,6 +106,8 @@ public:
 	virtual bool unserializeProp(ConditionAttr_t attr, PropStream& propStream);
 
 	bool isPersistent() const;
+
+	tfs::lua::ScriptReference getScriptReference() const { return scriptHandle.getReference(); }
 
 protected:
 	virtual bool updateCondition(const Condition* addCondition);
@@ -118,6 +121,7 @@ protected:
 
 private:
 	ConditionId_t id;
+	tfs::lua::ScriptHandle scriptHandle;
 };
 
 class ConditionGeneric : public Condition
@@ -134,7 +138,7 @@ public:
 	void addCondition(Creature* creature, const Condition* condition) override;
 	uint32_t getIcons() const override;
 
-	ConditionGeneric* clone() const override { return new ConditionGeneric(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionGeneric>(*this); }
 };
 
 class ConditionAttributes final : public ConditionGeneric
@@ -153,7 +157,7 @@ public:
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	int32_t getParam(ConditionParam_t param) override;
 
-	ConditionAttributes* clone() const override { return new ConditionAttributes(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionAttributes>(*this); }
 
 	// serialization
 	void serialize(PropWriteStream& propWriteStream) override;
@@ -191,7 +195,7 @@ public:
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	int32_t getParam(ConditionParam_t param) override;
 
-	ConditionRegeneration* clone() const override { return new ConditionRegeneration(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionRegeneration>(*this); }
 
 	// serialization
 	void serialize(PropWriteStream& propWriteStream) override;
@@ -221,7 +225,7 @@ public:
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	int32_t getParam(ConditionParam_t param) override;
 
-	ConditionSoul* clone() const override { return new ConditionSoul(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionSoul>(*this); }
 
 	// serialization
 	void serialize(PropWriteStream& propWriteStream) override;
@@ -244,7 +248,7 @@ public:
 	bool startCondition(Creature* creature) override;
 	void endCondition(Creature* creature) override;
 
-	ConditionInvisible* clone() const override { return new ConditionInvisible(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionInvisible>(*this); }
 };
 
 class ConditionDamage final : public Condition
@@ -264,7 +268,7 @@ public:
 	void addCondition(Creature* creature, const Condition* condition) override;
 	uint32_t getIcons() const override;
 
-	ConditionDamage* clone() const override { return new ConditionDamage(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionDamage>(*this); }
 
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	int32_t getParam(ConditionParam_t param) override;
@@ -317,7 +321,7 @@ public:
 	void addCondition(Creature* creature, const Condition* condition) override;
 	uint32_t getIcons() const override;
 
-	ConditionSpeed* clone() const override { return new ConditionSpeed(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionSpeed>(*this); }
 
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	int32_t getParam(ConditionParam_t param) override;
@@ -351,7 +355,7 @@ public:
 	void endCondition(Creature* creature) override;
 	void addCondition(Creature* creature, const Condition* condition) override;
 
-	ConditionOutfit* clone() const override { return new ConditionOutfit(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionOutfit>(*this); }
 
 	void setOutfit(const Outfit_t& outfit);
 
@@ -376,7 +380,7 @@ public:
 	void endCondition(Creature* creature) override;
 	void addCondition(Creature* creature, const Condition* condition) override;
 
-	ConditionLight* clone() const override { return new ConditionLight(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionLight>(*this); }
 
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	int32_t getParam(ConditionParam_t param) override;
@@ -402,7 +406,7 @@ public:
 	bool startCondition(Creature* creature) override;
 	void addCondition(Creature* creature, const Condition* condition) override;
 
-	ConditionSpellCooldown* clone() const override { return new ConditionSpellCooldown(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionSpellCooldown>(*this); }
 };
 
 class ConditionSpellGroupCooldown final : public ConditionGeneric
@@ -416,7 +420,7 @@ public:
 	bool startCondition(Creature* creature) override;
 	void addCondition(Creature* creature, const Condition* condition) override;
 
-	ConditionSpellGroupCooldown* clone() const override { return new ConditionSpellGroupCooldown(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionSpellGroupCooldown>(*this); }
 };
 
 class ConditionDrunk final : public Condition
@@ -437,7 +441,7 @@ public:
 	bool setParam(ConditionParam_t param, int32_t value) override;
 	void addCondition(Creature* creature, const Condition* condition) override;
 
-	ConditionDrunk* clone() const override { return new ConditionDrunk(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionDrunk>(*this); }
 
 private:
 	uint8_t drunkenness = 25;
@@ -460,7 +464,7 @@ public:
 
 	bool setParam(ConditionParam_t param, int32_t value) override;
 
-	ConditionManaShield* clone() const override { return new ConditionManaShield(*this); }
+	std::unique_ptr<Condition> clone() const override { return std::make_unique<ConditionManaShield>(*this); }
 
 	// serialization
 	void serialize(PropWriteStream& propWriteStream) override;
