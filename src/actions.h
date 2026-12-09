@@ -34,15 +34,12 @@ public:
 	bool getCheckFloor() const { return checkFloor; }
 	void setCheckFloor(bool v) { checkFloor = v; }
 
-	void clearItemIdRange() { return ids.clear(); }
 	const std::vector<uint16_t>& getItemIdRange() const { return ids; }
 	void addItemId(uint16_t id) { ids.emplace_back(id); }
 
-	void clearUniqueIdRange() { return uids.clear(); }
 	const std::vector<uint16_t>& getUniqueIdRange() const { return uids; }
 	void addUniqueId(uint16_t id) { uids.emplace_back(id); }
 
-	void clearActionIdRange() { return aids.clear(); }
 	const std::vector<uint16_t>& getActionIdRange() const { return aids; }
 	void addActionId(uint16_t id) { aids.emplace_back(id); }
 
