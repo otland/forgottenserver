@@ -194,6 +194,7 @@
     <ClCompile Include="..\src\housetile.cpp" />
     <ClCompile Include="..\src\http\cacheinfo.cpp" />
     <ClCompile Include="..\src\http\error.cpp" />
+    <ClCompile Include="..\src\http\forwarded.cpp" />
     <ClCompile Include="..\src\http\http.cpp" />
     <ClCompile Include="..\src\http\listener.cpp" />
     <ClCompile Include="..\src\http\login.cpp" />
@@ -243,6 +244,7 @@
     <ClCompile Include="..\src\spells.cpp" />
     <ClCompile Include="..\src\storeinbox.cpp" />
     <ClCompile Include="..\src\protocolstatus.cpp" />
+    <ClCompile Include="..\src\proxyprotocol.cpp" />
     <ClCompile Include="..\src\talkaction.cpp" />
     <ClCompile Include="..\src\tasks.cpp" />
     <ClCompile Include="..\src\teleport.cpp" />
@@ -287,6 +289,7 @@
     <ClInclude Include="..\src\housetile.h" />
     <ClInclude Include="..\src\http\cacheinfo.h" />
     <ClInclude Include="..\src\http\error.h" />
+    <ClInclude Include="..\src\http\forwarded.h" />
     <ClInclude Include="..\src\http\http.h" />
     <ClInclude Include="..\src\http\listener.h" />
     <ClInclude Include="..\src\http\login.h" />
@@ -333,6 +336,7 @@
     <ClInclude Include="..\src\spells.h" />
     <ClInclude Include="..\src\storeinbox.h" />
     <ClInclude Include="..\src\protocolstatus.h" />
+    <ClInclude Include="..\src\proxyprotocol.h" />
     <ClInclude Include="..\src\talkaction.h" />
     <ClInclude Include="..\src\tasks.h" />
     <ClInclude Include="..\src\teleport.h" />
