@@ -46,8 +46,8 @@ local function sendCombatStats(self, msg)
 	end
 
 	msg:addU16(0) -- damage reflection (flat, one value for all combat types)
-	msg:addByte(self:getBlessings())
-	msg:addByte(8) -- blessings count
+	msg:addByte(self:getProtectingBlessings())
+	msg:addByte(BLESSING_LAST - 1) -- the blessings that count, all but Twist of Fate
 
 	-- weapon
 	msg:addU16(0) -- base max damage

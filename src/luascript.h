@@ -756,6 +756,10 @@ private:
 	static int luaPlayerHasBlessing(lua_State* L);
 	static int luaPlayerAddBlessing(lua_State* L);
 	static int luaPlayerRemoveBlessing(lua_State* L);
+	static int luaPlayerGetBlessingCharges(lua_State* L);
+	static int luaPlayerGetProtectingBlessings(lua_State* L);
+	static int luaPlayerHasAdventurersBlessing(lua_State* L);
+	static int luaPlayerAddBlessingHistory(lua_State* L);
 
 	static int luaPlayerCanLearnSpell(lua_State* L);
 	static int luaPlayerLearnSpell(lua_State* L);

@@ -123,6 +123,42 @@ if not Modules then
 		return true
 	end
 
+	-- the blessings that parameters.bless names, a blessing or "all" for the missing regular ones, and their price
+	local function getBlessOffer(player, parameters)
+		if parameters.bless == "all" then
+			local missing, price = Blessings.getMissingRegular(player)
+			return missing, parameters.cost or price
+		end
+		return {parameters.bless}, parameters.cost or Blessings.getBlessingPrice(parameters.bless, player:getLevel())
+	end
+
+	--Usage:
+		-- local node = keywordHandler:addKeyword({"twist of fate"}, StdModule.blessOffer, {npcHandler = npcHandler, bless = BLESSING_TWIST_OF_FATE, text = "Do you want to buy the Twist of Fate for |TOTALCOST| gold?"})
+		-- node:addChildKeyword({"yes"}, StdModule.bless, {npcHandler = npcHandler, bless = BLESSING_TWIST_OF_FATE, premium = true})
+		-- The price depends on the level, unless the parameters give a cost. bless = "all" sells the missing regular blessings.
+	function StdModule.blessOffer(cid, message, keywords, parameters, node)
+		local npcHandler = parameters.npcHandler
+		if not npcHandler then
+			error("StdModule.blessOffer called without any npcHandler instance.")
+		end
+
+		if not npcHandler:isFocused(cid) then
+			return false
+		end
+
+		local player = Player(cid)
+		local blessings, price = getBlessOffer(player, parameters)
+		if #blessings == 0 then
+			npcHandler:say("Gods have already blessed you with all of these blessings!", cid)
+			npcHandler:resetNpc(cid)
+			return true
+		end
+
+		local parseInfo = {[TAG_PLAYERNAME] = player:getName(), [TAG_TOTALCOST] = price}
+		npcHandler:say(npcHandler:parseMessage(parameters.text, parseInfo), cid)
+		return true
+	end
+
 	function StdModule.bless(cid, message, keywords, parameters, node)
 		local npcHandler = parameters.npcHandler
 		if not npcHandler then
@@ -135,13 +171,27 @@ if not Modules then
 
 		local player = Player(cid)
 		if player:isPremium() or not parameters.premium then
-			if player:hasBlessing(parameters.bless) then
+			local blessings, price = getBlessOffer(player, parameters)
+			local missing = {}
+			for _, blessing in ipairs(blessings) do
+				-- NPCs only sell the first charge of a blessing
+				if not player:hasBlessing(blessing) then
+					missing[#missing + 1] = blessing
+				end
+			end
+
+			if #missing == 0 then
 				npcHandler:say("Gods have already blessed you with this blessing!", cid)
-			elseif not player:removeTotalMoney(parameters.cost) then
+			elseif not player:removeTotalMoney(price) then
 				npcHandler:say("You don't have enough money for blessing.", cid)
 			else
-				player:addBlessing(parameters.bless)
-				npcHandler:say("You have been blessed by one of the five gods!", cid)
+				local names = {}
+				for _, blessing in ipairs(missing) do
+					player:addBlessing(blessing)
+					names[#names + 1] = Blessings.getName(blessing)
+				end
+				player:addBlessingHistory(string.format("Bought %s for %d gold.", table.concat(names, ", "), price))
+				npcHandler:say("You have been blessed by the gods!", cid)
 			end
 		else
 			npcHandler:say("You need a premium account in order to be blessed.", cid)

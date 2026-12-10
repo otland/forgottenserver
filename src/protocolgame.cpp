@@ -1787,6 +1787,39 @@ void ProtocolGame::sendClientFeatures()
 	writeToOutputBuffer(msg);
 }
 
+void ProtocolGame::sendBlessStatus()
+{
+	// the client numbers the blessings by their bits: Adventurer's Blessing, Twist of Fate, Wisdom of Solitude, Spark
+	// of the Phoenix, Fire of the Suns, Spiritual Shielding, Embrace of Tibia, Heart and Blood of the Mountain
+	static constexpr std::array<std::pair<Blessings_t, uint16_t>, BLESSING_LAST> clientBits = {{
+	    {BLESSING_TWIST_OF_FATE, 1 << 1},
+	    {BLESSING_WISDOM_OF_SOLITUDE, 1 << 2},
+	    {BLESSING_SPARK_OF_THE_PHOENIX, 1 << 3},
+	    {BLESSING_FIRE_OF_THE_SUNS, 1 << 4},
+	    {BLESSING_SPIRITUAL_SHIELDING, 1 << 5},
+	    {BLESSING_EMBRACE_OF_TIBIA, 1 << 6},
+	    {BLESSING_HEART_OF_THE_MOUNTAIN, 1 << 7},
+	    {BLESSING_BLOOD_OF_THE_MOUNTAIN, 1 << 8},
+	}};
+
+	// the Adventurer's Blessing also gives the equipment its golden border
+	uint16_t blessings = player->hasAdventurersBlessing() ? 1 : 0;
+	for (const auto& [blessing, bit] : clientBits) {
+		if (player->hasBlessing(blessing)) {
+			blessings |= bit;
+		}
+	}
+
+	uint8_t protecting = player->getProtectingBlessings();
+
+	NetworkMessage msg;
+	msg.addByte(0x9C);
+	msg.add<uint16_t>(blessings);
+	// the button above the amulet slot: 1 = grey, 2 = gold with the five regular blessings, 3 = green with all of them
+	msg.addByte(protecting >= BLESSING_LAST - 1 ? 3 : (protecting >= 5 ? 2 : 1));
+	writeToOutputBuffer(msg);
+}
+
 void ProtocolGame::sendBasicData()
 {
 	NetworkMessage msg;

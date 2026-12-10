@@ -247,9 +247,17 @@ public:
 	const Position& getBedPosition() const { return bedPosition; }
 	void setBedPosition(const Position& pos) { bedPosition = pos; }
 
-	void addBlessing(uint8_t blessing) { blessings.set(blessing); }
-	void removeBlessing(uint8_t blessing) { blessings.reset(blessing); }
-	bool hasBlessing(uint8_t blessing) const { return blessings.test(blessing); }
+	// Blessings are numbered from 1, see Blessings_t. Each charge of a blessing protects against one death.
+	uint8_t getBlessingCharges(uint8_t blessing) const;
+	bool hasBlessing(uint8_t blessing) const { return getBlessingCharges(blessing) != 0; }
+	void addBlessing(uint8_t blessing, uint8_t charges = 1);
+	void removeBlessing(uint8_t blessing, uint8_t charges = std::numeric_limits<uint8_t>::max());
+	// The number of blessings that reduce the death penalty: all of them but Twist of Fate, which only keeps the
+	// others on a death in PvP.
+	uint8_t getProtectingBlessings() const;
+	// Low level characters are protected as if they had all blessings.
+	bool hasAdventurersBlessing() const;
+	static std::string_view getBlessingName(uint8_t blessing);
 
 	bool isOffline() const { return (getID() == 0); }
 	void disconnect()
@@ -973,6 +981,12 @@ public:
 			client->sendTextMessage(message);
 		}
 	}
+	void sendBlessStatus() const
+	{
+		if (client) {
+			client->sendBlessStatus();
+		}
+	}
 	void sendReLoginWindow(uint8_t unfairFightReduction) const
 	{
 		if (client) {
@@ -1343,7 +1357,7 @@ private:
 	uint16_t clientLowLevelBonusDisplay = 0;
 
 	uint8_t soul = 0;
-	std::bitset<6> blessings;
+	std::array<uint8_t, BLESSING_LAST> blessings = {};
 	uint8_t levelPercent = 0;
 	uint16_t magLevelPercent = 0;
 
@@ -1391,6 +1405,8 @@ private:
 
 	static uint16_t getBasisPointLevel(uint64_t count, uint64_t nextLevelCount);
 	double getLostPercent() const;
+	// takes a charge of the blessings that protected against this death
+	void useBlessings(bool pvpDeath);
 	uint64_t getLostExperience() const override
 	{
 		return skillLoss ? static_cast<uint64_t>(experience * getLostPercent()) : 0;

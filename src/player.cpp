@@ -1204,6 +1204,7 @@ void Player::onCreatureAppear(Creature* creature, bool isLogin, MagicEffectClass
 	sendItemClasses();
 	sendClientFeatures();
 	sendBasicData();
+	sendBlessStatus();
 	sendItems();
 	sendPendingStateEntered();
 	sendEnterWorld();
@@ -1826,6 +1827,8 @@ void Player::addExperience(Creature* source, uint64_t exp, bool sendText /* = fa
 
 		sendTextMessage(MESSAGE_EVENT_ADVANCE,
 		                fmt::format("You advanced from Level {:d} to Level {:d}.", prevLevel, level));
+		// the Adventurer's Blessing ends at a level
+		sendBlessStatus();
 	}
 
 	if (nextLevelExp > currLevelExp) {
@@ -1909,6 +1912,7 @@ void Player::removeExperience(uint64_t exp, bool sendText /* = false*/)
 
 		sendTextMessage(MESSAGE_EVENT_ADVANCE,
 		                fmt::format("You were downgraded from Level {:d} to Level {:d}.", oldLevel, level));
+		sendBlessStatus();
 	}
 
 	uint64_t nextLevelExp = Player::getExpForLevel(level + 1);
@@ -2092,6 +2096,8 @@ void Player::death(Creature* lastHitCreature)
 	if (skillLoss) {
 		uint8_t unfairFightReduction = 100;
 		bool lastHitPlayer = Player::lastHitIsPlayer(lastHitCreature);
+		// decided before the death costs levels
+		bool adventurersBlessing = hasAdventurersBlessing();
 
 		if (lastHitPlayer) {
 			uint32_t sumLevels = 0;
@@ -2166,15 +2172,8 @@ void Player::death(Creature* lastHitCreature)
 			}
 		}
 
-		if (blessings.test(5)) {
-			if (lastHitPlayer) {
-				blessings.reset(5);
-			} else {
-				blessings.reset();
-				blessings.set(5);
-			}
-		} else {
-			blessings.reset();
+		if (!adventurersBlessing) {
+			useBlessings(lastHitPlayer);
 		}
 
 		sendStats();
@@ -4231,6 +4230,97 @@ bool Player::isPromoted() const
 	return promotedVocation == VOCATION_NONE && vocation->getId() != promotedVocation;
 }
 
+uint8_t Player::getBlessingCharges(uint8_t blessing) const
+{
+	if (blessing == 0 || blessing > BLESSING_LAST) {
+		return 0;
+	}
+	return blessings[blessing - 1];
+}
+
+void Player::addBlessing(uint8_t blessing, uint8_t charges /* = 1*/)
+{
+	if (blessing == 0 || blessing > BLESSING_LAST) {
+		return;
+	}
+
+	uint8_t& current = blessings[blessing - 1];
+	current = static_cast<uint8_t>(std::min<uint32_t>(current + charges, std::numeric_limits<uint8_t>::max()));
+	sendBlessStatus();
+}
+
+void Player::removeBlessing(uint8_t blessing, uint8_t charges /* = std::numeric_limits<uint8_t>::max()*/)
+{
+	if (blessing == 0 || blessing > BLESSING_LAST) {
+		return;
+	}
+
+	uint8_t& current = blessings[blessing - 1];
+	current -= std::min(current, charges);
+	sendBlessStatus();
+}
+
+uint8_t Player::getProtectingBlessings() const
+{
+	if (hasAdventurersBlessing()) {
+		return BLESSING_LAST - 1;
+	}
+
+	uint8_t count = 0;
+	for (uint8_t blessing = 1; blessing <= BLESSING_LAST; ++blessing) {
+		if (blessing != BLESSING_TWIST_OF_FATE && hasBlessing(blessing)) {
+			++count;
+		}
+	}
+	return count;
+}
+
+bool Player::hasAdventurersBlessing() const
+{
+	return vocation->getId() != VOCATION_NONE &&
+	       static_cast<int64_t>(level) < getNumber(ConfigManager::ADVENTURERS_BLESSING_LEVEL);
+}
+
+void Player::useBlessings(bool pvpDeath)
+{
+	std::string used;
+	auto use = [&](uint8_t blessing) {
+		--blessings[blessing - 1];
+		used += used.empty() ? "" : ", ";
+		used += getBlessingName(blessing);
+	};
+
+	// on a death in PvP, Twist of Fate is used up instead of the other blessings, unless the player is marked
+	bool marked = skull == SKULL_RED || skull == SKULL_BLACK;
+	if (pvpDeath && !marked && hasBlessing(BLESSING_TWIST_OF_FATE)) {
+		use(BLESSING_TWIST_OF_FATE);
+	} else {
+		for (uint8_t blessing = 1; blessing <= BLESSING_LAST; ++blessing) {
+			if (blessing != BLESSING_TWIST_OF_FATE && hasBlessing(blessing)) {
+				use(blessing);
+			}
+		}
+	}
+
+	if (!used.empty()) {
+		IOLoginData::addBlessingHistory(getGUID(), true, fmt::format("Died and used a charge of {:s}.", used));
+	}
+	sendBlessStatus();
+}
+
+std::string_view Player::getBlessingName(uint8_t blessing)
+{
+	static constexpr std::array<std::string_view, BLESSING_LAST> names = {
+	    "Spiritual Shielding", "Embrace of Tibia", "Fire of the Suns",      "Spark of the Phoenix",
+	    "Wisdom of Solitude",  "Twist of Fate",    "Heart of the Mountain", "Blood of the Mountain",
+	};
+
+	if (blessing == 0 || blessing > BLESSING_LAST) {
+		return {};
+	}
+	return names[blessing - 1];
+}
+
 double Player::getLostPercent() const
 {
 	int32_t deathLosePercent = getNumber(ConfigManager::DEATH_LOSE_PERCENT);
@@ -4239,7 +4329,7 @@ double Player::getLostPercent() const
 			deathLosePercent -= 3;
 		}
 
-		deathLosePercent -= blessings.count();
+		deathLosePercent -= getProtectingBlessings();
 		return std::max<int32_t>(0, deathLosePercent) / 100.;
 	}
 
@@ -4256,7 +4346,7 @@ double Player::getLostPercent() const
 	if (isPromoted()) {
 		percentReduction += 30;
 	}
-	percentReduction += blessings.count() * 8;
+	percentReduction += getProtectingBlessings() * 8;
 	return lossPercent * (1 - (percentReduction / 100.)) / 100.;
 }
 
