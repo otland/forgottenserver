@@ -507,6 +507,87 @@ function Player.addBestiaryKills(self, raceId)
 	return self:setBestiaryKills(raceId, newKills)
 end
 
+-- as many creatures as the client shows in its bestiary tracker
+local BESTIARY_TRACKER_SIZE = 50
+
+-- the race ids of the creatures the player tracks, in the order they were added
+function Player.getTrackedBestiary(self)
+	local tracked = {}
+	for slot = 1, BESTIARY_TRACKER_SIZE do
+		local raceId = self:getStorageValue(PlayerStorageKeys.bestiaryTrackerBase + slot)
+		if raceId <= 0 then
+			break
+		end
+		tracked[#tracked + 1] = raceId
+	end
+	return tracked
+end
+
+function Player.isBestiaryTracked(self, raceId)
+	return table.contains(self:getTrackedBestiary(), raceId)
+end
+
+-- adds or removes a creature, and tells the client
+function Player.setBestiaryTracked(self, raceId, tracked)
+	local list = self:getTrackedBestiary()
+	local index
+	for i, id in ipairs(list) do
+		if id == raceId then
+			index = i
+			break
+		end
+	end
+
+	if tracked then
+		if index then
+			return true
+		elseif #list >= BESTIARY_TRACKER_SIZE then
+			self:sendTextMessage(MESSAGE_STATUS_WARNING, "You have reached the maximum number of trackable creatures.\n"
+				.. "You have to remove one of your currently tracked creatures before you can add another one.")
+			return false
+		elseif not MonsterType(raceId) then
+			return false
+		end
+		list[#list + 1] = raceId
+	elseif index then
+		table.remove(list, index)
+	else
+		return true
+	end
+
+	for slot = 1, BESTIARY_TRACKER_SIZE do
+		self:setStorageValue(PlayerStorageKeys.bestiaryTrackerBase + slot, list[slot] or -1)
+	end
+	self:sendBestiaryTracker()
+	return true
+end
+
+function Player.sendBestiaryTracker(self)
+	local tracked = {}
+	for _, raceId in ipairs(self:getTrackedBestiary()) do
+		local monsterType = MonsterType(raceId)
+		if monsterType then
+			tracked[#tracked + 1] = {raceId = raceId, info = monsterType:getBestiaryInfo()}
+		end
+	end
+
+	local msg = NetworkMessage()
+	msg:addByte(0xB9)
+	msg:addByte(#tracked)
+	for _, entry in ipairs(tracked) do
+		local kills = self:getBestiaryKills(entry.raceId)
+		msg:addU16(entry.raceId)
+		msg:addU32(kills)
+		msg:addU16(entry.info.prowess)
+		msg:addU16(entry.info.expertise)
+		msg:addU16(entry.info.mastery)
+		msg:addByte(kills >= entry.info.mastery and 1 or 0) -- completed
+	end
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
 function Player.sendBestiaryMilestoneReached(self, raceId)
 	local msg = NetworkMessage()
 	msg:addByte(0xD9)

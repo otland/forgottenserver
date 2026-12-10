@@ -540,7 +540,6 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0x1E:
 			g_dispatcher.addTask([playerID = player->getID()]() { g_game.playerReceivePing(playerID); });
 			break;
-		// case 0x2A: break; // bestiary tracker
 		// case 0x2C: break; // team finder (leader)
 		// case 0x2D: break; // team finder (member)
 		// case 0x28: break; // stash withdraw

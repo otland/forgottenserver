@@ -36,6 +36,9 @@ function creatureEvent.onKill(player, target)
 
 	for _, killer in pairs(getKillersForBestiary(monster)) do
 		killer:addBestiaryKills(raceId)
+		if killer:isBestiaryTracked(raceId) then
+			killer:sendBestiaryTracker()
+		end
 	end
 	return true
 end

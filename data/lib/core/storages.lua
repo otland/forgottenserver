@@ -43,4 +43,6 @@ PlayerStorageKeys = {
 
 	-- Bestiary:
 	bestiaryKillsBase = 400000,
+	-- the race ids of the creatures in the bestiary tracker, one in each key from bestiaryTrackerBase + 1
+	bestiaryTrackerBase = 500000,
 }
