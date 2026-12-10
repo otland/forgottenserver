@@ -13,3 +13,40 @@ def test_monster_casts_after_reload(player, server, arena, kind):
     server.wait("return E2E.reloaded", 30)
     server.lua("E2E.reloaded = nil E2E.health = Player('%s'):getHealth()" % someone.name)
     server.wait("return Player('%s'):getHealth() < E2E.health - 1000" % someone.name, 60)
+
+
+MEMORY = """
+collectgarbage("collect")
+collectgarbage("collect")
+local functions = 0
+for _, value in pairs(debug.getregistry()) do
+    if type(value) == "table" then
+        local count = 0
+        for _, entry in pairs(value) do
+            if type(entry) == "function" then
+                count = count + 1
+            end
+        end
+        functions = math.max(functions, count)
+    end
+end
+return {kb = collectgarbage("count"), functions = functions}
+"""
+
+
+def reload_scripts(server, times):
+    for _ in range(times):
+        server.lua("addEvent(function() Game.reload(RELOAD_TYPE_SCRIPTS) E2E.reloaded = true end, 10)")
+        server.wait("return E2E.reloaded", 30)
+
+
+def test_reload_frees_old_scripts(server):
+    reload_scripts(server, 2)
+    before = server.lua(MEMORY)
+    reload_scripts(server, 10)
+    after = server.lua(MEMORY)
+    print("before", before, "after", after)
+    # the largest table of functions in the registry is the event table of the scripts
+    assert after["functions"] <= before["functions"]
+    # keeping the old scripts costs about 1.5 MB per reload
+    assert (after["kb"] - before["kb"]) / 10 < 100
