@@ -53,6 +53,16 @@ local reloadTypes = {
 	["libs"] = RELOAD_TYPE_GLOBAL
 }
 
+-- these are reloaded on their own; any other type reloads all the scripts and data files together, in the order
+-- they depend on each other
+local independentTypes = {
+	[RELOAD_TYPE_ALL] = "everything",
+	[RELOAD_TYPE_CHAT] = "chat channels",
+	[RELOAD_TYPE_CONFIG] = "config",
+	[RELOAD_TYPE_MOUNTS] = "mounts",
+	[RELOAD_TYPE_NPCS] = "npcs",
+}
+
 function onSay(player, words, param)
 	if not player:getGroup():getAccess() then
 		return true
@@ -64,18 +74,19 @@ function onSay(player, words, param)
 
 	logCommand(player, words, param)
 
-	local reloadType = reloadTypes[param:lower()]
+	param = param:match("^%s*(.-)%s*$"):lower()
+	local reloadType = param == "" and RELOAD_TYPE_SCRIPTS or reloadTypes[param]
 	if not reloadType then
 		player:sendTextMessage(MESSAGE_INFO_DESCR, "Reload type not found.")
 		return false
 	end
 
-	Game.reload(reloadType)
-	if reloadType == RELOAD_TYPE_GLOBAL then
-		-- we need to reload the scripts as well
-		Game.reload(RELOAD_TYPE_SCRIPTS)
+	local reloaded = Game.reload(reloadType)
+	local what = independentTypes[reloadType] or "the scripts and data files"
+	if not reloaded then
+		player:sendTextMessage(MESSAGE_INFO_DESCR, string.format("Could not reload %s, see the server log.", what))
+	else
+		player:sendTextMessage(MESSAGE_INFO_DESCR, string.format("Reloaded %s.", what))
 	end
-
-	player:sendTextMessage(MESSAGE_INFO_DESCR, string.format("Reloaded %s.", param:lower()))
 	return false
 end

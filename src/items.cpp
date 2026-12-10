@@ -318,14 +318,7 @@ bool Items::reload()
 	clear();
 	loadFromOtb("data/items/items.otb");
 
-	if (!loadFromXml()) {
-		return false;
-	}
-
-	g_moveEvents->reload();
-	g_weapons->reload();
-	g_weapons->loadDefaults();
-	return true;
+	return loadFromXml();
 }
 
 constexpr auto OTBI = OTB::Identifier{{'O', 'T', 'B', 'I'}};
