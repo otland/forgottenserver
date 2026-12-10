@@ -278,6 +278,7 @@ std::string_view CreatureEvent::getScriptEventName() const
 void CreatureEvent::copyEvent(CreatureEvent* creatureEvent)
 {
 	scriptId = creatureEvent->scriptId;
+	scriptEvent = creatureEvent->scriptEvent;
 	scriptInterface = creatureEvent->scriptInterface;
 	scripted = creatureEvent->scripted;
 	loaded = creatureEvent->loaded;
@@ -286,6 +287,7 @@ void CreatureEvent::copyEvent(CreatureEvent* creatureEvent)
 void CreatureEvent::clearEvent()
 {
 	scriptId = 0;
+	scriptEvent.reset();
 	scriptInterface = nullptr;
 	scripted = false;
 	loaded = false;

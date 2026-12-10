@@ -11,6 +11,10 @@
 class Condition;
 class LuaScriptInterface;
 
+namespace tfs::lua {
+struct EventEntry;
+}
+
 const uint32_t MAX_LOOTCHANCE = 100000;
 
 inline constexpr int32_t BESTIARY_MAX_DIFFICULTY = 5;
@@ -167,6 +171,8 @@ class MonsterType
 		bool canWalkOnPoison = true;
 
 		MonstersEvent_t eventType = MONSTERS_EVENT_NONE;
+		// keeps the functions of the events registered by scripts
+		std::map<MonstersEvent_t, std::shared_ptr<const tfs::lua::EventEntry>> scriptEvents;
 	};
 
 public:

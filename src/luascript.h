@@ -40,6 +40,14 @@ using Combat_ptr = std::shared_ptr<Combat>;
 
 inline constexpr int32_t EVENT_ID_USER = 1000;
 
+namespace tfs::lua {
+
+// An entry in the event table of a script interface, see LuaScriptInterface::shareEvent.
+struct EventEntry;
+using SharedEvent = std::shared_ptr<const EventEntry>;
+
+} // namespace tfs::lua
+
 struct LuaTimerEventDesc
 {
 	int32_t scriptId = -1;
@@ -142,6 +150,12 @@ public:
 	int32_t getEvent();
 	int32_t getMetaEvent(const std::string& globalName, const std::string& eventName);
 
+	// Keeps the event in the event table until the last copy of the result is gone. Events are shared: an action
+	// registered for several items is copied for each of them. Without an owner, an event stays until the table is
+	// reset.
+	tfs::lua::SharedEvent shareEvent(int32_t eventId) const;
+	void removeEvent(int32_t eventId);
+
 	const std::string& getInterfaceName() const { return interfaceName; }
 	const std::string& getLastLuaError() const { return lastLuaError; }
 
@@ -163,11 +177,14 @@ protected:
 	virtual bool closeState();
 
 	void registerFunctions();
+	void createEventTable();
 
 	lua_State* L = nullptr;
 
 	int32_t eventTableRef = -1;
 	int32_t runningEventId = EVENT_ID_USER;
+	// tells this event table apart from the ones before it, which used the same event ids
+	uint64_t eventTableId = 0;
 
 	// script file cache
 	std::map<int32_t, std::string> cacheFiles;

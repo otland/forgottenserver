@@ -60,6 +60,10 @@ namespace {
 
 constexpr int32_t EVENT_ID_LOADING = 1;
 
+// The event tables that exist, by their id. Never destroyed: the interfaces that are destroyed at exit look it up.
+auto& eventTables = *new std::unordered_map<uint64_t, LuaScriptInterface*>();
+uint64_t lastEventTableId = 0;
+
 enum LuaDataType
 {
 	LuaData_Unknown,
@@ -618,6 +622,57 @@ int32_t LuaScriptInterface::getMetaEvent(const std::string& globalName, const st
 	return runningEventId++;
 }
 
+struct tfs::lua::EventEntry
+{
+	EventEntry(uint64_t tableId, int32_t eventId) : tableId{tableId}, eventId{eventId} {}
+	~EventEntry()
+	{
+		// the table can be gone already, its ids are used again by the next one
+		if (auto it = eventTables.find(tableId); it != eventTables.end()) {
+			it->second->removeEvent(eventId);
+		}
+	}
+
+	EventEntry(const EventEntry&) = delete;
+	EventEntry& operator=(const EventEntry&) = delete;
+
+	uint64_t tableId;
+	int32_t eventId;
+};
+
+tfs::lua::SharedEvent LuaScriptInterface::shareEvent(int32_t eventId) const
+{
+	if (eventId < EVENT_ID_USER || eventTableId == 0) {
+		return nullptr;
+	}
+	return std::make_shared<const tfs::lua::EventEntry>(eventTableId, eventId);
+}
+
+void LuaScriptInterface::removeEvent(int32_t eventId)
+{
+	cacheFiles.erase(eventId);
+	if (!g_luaEnvironment.getLuaState() || !L) {
+		return;
+	}
+
+	lua_rawgeti(L, LUA_REGISTRYINDEX, eventTableRef);
+	if (lua_istable(L, -1)) {
+		lua_pushnil(L);
+		lua_rawseti(L, -2, eventId);
+	}
+	lua_pop(L, 1);
+}
+
+void LuaScriptInterface::createEventTable()
+{
+	lua_newtable(L);
+	eventTableRef = luaL_ref(L, LUA_REGISTRYINDEX);
+	runningEventId = EVENT_ID_USER;
+
+	eventTableId = ++lastEventTableId;
+	eventTables[eventTableId] = this;
+}
+
 const std::string& LuaScriptInterface::getFileById(int32_t scriptId)
 {
 	if (scriptId == EVENT_ID_LOADING) {
@@ -682,14 +737,15 @@ bool LuaScriptInterface::initState()
 		return false;
 	}
 
-	lua_newtable(L);
-	eventTableRef = luaL_ref(L, LUA_REGISTRYINDEX);
-	runningEventId = EVENT_ID_USER;
+	createEventTable();
 	return true;
 }
 
 bool LuaScriptInterface::closeState()
 {
+	eventTables.erase(eventTableId);
+	eventTableId = 0;
+
 	if (!g_luaEnvironment.getLuaState() || !L) {
 		return false;
 	}
