@@ -70,12 +70,6 @@ function onSay(player, words, param)
 		return false
 	end
 
-	-- need to clear Event.data or we end up having duplicated events on /reload scripts
-	if table.contains({RELOAD_TYPE_SCRIPTS, RELOAD_TYPE_ALL}, reloadType) then
-		Event:clear()
-		Game.clearQuests()
-	end
-
 	Game.reload(reloadType)
 	if reloadType == RELOAD_TYPE_GLOBAL then
 		-- we need to reload the scripts as well
