@@ -62,7 +62,7 @@ for _ in $(seq 90); do
     mariadb -h $db -uroot -proot --skip-ssl forgottenserver >/dev/null 2>&1 && break; sleep 1
 done
 docker run -d --name $srv --network $net --user "$user" -e E2E_CTL=/ctl -e MYSQL_HOST=$db -e MYSQL_USER=root \
-  -e MYSQL_PASSWORD=root -e MYSQL_DATABASE=forgottenserver -e ASAN_OPTIONS=detect_leaks=0:halt_on_error=0 \
+  -e MYSQL_PASSWORD=root -e MYSQL_DATABASE=forgottenserver -e ASAN_OPTIONS=detect_leaks=1:halt_on_error=0 \
   -v "$src":/src:ro -v "$build":/build:ro -v "$here/server":/harness:ro -v "$ctl":/ctl tfs-loadtest /harness/start.sh >/dev/null
 for _ in $(seq 180); do
   docker logs $srv 2>&1 | grep -q "Server Online" && break

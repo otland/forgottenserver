@@ -50,3 +50,12 @@ def test_reload_frees_old_scripts(server):
     assert after["functions"] <= before["functions"]
     # keeping the old scripts costs about 1.5 MB per reload
     assert (after["kb"] - before["kb"]) / 10 < 100
+
+
+@pytest.mark.parametrize("kind", ["RELOAD_TYPE_ITEMS", "RELOAD_TYPE_WEAPONS"])
+def test_reload_frees_what_it_replaces(server, kind):
+    # LeakSanitizer reports at shutdown what a reload replaced without freeing, such as the weapons
+    for _ in range(3):
+        server.lua("addEvent(function() Game.reload(%s) E2E.reloaded = true end, 10)" % kind)
+        server.wait("return E2E.reloaded", 60)
+        server.lua("E2E.reloaded = nil")
