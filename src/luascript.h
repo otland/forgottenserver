@@ -500,6 +500,7 @@ private:
 
 	static int luaItemSetStoreItem(lua_State* L);
 	static int luaItemIsStoreItem(lua_State* L);
+	static int luaItemHasMarketAttributes(lua_State* L);
 
 	static int luaItemSetReflect(lua_State* L);
 	static int luaItemGetReflect(lua_State* L);
@@ -1011,6 +1012,7 @@ private:
 	static int luaItemTypeGetGroup(lua_State* L);
 	static int luaItemTypeGetId(lua_State* L);
 	static int luaItemTypeGetClientId(lua_State* L);
+	static int luaItemTypeGetWareId(lua_State* L);
 	static int luaItemTypeGetName(lua_State* L);
 	static int luaItemTypeGetPluralName(lua_State* L);
 	static int luaItemTypeGetRotateTo(lua_State* L);

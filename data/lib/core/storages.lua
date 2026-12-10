@@ -45,4 +45,8 @@ PlayerStorageKeys = {
 	bestiaryKillsBase = 400000,
 	-- the race ids of the creatures in the bestiary tracker, one in each key from bestiaryTrackerBase + 1
 	bestiaryTrackerBase = 500000,
+
+	-- Supply stash:
+	-- how many of an item the player has in the stash, in key supplyStashBase + the item's id
+	supplyStashBase = 600000,
 }

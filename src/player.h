@@ -1034,6 +1034,12 @@ public:
 			client->sendCloseShop();
 		}
 	}
+	void sendSpecialContainersAvailable(bool available) const
+	{
+		if (client) {
+			client->sendSpecialContainersAvailable(available);
+		}
+	}
 	void sendMarketEnter() const
 	{
 		if (client) {

@@ -2674,6 +2674,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Item", "setStoreItem", LuaScriptInterface::luaItemSetStoreItem);
 	registerMethod(L, "Item", "isStoreItem", LuaScriptInterface::luaItemIsStoreItem);
+	registerMethod(L, "Item", "hasMarketAttributes", LuaScriptInterface::luaItemHasMarketAttributes);
 
 	registerMethod(L, "Item", "setReflect", LuaScriptInterface::luaItemSetReflect);
 	registerMethod(L, "Item", "getReflect", LuaScriptInterface::luaItemGetReflect);
@@ -3201,6 +3202,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "ItemType", "getGroup", LuaScriptInterface::luaItemTypeGetGroup);
 	registerMethod(L, "ItemType", "getId", LuaScriptInterface::luaItemTypeGetId);
 	registerMethod(L, "ItemType", "getClientId", LuaScriptInterface::luaItemTypeGetClientId);
+	registerMethod(L, "ItemType", "getWareId", LuaScriptInterface::luaItemTypeGetWareId);
 	registerMethod(L, "ItemType", "getName", LuaScriptInterface::luaItemTypeGetName);
 	registerMethod(L, "ItemType", "getPluralName", LuaScriptInterface::luaItemTypeGetPluralName);
 	registerMethod(L, "ItemType", "getRotateTo", LuaScriptInterface::luaItemTypeGetRotateTo);
@@ -7452,6 +7454,17 @@ int LuaScriptInterface::luaItemSetStoreItem(lua_State* L)
 	g_game.closeTradeOfChangedItem(item);
 
 	item->setStoreItem(tfs::lua::getBoolean(L, 2, false));
+	return 1;
+}
+
+int LuaScriptInterface::luaItemHasMarketAttributes(lua_State* L)
+{
+	// item:hasMarketAttributes()
+	if (const Item* item = tfs::lua::getUserdata<const Item>(L, 1)) {
+		tfs::lua::pushBoolean(L, item->hasMarketAttributes());
+	} else {
+		lua_pushnil(L);
+	}
 	return 1;
 }
 
@@ -13455,6 +13468,18 @@ int LuaScriptInterface::luaItemTypeGetClientId(lua_State* L)
 	const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1);
 	if (itemType) {
 		tfs::lua::pushNumber(L, itemType->clientId);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemTypeGetWareId(lua_State* L)
+{
+	// itemType:getWareId()
+	const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1);
+	if (itemType) {
+		tfs::lua::pushNumber(L, itemType->wareId);
 	} else {
 		lua_pushnil(L);
 	}
