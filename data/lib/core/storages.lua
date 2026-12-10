@@ -16,7 +16,7 @@ PlayerStorageKeys = {
 	-- Misc:
 	annihilatorReward = 30015,
 	goldenOutfit = 30016,
-	-- empty: 30017
+	quickLootFallback = 30017,
 	promotion = 30018,
 	delayLargeSeaShell = 30019,
 	firstRod = 30020,

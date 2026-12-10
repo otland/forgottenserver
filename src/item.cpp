@@ -350,6 +350,33 @@ uint16_t Item::getSubType() const
 	return count;
 }
 
+uint32_t Item::getLootCategories() const
+{
+	if (!attributes) {
+		return 0;
+	}
+
+	const auto attr = attributes->getExistingAttr(ITEM_ATTRIBUTE_CUSTOM);
+	if (!attr) {
+		return 0;
+	}
+
+	const auto getInteger = [map = attr->value.custom](const std::string& key) -> int64_t {
+		if (auto it = map->find(key); it != map->end()) {
+			if (auto value = boost::get<int64_t>(&it->second.value)) {
+				return *value;
+			}
+		}
+		return 0;
+	};
+
+	const auto player = getHoldingPlayer();
+	if (!player || getInteger("quicklootowner") != player->getGUID()) {
+		return 0;
+	}
+	return static_cast<uint32_t>(getInteger("quicklootcategories"));
+}
+
 const Player* Item::getHoldingPlayer() const
 {
 	const auto topParent = getTopParent();
