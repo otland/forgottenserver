@@ -189,37 +189,308 @@ local function sendBadges(self, msg)
 	return true
 end
 
+local function describeKiller(name, isPlayer)
+	if isPlayer then
+		return name
+	end
+	name = name:lower()
+	return (name:find("^[aeiou]") and "an " or "a ") .. name
+end
+
+-- runs the query for a page of its rows: returns the result, the page and the number of pages
+local function queryPage(query, countQuery, entriesPerPage, page)
+	local entries, pages = 0, 1
+	local resultId = db.storeQuery(countQuery)
+	if resultId then
+		entries = result.getNumber(resultId, "entries")
+		result.free(resultId)
+	end
+	if entriesPerPage == 0 then
+		entriesPerPage = 1
+	end
+	pages = math.max(1, math.ceil(entries / entriesPerPage))
+	page = math.max(1, math.min(page, pages))
+
+	resultId = db.storeQuery(string.format("%s LIMIT %d, %d", query, (page - 1) * entriesPerPage, entriesPerPage))
+	return resultId, page, pages
+end
+
+local function sendRecentDeaths(self, msg, entriesPerPage, page)
+	local where = string.format("FROM `player_deaths` WHERE `player_id` = %d", self:getGuid())
+	local deaths, pages = {}, 1
+	local resultId
+	resultId, page, pages = queryPage("SELECT `time`, `level`, `killed_by`, `is_player`, `mostdamage_by`, "
+		.. "`mostdamage_is_player` " .. where .. " ORDER BY `time` DESC",
+		"SELECT COUNT(*) AS `entries` " .. where, entriesPerPage, page)
+	if resultId then
+		repeat
+			local killers = {describeKiller(result.getString(resultId, "killed_by"),
+				result.getNumber(resultId, "is_player") ~= 0)}
+			local mostDamage = result.getString(resultId, "mostdamage_by")
+			if mostDamage ~= "" and mostDamage ~= result.getString(resultId, "killed_by") then
+				killers[2] = describeKiller(mostDamage, result.getNumber(resultId, "mostdamage_is_player") ~= 0)
+			end
+			deaths[#deaths + 1] = {
+				time = result.getNumber(resultId, "time"),
+				cause = string.format("Died at Level %d by %s.", result.getNumber(resultId, "level"),
+					table.concat(killers, " and "))
+			}
+		until not result.next(resultId)
+		result.free(resultId)
+	end
+
+	msg:addU16(page)
+	msg:addU16(pages)
+	msg:addU16(#deaths)
+	for _, death in ipairs(deaths) do
+		msg:addU32(death.time)
+		msg:addString(death.cause)
+	end
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
+local KILL_JUSTIFIED = 0
+local KILL_UNJUSTIFIED = 1
+local KILL_ASSISTED = 3
+
+local function sendRecentPvpKills(self, msg, entriesPerPage, page)
+	local name = db.escapeString(self:getName())
+	local where = string.format("FROM `player_deaths` d JOIN `players` p ON p.`id` = d.`player_id` "
+		.. "WHERE (d.`killed_by` = %s AND d.`is_player` = 1) OR (d.`mostdamage_by` = %s AND d.`mostdamage_is_player` = 1)",
+		name, name)
+	local kills, pages = {}, 1
+	local resultId
+	resultId, page, pages = queryPage("SELECT d.`time`, d.`level`, p.`name`, d.`killed_by`, d.`unjustified`, "
+		.. "d.`mostdamage_unjustified` " .. where .. " ORDER BY d.`time` DESC",
+		"SELECT COUNT(*) AS `entries` " .. where, entriesPerPage, page)
+	if resultId then
+		repeat
+			local lastHit = result.getString(resultId, "killed_by") == self:getName()
+			local status = KILL_ASSISTED
+			if lastHit then
+				status = result.getNumber(resultId, "unjustified") ~= 0 and KILL_UNJUSTIFIED or KILL_JUSTIFIED
+			end
+			kills[#kills + 1] = {
+				time = result.getNumber(resultId, "time"),
+				description = string.format("Killed %s at Level %d.", result.getString(resultId, "name"),
+					result.getNumber(resultId, "level")),
+				status = status
+			}
+		until not result.next(resultId)
+		result.free(resultId)
+	end
+
+	msg:addU16(page)
+	msg:addU16(pages)
+	msg:addU16(#kills)
+	for _, kill in ipairs(kills) do
+		msg:addU32(kill.time)
+		msg:addString(kill.description)
+		msg:addByte(kill.status)
+	end
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
+-- counts the items by client id, including those in containers
+local function countItems(counts, item)
+	local itemType = ItemType(item:getId())
+	local clientId = itemType:getClientId()
+	if clientId ~= 0 then
+		local entry = counts[clientId]
+		if not entry then
+			entry = {count = 0, classified = itemType:getClassification() > 0}
+			counts[clientId] = entry
+		end
+		entry.count = entry.count + item:getCount()
+	end
+	if itemType:isContainer() then
+		-- containers come with the methods of Container
+		for _, inner in ipairs(item:getItems()) do
+			countItems(counts, inner)
+		end
+	end
+end
+
+local function countContents(counts, container)
+	if container then
+		for _, item in ipairs(container:getItems()) do
+			countItems(counts, item)
+		end
+	end
+	return counts
+end
+
+local function addItemCounts(msg, counts)
+	local ids = {}
+	for clientId in pairs(counts) do
+		ids[#ids + 1] = clientId
+	end
+	table.sort(ids)
+
+	msg:addU16(#ids)
+	for _, clientId in ipairs(ids) do
+		local entry = counts[clientId]
+		msg:addU16(clientId)
+		if entry.classified then
+			msg:addByte(0) -- tier
+		end
+		msg:addU32(entry.count)
+	end
+end
+
+local function sendItemSummary(self, msg)
+	local inventory = {}
+	for slot = CONST_SLOT_HEAD, CONST_SLOT_AMMO do
+		local item = self:getSlotItem(slot)
+		if item then
+			countItems(inventory, item)
+		end
+	end
+
+	local depot = {}
+	for _, town in ipairs(Game.getTowns()) do
+		countContents(depot, self:getDepotChest(town:getId()))
+	end
+
+	addItemCounts(msg, inventory)
+	addItemCounts(msg, countContents({}, self:getStoreInbox()))
+	addItemCounts(msg, {}) -- supply stash
+	addItemCounts(msg, depot)
+	addItemCounts(msg, countContents({}, self:getInbox()))
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
+local APPEARANCE_NONE = 0
+local APPEARANCE_QUEST = 1
+
+local function sendAppearances(self, msg)
+	local current = self:getOutfit()
+
+	local outfits = {}
+	for _, outfit in ipairs(Game.getOutfits(self:getSex())) do
+		if self:hasOutfit(outfit.lookType) then
+			local addons = 0
+			for addon = 1, 2 do
+				if self:hasOutfit(outfit.lookType, addon) then
+					addons = addons + addon
+				end
+			end
+			outfits[#outfits + 1] = {outfit = outfit, addons = addons}
+		end
+	end
+
+	msg:addU16(#outfits)
+	for _, entry in ipairs(outfits) do
+		msg:addU16(entry.outfit.lookType)
+		msg:addString(entry.outfit.name)
+		msg:addByte(entry.addons)
+		-- outfits that are not unlocked for everybody come from quests
+		msg:addByte(entry.outfit.unlocked and APPEARANCE_NONE or APPEARANCE_QUEST)
+		msg:addU32(entry.outfit.lookType == current.lookType and 1000 or 0)
+	end
+	if #outfits > 0 then
+		msg:addByte(current.lookHead)
+		msg:addByte(current.lookBody)
+		msg:addByte(current.lookLegs)
+		msg:addByte(current.lookFeet)
+	end
+
+	local mounts = {}
+	for _, mount in ipairs(Game.getMounts()) do
+		if self:hasMount(mount.id) then
+			mounts[#mounts + 1] = mount
+		end
+	end
+
+	msg:addU16(#mounts)
+	for _, mount in ipairs(mounts) do
+		msg:addU16(mount.clientId)
+		msg:addString(mount.name)
+		msg:addByte(APPEARANCE_NONE)
+		msg:addU32(mount.clientId == current.lookMount and 1000 or 0)
+	end
+	if #mounts > 0 then
+		msg:addByte(current.lookMountHead)
+		msg:addByte(current.lookMountBody)
+		msg:addByte(current.lookMountLegs)
+		msg:addByte(current.lookMountFeet)
+	end
+
+	msg:addU16(0) -- familiars
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
+-- what the character got from the store, which there is none of
+local function sendStoreSummary(self, msg)
+	msg:addU32(0) -- XP boost time
+	msg:addU32(0) -- daily reward XP boost time
+	msg:addByte(0) -- blessings
+	msg:addByte(0) -- prey slots
+	msg:addByte(0) -- prey wildcards
+	msg:addByte(0) -- instant reward accesses
+	msg:addByte(0) -- charm expansion
+	msg:addByte(0) -- hirelings
+	msg:addByte(0) -- hireling jobs
+	msg:addByte(0) -- hireling outfits
+	msg:addU16(0) -- house items
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
+local function sendTitles(self, msg)
+	msg:addByte(0) -- current title
+	msg:addByte(0) -- titles
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
 local BASIC_INFO = 0x00
 local GENERAL_STATS = 0x01
 local COMBAT_STATS = 0x02
+local RECENT_DEATHS = 0x03
+local RECENT_PVP_KILLS = 0x04
 local ACHIEVEMENTS = 0x05
+local ITEM_SUMMARY = 0x06
+local APPEARANCES = 0x07
+local STORE = 0x08
 local BADGES = 0x0A
+local TITLES = 0x0B
 
 --[[
-	local RECENT_DEATHS = 0x03
-	local RECENT_PVP_KILLS = 0x04
-	local ITEM_SUMMARY = 0x06
-	local APPEARANCES = 0x07
-	local STORE = 0x08
 	local INSPECTION = 0x09
-	local TITLES = 0x0B
 ]]--
 
 local handlers = {
 	[BASIC_INFO] = sendBasicInfo,
 	[GENERAL_STATS] = sendGeneralStats,
 	[COMBAT_STATS] = sendCombatStats,
+	[RECENT_DEATHS] = sendRecentDeaths,
+	[RECENT_PVP_KILLS] = sendRecentPvpKills,
 	[ACHIEVEMENTS] = sendAchievements,
+	[ITEM_SUMMARY] = sendItemSummary,
+	[APPEARANCES] = sendAppearances,
+	[STORE] = sendStoreSummary,
 	[BADGES] = sendBadges,
+	[TITLES] = sendTitles,
 
 	--[[
-		[RECENT_DEATHS] = sendRecentDeaths,
-		[RECENT_PVP_KILLS] = sendRecentPvpKills,
-		[ITEM_SUMMARY] = sendItemSummary,
-		[APPEARANCES] = sendAppearances,
-		[STORE] = sendStore,
 		[INSPECTION] = sendInspection,
-		[TITLES] = sendTitles
 	]]--
 }
 
@@ -230,11 +501,16 @@ function handler.onReceive(player, msg)
 	local type = msg:getByte()
 	local method = handlers[type]
 	if method then
-		local msg = NetworkMessage()
-		msg:addByte(0xDA)
-		msg:addByte(type)
-		msg:addByte(0x00)
-		method(player, msg)
+		local entriesPerPage, page = 0, 0
+		if type == RECENT_DEATHS or type == RECENT_PVP_KILLS then
+			entriesPerPage, page = msg:getU16(), msg:getU16()
+		end
+
+		local response = NetworkMessage()
+		response:addByte(0xDA)
+		response:addByte(type)
+		response:addByte(0x00)
+		method(player, response, entriesPerPage, page)
 	end
 end
 
