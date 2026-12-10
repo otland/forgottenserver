@@ -18,7 +18,8 @@ function onDeath(player, corpse, killer, mostDamageKiller, lastHitUnjustified, m
 			end
 		end
 
-		if not isPlayer or not player:hasBlessing(6) then
+		-- Twist of Fate keeps the amulet on a death in PvP, as it keeps the other blessings
+		if not player:hasAdventurersBlessing() and (not isPlayer or not player:hasBlessing(BLESSING_TWIST_OF_FATE)) then
 			player:removeItem(ITEM_AMULETOFLOSS, 1, -1, false)
 		end
 	else

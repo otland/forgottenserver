@@ -35,6 +35,8 @@ public:
 	static std::string getNameByGuid(uint32_t guid);
 	static bool formatPlayerName(std::string& name);
 	static void increaseBankBalance(uint32_t guid, uint64_t bankBalance);
+	// for the history in the blessing dialog; loss tells whether the player lost blessings
+	static void addBlessingHistory(uint32_t guid, bool loss, std::string_view message);
 	static bool hasBiddedOnHouse(uint32_t guid);
 
 	static std::vector<VIPGroup> getVIPGroups(uint32_t accountId);

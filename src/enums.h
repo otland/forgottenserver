@@ -4,6 +4,22 @@
 #ifndef FS_ENUMS_H
 #define FS_ENUMS_H
 
+// The blessings as the scripts number them, which is not how the client numbers them (see
+// ProtocolGame::sendBlessStatus).
+enum Blessings_t : uint8_t
+{
+	BLESSING_SPIRITUAL_SHIELDING = 1,
+	BLESSING_EMBRACE_OF_TIBIA = 2,
+	BLESSING_FIRE_OF_THE_SUNS = 3,
+	BLESSING_SPARK_OF_THE_PHOENIX = 4,
+	BLESSING_WISDOM_OF_SOLITUDE = 5,
+	BLESSING_TWIST_OF_FATE = 6,
+	BLESSING_HEART_OF_THE_MOUNTAIN = 7,
+	BLESSING_BLOOD_OF_THE_MOUNTAIN = 8,
+
+	BLESSING_LAST = BLESSING_BLOOD_OF_THE_MOUNTAIN,
+};
+
 enum RuleViolationType_t : uint8_t
 {
 	REPORT_TYPE_NAME = 0,

@@ -2267,6 +2267,16 @@ void LuaScriptInterface::registerFunctions()
 
 	registerEnum(L, MAX_LOOTCHANCE);
 
+	registerEnum(L, BLESSING_SPIRITUAL_SHIELDING);
+	registerEnum(L, BLESSING_EMBRACE_OF_TIBIA);
+	registerEnum(L, BLESSING_FIRE_OF_THE_SUNS);
+	registerEnum(L, BLESSING_SPARK_OF_THE_PHOENIX);
+	registerEnum(L, BLESSING_WISDOM_OF_SOLITUDE);
+	registerEnum(L, BLESSING_TWIST_OF_FATE);
+	registerEnum(L, BLESSING_HEART_OF_THE_MOUNTAIN);
+	registerEnum(L, BLESSING_BLOOD_OF_THE_MOUNTAIN);
+	registerEnum(L, BLESSING_LAST);
+
 	registerEnum(L, SPELL_INSTANT);
 	registerEnum(L, SPELL_RUNE);
 
@@ -2395,6 +2405,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::KICK_AFTER_MINUTES);
 	registerEnumIn(L, "configKeys", ConfigManager::PROTECTION_LEVEL);
 	registerEnumIn(L, "configKeys", ConfigManager::DEATH_LOSE_PERCENT);
+	registerEnumIn(L, "configKeys", ConfigManager::ADVENTURERS_BLESSING_LEVEL);
 	registerEnumIn(L, "configKeys", ConfigManager::STATUSQUERY_TIMEOUT);
 	registerEnumIn(L, "configKeys", ConfigManager::FRAG_TIME);
 	registerEnumIn(L, "configKeys", ConfigManager::WHITE_SKULL_TIME);
@@ -2943,6 +2954,10 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "hasBlessing", LuaScriptInterface::luaPlayerHasBlessing);
 	registerMethod(L, "Player", "addBlessing", LuaScriptInterface::luaPlayerAddBlessing);
 	registerMethod(L, "Player", "removeBlessing", LuaScriptInterface::luaPlayerRemoveBlessing);
+	registerMethod(L, "Player", "getBlessingCharges", LuaScriptInterface::luaPlayerGetBlessingCharges);
+	registerMethod(L, "Player", "getProtectingBlessings", LuaScriptInterface::luaPlayerGetProtectingBlessings);
+	registerMethod(L, "Player", "hasAdventurersBlessing", LuaScriptInterface::luaPlayerHasAdventurersBlessing);
+	registerMethod(L, "Player", "addBlessingHistory", LuaScriptInterface::luaPlayerAddBlessingHistory);
 
 	registerMethod(L, "Player", "canLearnSpell", LuaScriptInterface::luaPlayerCanLearnSpell);
 	registerMethod(L, "Player", "learnSpell", LuaScriptInterface::luaPlayerLearnSpell);
@@ -10838,10 +10853,9 @@ int LuaScriptInterface::luaPlayerSetPremiumEndsAt(lua_State* L)
 int LuaScriptInterface::luaPlayerHasBlessing(lua_State* L)
 {
 	// player:hasBlessing(blessing)
-	uint8_t blessing = tfs::lua::getNumber<uint8_t>(L, 2) - 1;
 	Player* player = tfs::lua::getUserdata<Player>(L, 1);
 	if (player) {
-		tfs::lua::pushBoolean(L, player->hasBlessing(blessing));
+		tfs::lua::pushBoolean(L, player->hasBlessing(tfs::lua::getNumber<uint8_t>(L, 2)));
 	} else {
 		lua_pushnil(L);
 	}
@@ -10850,40 +10864,90 @@ int LuaScriptInterface::luaPlayerHasBlessing(lua_State* L)
 
 int LuaScriptInterface::luaPlayerAddBlessing(lua_State* L)
 {
-	// player:addBlessing(blessing)
+	// player:addBlessing(blessing[, charges = 1])
 	Player* player = tfs::lua::getUserdata<Player>(L, 1);
 	if (!player) {
 		lua_pushnil(L);
 		return 1;
 	}
 
-	uint8_t blessing = tfs::lua::getNumber<uint8_t>(L, 2) - 1;
-	if (player->hasBlessing(blessing)) {
+	uint8_t blessing = tfs::lua::getNumber<uint8_t>(L, 2);
+	if (blessing == 0 || blessing > BLESSING_LAST) {
 		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	player->addBlessing(blessing);
+	player->addBlessing(blessing, tfs::lua::getNumber<uint8_t>(L, 3, 1));
 	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
 int LuaScriptInterface::luaPlayerRemoveBlessing(lua_State* L)
 {
-	// player:removeBlessing(blessing)
+	// player:removeBlessing(blessing[, charges = all])
 	Player* player = tfs::lua::getUserdata<Player>(L, 1);
 	if (!player) {
 		lua_pushnil(L);
 		return 1;
 	}
 
-	uint8_t blessing = tfs::lua::getNumber<uint8_t>(L, 2) - 1;
+	uint8_t blessing = tfs::lua::getNumber<uint8_t>(L, 2);
 	if (!player->hasBlessing(blessing)) {
 		tfs::lua::pushBoolean(L, false);
 		return 1;
 	}
 
-	player->removeBlessing(blessing);
+	player->removeBlessing(blessing, tfs::lua::getNumber<uint8_t>(L, 3, std::numeric_limits<uint8_t>::max()));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetBlessingCharges(lua_State* L)
+{
+	// player:getBlessingCharges(blessing)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		lua_pushinteger(L, player->getBlessingCharges(tfs::lua::getNumber<uint8_t>(L, 2)));
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetProtectingBlessings(lua_State* L)
+{
+	// player:getProtectingBlessings()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		lua_pushinteger(L, player->getProtectingBlessings());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerHasAdventurersBlessing(lua_State* L)
+{
+	// player:hasAdventurersBlessing()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushBoolean(L, player->hasAdventurersBlessing());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerAddBlessingHistory(lua_State* L)
+{
+	// player:addBlessingHistory(message[, loss = false])
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	IOLoginData::addBlessingHistory(player->getGUID(), tfs::lua::getBoolean(L, 3, false), tfs::lua::getString(L, 2));
 	tfs::lua::pushBoolean(L, true);
 	return 1;
 }

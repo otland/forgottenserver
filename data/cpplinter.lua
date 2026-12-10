@@ -447,8 +447,12 @@ Creature = {}
 ---@field getPremiumEndsAt fun(self: Player): number
 ---@field setPremiumEndsAt fun(self: Player, timestamp: number)
 ---@field hasBlessing fun(self: Player, blessingId: number): boolean
----@field addBlessing fun(self: Player, blessingId: number)
----@field removeBlessing fun(self: Player, blessingId: number)
+---@field addBlessing fun(self: Player, blessingId: number, charges?: number): boolean
+---@field removeBlessing fun(self: Player, blessingId: number, charges?: number): boolean
+---@field getBlessingCharges fun(self: Player, blessingId: number): number
+---@field getProtectingBlessings fun(self: Player): number
+---@field hasAdventurersBlessing fun(self: Player): boolean
+---@field addBlessingHistory fun(self: Player, message: string, loss?: boolean): boolean
 ---@field canLearnSpell fun(self: Player, spellId: number): boolean
 ---@field learnSpell fun(self: Player, spellId: number)
 ---@field forgetSpell fun(self: Player, spellId: number)
@@ -2221,6 +2225,7 @@ configKeys = {
 	QUEST_TRACKER_PREMIUM_LIMIT = 41,
 	STAMINA_REGEN_MINUTE = 42,
 	STAMINA_REGEN_PREMIUM = 43,
+	ADVENTURERS_BLESSING_LEVEL = 49,
 }
 
 ITEM_TYPE_NONE = 0
@@ -2336,6 +2341,16 @@ CREATURETYPE_SUMMON_OTHERS = 4
 CREATURETYPE_HIDDEN = 5
 
 MAX_LOOTCHANCE = 100000
+
+BLESSING_SPIRITUAL_SHIELDING = 1
+BLESSING_EMBRACE_OF_TIBIA = 2
+BLESSING_FIRE_OF_THE_SUNS = 3
+BLESSING_SPARK_OF_THE_PHOENIX = 4
+BLESSING_WISDOM_OF_SOLITUDE = 5
+BLESSING_TWIST_OF_FATE = 6
+BLESSING_HEART_OF_THE_MOUNTAIN = 7
+BLESSING_BLOOD_OF_THE_MOUNTAIN = 8
+BLESSING_LAST = 8
 
 FLUID_EMPTY = 0
 FLUID_BLUE = 1
