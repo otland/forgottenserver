@@ -1502,6 +1502,7 @@ bool MonsterType::loadCallback(LuaScriptInterface* scriptInterface)
 	}
 
 	info.scriptInterface = scriptInterface;
+	info.scriptEvents[info.eventType] = scriptInterface->shareEvent(id);
 	if (info.eventType == MONSTERS_EVENT_THINK) {
 		info.thinkEvent = id;
 	} else if (info.eventType == MONSTERS_EVENT_APPEAR) {

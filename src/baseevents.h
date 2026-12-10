@@ -6,6 +6,10 @@
 
 class LuaScriptInterface;
 
+namespace tfs::lua {
+struct EventEntry;
+}
+
 class Event;
 using Event_ptr = std::unique_ptr<Event>;
 
@@ -33,6 +37,8 @@ protected:
 	virtual std::string_view getScriptEventName() const = 0;
 
 	int32_t scriptId = 0;
+	// keeps the script function while this event or a copy of it exists
+	std::shared_ptr<const tfs::lua::EventEntry> scriptEvent;
 	LuaScriptInterface* scriptInterface = nullptr;
 };
 
@@ -66,6 +72,7 @@ public:
 
 protected:
 	int32_t scriptId = 0;
+	std::shared_ptr<const tfs::lua::EventEntry> scriptEvent;
 	LuaScriptInterface* scriptInterface = nullptr;
 
 private:

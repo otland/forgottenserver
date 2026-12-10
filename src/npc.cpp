@@ -541,9 +541,7 @@ bool NpcScriptInterface::initState()
 
 	registerFunctions();
 
-	lua_newtable(L);
-	eventTableRef = luaL_ref(L, LUA_REGISTRYINDEX);
-	runningEventId = EVENT_ID_USER;
+	createEventTable();
 	return true;
 }
 

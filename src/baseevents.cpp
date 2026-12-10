@@ -135,6 +135,7 @@ bool Event::loadScript(const std::string& scriptFile)
 
 	scripted = true;
 	scriptId = id;
+	scriptEvent = scriptInterface->shareEvent(id);
 	return true;
 }
 
@@ -153,6 +154,7 @@ bool Event::loadCallback()
 
 	scripted = true;
 	scriptId = id;
+	scriptEvent = scriptInterface->shareEvent(id);
 	return true;
 }
 
@@ -172,6 +174,7 @@ bool CallBack::loadCallBack(LuaScriptInterface* interface, const std::string& na
 	}
 
 	scriptId = id;
+	scriptEvent = scriptInterface->shareEvent(id);
 	loaded = true;
 	return true;
 }

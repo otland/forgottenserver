@@ -23,6 +23,12 @@ bool Scripts::loadScripts(std::string folderName, bool isLib, bool reload)
 		return false;
 	}
 
+	if (reload) {
+		// The registry keeps every combat the scripts created, with the functions of its callbacks. The scripts that
+		// still use a combat hold it themselves.
+		g_luaEnvironment.clearCombatObjects(&scriptInterface);
+	}
+
 	fs::recursive_directory_iterator endit;
 	std::vector<fs::path> v;
 	std::string disable = ("#");

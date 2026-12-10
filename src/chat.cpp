@@ -259,6 +259,24 @@ Chat::Chat() : scriptInterface("Chat Interface"), dummyPrivate(CHANNEL_PRIVATE, 
 	scriptInterface.initState();
 }
 
+void Chat::loadScript(ChatChannel& channel, const std::string& script)
+{
+	if (scriptInterface.loadFile("data/chatchannels/scripts/" + script) != 0) {
+		std::cout << "[Warning - Chat::load] Can not load script: " << script << std::endl;
+		return;
+	}
+
+	channel.onSpeakEvent = scriptInterface.getEvent("onSpeak");
+	channel.canJoinEvent = scriptInterface.getEvent("canJoin");
+	channel.onJoinEvent = scriptInterface.getEvent("onJoin");
+	channel.onLeaveEvent = scriptInterface.getEvent("onLeave");
+
+	// the events of the script loaded before are released here
+	channel.scriptEvents = {
+	    scriptInterface.shareEvent(channel.onSpeakEvent), scriptInterface.shareEvent(channel.canJoinEvent),
+	    scriptInterface.shareEvent(channel.onJoinEvent), scriptInterface.shareEvent(channel.onLeaveEvent)};
+}
+
 bool Chat::load()
 {
 	pugi::xml_document doc;
@@ -281,16 +299,7 @@ bool Chat::load()
 			channel.name = channelName;
 
 			if (scriptAttribute) {
-				if (scriptInterface.loadFile("data/chatchannels/scripts/" + std::string(scriptAttribute.as_string())) ==
-				    0) {
-					channel.onSpeakEvent = scriptInterface.getEvent("onSpeak");
-					channel.canJoinEvent = scriptInterface.getEvent("canJoin");
-					channel.onJoinEvent = scriptInterface.getEvent("onJoin");
-					channel.onLeaveEvent = scriptInterface.getEvent("onLeave");
-				} else {
-					std::cout << "[Warning - Chat::load] Can not load script: " << scriptAttribute.as_string()
-					          << std::endl;
-				}
+				loadScript(channel, scriptAttribute.as_string());
 			}
 
 			UsersMap tempUserMap = std::move(channel.users);
@@ -304,15 +313,7 @@ bool Chat::load()
 		channel.publicChannel = isPublic;
 
 		if (scriptAttribute) {
-			if (scriptInterface.loadFile("data/chatchannels/scripts/" + std::string(scriptAttribute.as_string())) ==
-			    0) {
-				channel.onSpeakEvent = scriptInterface.getEvent("onSpeak");
-				channel.canJoinEvent = scriptInterface.getEvent("canJoin");
-				channel.onJoinEvent = scriptInterface.getEvent("onJoin");
-				channel.onLeaveEvent = scriptInterface.getEvent("onLeave");
-			} else {
-				std::cout << "[Warning - Chat::load] Can not load script: " << scriptAttribute.as_string() << std::endl;
-			}
+			loadScript(channel, scriptAttribute.as_string());
 		}
 
 		normalChannels[channel.id] = channel;

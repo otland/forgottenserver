@@ -54,6 +54,7 @@ private:
 	int32_t onJoinEvent = -1;
 	int32_t onLeaveEvent = -1;
 	int32_t onSpeakEvent = -1;
+	std::array<tfs::lua::SharedEvent, 4> scriptEvents;
 
 	bool publicChannel = false;
 
@@ -117,6 +118,8 @@ public:
 	LuaScriptInterface* getScriptInterface() { return &scriptInterface; }
 
 private:
+	void loadScript(ChatChannel& channel, const std::string& script);
+
 	std::map<uint16_t, ChatChannel> normalChannels;
 	std::map<uint16_t, PrivateChatChannel> privateChannels;
 	std::map<Party*, ChatChannel> partyChannels;
