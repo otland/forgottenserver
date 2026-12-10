@@ -1,5 +1,6 @@
 #include "session.h"
 
+#include "forwarded.h"
 #include "router.h"
 
 #include <boost/asio/dispatch.hpp>
@@ -7,6 +8,7 @@
 #include <boost/beast/http/read.hpp>
 #include <boost/beast/http/write.hpp>
 #include <fmt/core.h>
+#include <optional>
 
 namespace asio = boost::asio;
 namespace beast = boost::beast;
@@ -188,7 +190,7 @@ void Session::on_read(beast::error_code ec, size_t /*bytes_transferred*/)
 		return;
 	};
 
-	write(handle_request(std::move(req), ip, proxied));
+	write(handle_request(std::move(req), client_ip(), proxied));
 }
 
 void Session::on_write(beast::error_code ec, size_t /*bytes_transferred*/, bool keep_alive)
@@ -206,6 +208,31 @@ void Session::on_write(beast::error_code ec, size_t /*bytes_transferred*/, bool 
 	}
 
 	read();
+}
+
+std::string Session::client_ip() const
+{
+	// A web server on the same host (e.g. nginx publishing the login service) can't send a PROXY protocol header but
+	// names the client in X-Forwarded-For. It is trusted like a PROXY header, only from a local peer, and a PROXY
+	// header takes precedence. It does not mark the request as proxied: the game connection doesn't go through it.
+	if (proxied || !proxy_protocol::isTrustedPeer(peer)) {
+		return ip;
+	}
+
+	// Several X-Forwarded-For fields form one list, so the rightmost entry is in the last of them
+	std::optional<std::string_view> forwardedFor;
+	auto [first, last] = req.equal_range("X-Forwarded-For");
+	for (auto it = first; it != last; ++it) {
+		forwardedFor = it->value();
+	}
+	if (!forwardedFor) {
+		return ip;
+	}
+
+	if (auto address = parseForwardedFor(*forwardedFor)) {
+		return proxy_protocol::normalizeAddress(*address, peer).to_string();
+	}
+	return ip;
 }
 
 std::shared_ptr<Session> make_session(asio::ip::tcp::socket&& socket)

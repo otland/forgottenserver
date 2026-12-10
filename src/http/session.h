@@ -32,6 +32,9 @@ private:
 	void on_read_proxy_address(boost::beast::error_code ec, size_t bytes_transferred);
 	void apply_proxy_header();
 
+	// The client address the current request is handled for
+	std::string client_ip() const;
+
 	boost::beast::tcp_stream stream;
 	boost::beast::flat_buffer buffer;
 	boost::beast::http::request<boost::beast::http::string_body> req;
