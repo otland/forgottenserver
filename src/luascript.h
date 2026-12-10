@@ -654,6 +654,8 @@ private:
 
 	static int luaPlayerGetSkullTime(lua_State* L);
 	static int luaPlayerSetSkullTime(lua_State* L);
+	static int luaPlayerGetRevengeKills(lua_State* L);
+	static int luaPlayerSetRevengeKills(lua_State* L);
 	static int luaPlayerGetDeathPenalty(lua_State* L);
 
 	static int luaPlayerGetExperience(lua_State* L);

@@ -2397,8 +2397,6 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::RATE_MAGIC);
 	registerEnumIn(L, "configKeys", ConfigManager::RATE_SPAWN);
 	registerEnumIn(L, "configKeys", ConfigManager::HOUSE_PRICE);
-	registerEnumIn(L, "configKeys", ConfigManager::KILLS_TO_RED);
-	registerEnumIn(L, "configKeys", ConfigManager::KILLS_TO_BLACK);
 	registerEnumIn(L, "configKeys", ConfigManager::MAX_MESSAGEBUFFER);
 	registerEnumIn(L, "configKeys", ConfigManager::ACTIONS_DELAY_INTERVAL);
 	registerEnumIn(L, "configKeys", ConfigManager::EX_ACTIONS_DELAY_INTERVAL);
@@ -2407,7 +2405,6 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::DEATH_LOSE_PERCENT);
 	registerEnumIn(L, "configKeys", ConfigManager::ADVENTURERS_BLESSING_LEVEL);
 	registerEnumIn(L, "configKeys", ConfigManager::STATUSQUERY_TIMEOUT);
-	registerEnumIn(L, "configKeys", ConfigManager::FRAG_TIME);
 	registerEnumIn(L, "configKeys", ConfigManager::WHITE_SKULL_TIME);
 	registerEnumIn(L, "configKeys", ConfigManager::GAME_PORT);
 	registerEnumIn(L, "configKeys", ConfigManager::STATUS_PORT);
@@ -2836,6 +2833,8 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getSkullTime", LuaScriptInterface::luaPlayerGetSkullTime);
 	registerMethod(L, "Player", "setSkullTime", LuaScriptInterface::luaPlayerSetSkullTime);
+	registerMethod(L, "Player", "getRevengeKills", LuaScriptInterface::luaPlayerGetRevengeKills);
+	registerMethod(L, "Player", "setRevengeKills", LuaScriptInterface::luaPlayerSetRevengeKills);
 	registerMethod(L, "Player", "getDeathPenalty", LuaScriptInterface::luaPlayerGetDeathPenalty);
 
 	registerMethod(L, "Player", "getExperience", LuaScriptInterface::luaPlayerGetExperience);
@@ -9341,6 +9340,38 @@ int LuaScriptInterface::luaPlayerSetSkullTime(lua_State* L)
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetRevengeKills(lua_State* L)
+{
+	// player:getRevengeKills(killerGuid)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		lua_pushinteger(L, player->getRevengeKills(tfs::lua::getNumber<uint32_t>(L, 2)));
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetRevengeKills(lua_State* L)
+{
+	// player:setRevengeKills(killerGuid, kills)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	uint32_t guid = tfs::lua::getNumber<uint32_t>(L, 2);
+	player->setRevengeKills(guid, tfs::lua::getNumber<uint16_t>(L, 3));
+
+	// the killer looks different to the player now
+	if (Player* killer = g_game.getPlayerByGUID(guid)) {
+		player->sendCreatureSkull(killer);
+	}
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 

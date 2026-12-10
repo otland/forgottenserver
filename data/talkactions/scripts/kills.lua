@@ -1,46 +1,25 @@
+local periods = {"day", "week", "month"}
+
 function onSay(player, words, param)
-	local fragTime = configManager.getNumber(configKeys.FRAG_TIME)
-	if fragTime <= 0 then
-		player:sendTextMessage(MESSAGE_INFO_DESCR, "You do not have any unjustified kill.")
-		return false
+	local rule = player:getNextSkullRule()
+	local kills = player:getUnjustifiedKills(rule)
+	local skullName = rule.skull == SKULL_BLACK and "black" or "red"
+
+	local lines = {}
+	for index, limit in ipairs(rule.limits) do
+		lines[#lines + 1] = string.format("Last %s: %d unjustified kill%s, %d more for a %s skull.",
+			periods[index] or (limit.time .. " seconds"), kills[index], kills[index] ~= 1 and "s" or "",
+			math.max(0, limit.kills - kills[index]), skullName)
 	end
 
-	local skullTime = player:getSkullTime()
-	if skullTime <= 0 then
-		player:sendTextMessage(MESSAGE_INFO_DESCR, "You do not have any unjustified kill.")
-		return false
+	local skull = player:getSkull()
+	if skull == SKULL_RED or skull == SKULL_BLACK then
+		local hours = math.ceil(player:getSkullTime() / 3600)
+		lines[#lines + 1] = string.format("Your %s skull ends in %d hour%s.", skull == SKULL_BLACK and "black" or "red",
+			hours, hours ~= 1 and "s" or "")
 	end
 
-	local kills = math.ceil(skullTime / fragTime)
-	local remainingSeconds = math.floor(skullTime % fragTime)
-
-	local hours = math.floor(remainingSeconds / 3600)
-	local minutes = math.floor((remainingSeconds % 3600) / 60)
-	local seconds = remainingSeconds % 60
-
-	local message = "You have " .. kills .. " unjustified kill" .. (kills > 1 and "s" or "") .. ". The amount of unjustified kills will decrease after: "
-	if hours ~= 0 then
-		if hours == 1 then
-			message = message .. hours .. " hour, "
-		else
-			message = message .. hours .. " hours, "
-		end
-	end
-
-	if hours ~= 0 or minutes ~= 0 then
-		if minutes == 1 then
-			message = message .. minutes .. " minute and "
-		else
-			message = message .. minutes .. " minutes and "
-		end
-	end
-
-	if seconds == 1 then
-		message = message .. seconds .. " second."
-	else
-		message = message .. seconds .. " seconds."
-	end
-
-	player:sendTextMessage(MESSAGE_INFO_DESCR, message)
+	player:sendTextMessage(MESSAGE_INFO_DESCR, table.concat(lines, "\n"))
+	player:sendUnjustifiedPoints()
 	return false
 end

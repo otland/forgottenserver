@@ -57,6 +57,7 @@ struct PlayerHandlers
 	int32_t onPodiumEdit = -1;
 	int32_t onGainExperience = -1;
 	int32_t onLoseExperience = -1;
+	int32_t onKillPlayer = -1;
 	int32_t onGainSkillTries = -1;
 	int32_t onWrapItem = -1;
 	int32_t onInventoryUpdate = -1;
@@ -179,6 +180,8 @@ bool load_from_xml()
 				playerHandlers.onGainExperience = event;
 			} else if (methodName == "onLoseExperience") {
 				playerHandlers.onLoseExperience = event;
+			} else if (methodName == "onKillPlayer") {
+				playerHandlers.onKillPlayer = event;
 			} else if (methodName == "onGainSkillTries") {
 				playerHandlers.onGainSkillTries = event;
 			} else if (methodName == "onWrapItem") {
@@ -1289,6 +1292,35 @@ void onLoseExperience(Player* player, uint64_t& exp)
 	}
 
 	tfs::lua::resetScriptEnv();
+}
+
+void onKillPlayer(Player* player, Player* target, bool unjustified)
+{
+	// Player:onKillPlayer(target, unjustified)
+	if (playerHandlers.onKillPlayer == -1) {
+		return;
+	}
+
+	if (!tfs::lua::reserveScriptEnv()) {
+		std::cout << "[Error - tfs::events::player::onKillPlayer] Call stack overflow" << std::endl;
+		return;
+	}
+
+	ScriptEnvironment* env = tfs::lua::getScriptEnv();
+	env->setScriptId(playerHandlers.onKillPlayer, &scriptInterface);
+
+	lua_State* L = scriptInterface.getLuaState();
+	scriptInterface.pushFunction(playerHandlers.onKillPlayer);
+
+	tfs::lua::pushUserdata(L, player);
+	tfs::lua::setMetatable(L, -1, "Player");
+
+	tfs::lua::pushUserdata(L, target);
+	tfs::lua::setMetatable(L, -1, "Player");
+
+	tfs::lua::pushBoolean(L, unjustified);
+
+	scriptInterface.callVoidFunction(3);
 }
 
 void onGainSkillTries(Player* player, skills_t skill, uint64_t& tries)

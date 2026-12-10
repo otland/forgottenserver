@@ -3817,7 +3817,8 @@ void Player::onAttackedCreature(Creature* target, bool addFightTicks /* = true *
 			if (!Combat::isInPvpZone(this, targetPlayer) && !isInWar(targetPlayer)) {
 				addAttacked(targetPlayer);
 
-				if (targetPlayer->getSkull() == SKULL_NONE && getSkull() == SKULL_NONE) {
+				if (targetPlayer->getSkull() == SKULL_NONE && getSkull() == SKULL_NONE &&
+				    !canTakeRevenge(targetPlayer)) {
 					setSkull(SKULL_WHITE);
 				}
 
@@ -3904,7 +3905,7 @@ bool Player::onKilledCreature(Creature* target, bool lastHit /* = true*/)
 	} else if (!hasFlag(PlayerFlag_NotGainInFight) && !isPartner(targetPlayer)) {
 		if (!Combat::isInPvpZone(this, targetPlayer) && hasAttacked(targetPlayer) && !targetPlayer->hasAttacked(this) &&
 		    !isGuildMate(targetPlayer) && targetPlayer != this) {
-			if (targetPlayer->getSkull() == SKULL_NONE && !isInWar(targetPlayer)) {
+			if (targetPlayer->getSkull() == SKULL_NONE && !isInWar(targetPlayer) && !canTakeRevenge(targetPlayer)) {
 				unjustified = true;
 				addUnjustifiedDead(targetPlayer);
 			}
@@ -3915,6 +3916,12 @@ bool Player::onKilledCreature(Creature* target, bool lastHit /* = true*/)
 				                                            getNumber(ConfigManager::WHITE_SKULL_TIME) * 1000, 0);
 				addCondition(std::move(condition));
 			}
+		}
+
+		if (targetPlayer != this) {
+			// the scripts count the kill against the player, or as revenge
+			tfs::events::player::onKillPlayer(this, targetPlayer,
+			                                  unjustified && g_game.getWorldType() != WORLD_TYPE_PVP_ENFORCED);
 		}
 	}
 
@@ -4141,12 +4148,21 @@ Skulls_t Player::getSkullClient(const Creature* creature) const
 	}
 
 	const Player* player = creature->getPlayer();
-	if (!player || player->getSkull() != SKULL_NONE) {
+	if (!player || player->getSkull() == SKULL_RED || player->getSkull() == SKULL_BLACK) {
 		return Creature::getSkullClient(creature);
 	}
 
-	if (player->hasAttacked(this)) {
+	if (player->getSkull() == SKULL_NONE && player->hasAttacked(this)) {
 		return SKULL_YELLOW;
+	}
+
+	// someone who killed this player unjustified, which it can take revenge for
+	if (canTakeRevenge(player)) {
+		return SKULL_ORANGE;
+	}
+
+	if (player->getSkull() != SKULL_NONE) {
+		return Creature::getSkullClient(creature);
 	}
 
 	if (party && party == player->party) {
@@ -4162,6 +4178,26 @@ bool Player::hasAttacked(const Player* attacked) const
 	}
 
 	return attackedSet.find(attacked->guid) != attackedSet.end();
+}
+
+uint16_t Player::getRevengeKills(uint32_t guid) const
+{
+	auto it = revengeKills.find(guid);
+	return it != revengeKills.end() ? it->second : 0;
+}
+
+void Player::setRevengeKills(uint32_t guid, uint16_t kills)
+{
+	if (kills == 0) {
+		revengeKills.erase(guid);
+	} else {
+		revengeKills[guid] = kills;
+	}
+}
+
+bool Player::canTakeRevenge(const Player* killer) const
+{
+	return killer && killer != this && getRevengeKills(killer->getGUID()) != 0;
 }
 
 void Player::addAttacked(const Player* attacked)
@@ -4193,21 +4229,8 @@ void Player::addUnjustifiedDead(const Player* attacked)
 		return;
 	}
 
+	// the scripts count the kill and give the red or black skull, see Player:onKillPlayer
 	sendTextMessage(MESSAGE_EVENT_ADVANCE, "Warning! The murder of " + attacked->getName() + " was not justified.");
-
-	skullTicks += getNumber(ConfigManager::FRAG_TIME);
-
-	if (getSkull() != SKULL_BLACK) {
-		if (getNumber(ConfigManager::KILLS_TO_BLACK) != 0 &&
-		    skullTicks > (getNumber(ConfigManager::KILLS_TO_BLACK) - 1) *
-		                     static_cast<int64_t>(getNumber(ConfigManager::FRAG_TIME))) {
-			setSkull(SKULL_BLACK);
-		} else if (getSkull() != SKULL_RED && getNumber(ConfigManager::KILLS_TO_RED) != 0 &&
-		           skullTicks > (getNumber(ConfigManager::KILLS_TO_RED) - 1) *
-		                            static_cast<int64_t>(getNumber(ConfigManager::FRAG_TIME))) {
-			setSkull(SKULL_RED);
-		}
-	}
 }
 
 void Player::checkSkullTicks(int64_t ticks)
