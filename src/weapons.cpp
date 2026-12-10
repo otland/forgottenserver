@@ -47,6 +47,15 @@ void Weapons::clear(bool fromLua)
 
 LuaScriptInterface& Weapons::getScriptInterface() { return scriptInterface; }
 
+void Weapons::restoreItemTypes()
+{
+	for (const auto& [id, weapon] : weapons) {
+		if (weapon->fromLua) {
+			weapon->restoreItemType();
+		}
+	}
+}
+
 void Weapons::loadDefaults()
 {
 	for (size_t i = 100, size = Item::items.size(); i < size; ++i) {
@@ -126,6 +135,21 @@ int32_t Weapons::getMaxWeaponDamage(uint32_t level, int32_t attackSkill, int32_t
 {
 	return static_cast<int32_t>(
 	    std::round((level / 5) + (((((attackSkill / 4.) + 1) * (attackValue / 3.)) * 1.03) / attackFactor)));
+}
+
+void Weapon::changeItemType(std::function<void(ItemType&)> change)
+{
+	change(Item::items.getItemType(id));
+	itemTypeChanges.push_back(std::move(change));
+}
+
+void Weapon::restoreItemType()
+{
+	ItemType& it = Item::items.getItemType(id);
+	for (const auto& change : itemTypeChanges) {
+		change(it);
+	}
+	configureWeapon(it);
 }
 
 bool Weapon::configureEvent(const pugi::xml_node& node)

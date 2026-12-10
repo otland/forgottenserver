@@ -324,6 +324,7 @@ bool Items::reload()
 
 	g_moveEvents->reload();
 	g_weapons->reload();
+	g_weapons->restoreItemTypes();
 	g_weapons->loadDefaults();
 	return true;
 }

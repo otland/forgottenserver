@@ -18285,18 +18285,19 @@ int LuaScriptInterface::luaWeaponRegister(lua_State* L)
 			weapon = tfs::lua::getUserdata<WeaponMelee>(L, 1);
 		}
 
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.weaponType = weapon->weaponType;
+		weapon->changeItemType([weaponType = weapon->weaponType, wieldInfo = weapon->getWieldInfo(),
+		                        vocationString = weapon->getVocationString(), level = weapon->getReqLevel(),
+		                        magLevel = weapon->getReqMagLv()](ItemType& it) {
+			it.weaponType = weaponType;
+			if (wieldInfo != 0) {
+				it.wieldInfo = wieldInfo;
+				it.vocationString = vocationString;
+				it.minReqLevel = level;
+				it.minReqMagicLevel = magLevel;
+			}
+		});
 
-		if (weapon->getWieldInfo() != 0) {
-			it.wieldInfo = weapon->getWieldInfo();
-			it.vocationString = weapon->getVocationString();
-			it.minReqLevel = weapon->getReqLevel();
-			it.minReqMagicLevel = weapon->getReqMagLv();
-		}
-
-		weapon->configureWeapon(it);
+		weapon->configureWeapon(Item::items.getItemType(weapon->getID()));
 		tfs::lua::pushBoolean(L, g_weapons->registerLuaEvent(weapon));
 		*weaponPtr = nullptr; // Remove luascript reference
 	} else {
@@ -18558,9 +18559,7 @@ int LuaScriptInterface::luaWeaponAttack(lua_State* L)
 	// weapon:attack(atk)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.attack = tfs::lua::getNumber<int32_t>(L, 2);
+		weapon->changeItemType([attack = tfs::lua::getNumber<int32_t>(L, 2)](ItemType& it) { it.attack = attack; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18573,12 +18572,14 @@ int LuaScriptInterface::luaWeaponDefense(lua_State* L)
 	// weapon:defense(defense[, extraDefense])
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.defense = tfs::lua::getNumber<int32_t>(L, 2);
-		if (lua_gettop(L) > 2) {
-			it.extraDefense = tfs::lua::getNumber<int32_t>(L, 3);
-		}
+		weapon->changeItemType([defense = tfs::lua::getNumber<int32_t>(L, 2),
+		                        extraDefense = lua_gettop(L) > 2 ? std::optional{tfs::lua::getNumber<int32_t>(L, 3)}
+		                                                         : std::nullopt](ItemType& it) {
+			it.defense = defense;
+			if (extraDefense) {
+				it.extraDefense = *extraDefense;
+			}
+		});
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18591,9 +18592,7 @@ int LuaScriptInterface::luaWeaponRange(lua_State* L)
 	// weapon:range(range)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.shootRange = tfs::lua::getNumber<uint8_t>(L, 2);
+		weapon->changeItemType([range = tfs::lua::getNumber<uint8_t>(L, 2)](ItemType& it) { it.shootRange = range; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18606,12 +18605,11 @@ int LuaScriptInterface::luaWeaponCharges(lua_State* L)
 	// weapon:charges(charges[, showCharges = true])
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		bool showCharges = tfs::lua::getBoolean(L, 3, true);
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-
-		it.charges = tfs::lua::getNumber<uint32_t>(L, 2);
-		it.showCharges = showCharges;
+		weapon->changeItemType([charges = tfs::lua::getNumber<uint32_t>(L, 2),
+		                        showCharges = tfs::lua::getBoolean(L, 3, true)](ItemType& it) {
+			it.charges = charges;
+			it.showCharges = showCharges;
+		});
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18624,18 +18622,23 @@ int LuaScriptInterface::luaWeaponDuration(lua_State* L)
 	// weapon:duration(duration[, showDuration = true])
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		bool showDuration = tfs::lua::getBoolean(L, 3, true);
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-
+		std::optional<uint32_t> max;
+		uint32_t min;
 		if (lua_istable(L, 2)) {
-			it.decayTimeMin = tfs::lua::getField<uint32_t>(L, 2, "min");
-			it.decayTimeMax = tfs::lua::getField<uint32_t>(L, 2, "max");
+			min = tfs::lua::getField<uint32_t>(L, 2, "min");
+			max = tfs::lua::getField<uint32_t>(L, 2, "max");
+			lua_pop(L, 2);
 		} else {
-			it.decayTimeMin = tfs::lua::getNumber<uint32_t>(L, 2);
+			min = tfs::lua::getNumber<uint32_t>(L, 2);
 		}
 
-		it.showDuration = showDuration;
+		weapon->changeItemType([min, max, showDuration = tfs::lua::getBoolean(L, 3, true)](ItemType& it) {
+			it.decayTimeMin = min;
+			if (max) {
+				it.decayTimeMax = *max;
+			}
+			it.showDuration = showDuration;
+		});
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18648,11 +18651,8 @@ int LuaScriptInterface::luaWeaponDecayTo(lua_State* L)
 	// weapon:decayTo([itemid = 0])
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t itemid = tfs::lua::getNumber<uint16_t>(L, 2, 0);
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-
-		it.decayTo = itemid;
+		weapon->changeItemType(
+		    [decayTo = tfs::lua::getNumber<uint16_t>(L, 2, 0)](ItemType& it) { it.decayTo = decayTo; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18665,9 +18665,8 @@ int LuaScriptInterface::luaWeaponTransformEquipTo(lua_State* L)
 	// weapon:transformEquipTo(itemid)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.transformEquipTo = tfs::lua::getNumber<uint16_t>(L, 2);
+		weapon->changeItemType(
+		    [transformTo = tfs::lua::getNumber<uint16_t>(L, 2)](ItemType& it) { it.transformEquipTo = transformTo; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18680,9 +18679,8 @@ int LuaScriptInterface::luaWeaponTransformDeEquipTo(lua_State* L)
 	// weapon:transformDeEquipTo(itemid)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.transformDeEquipTo = tfs::lua::getNumber<uint16_t>(L, 2);
+		weapon->changeItemType(
+		    [transformTo = tfs::lua::getNumber<uint16_t>(L, 2)](ItemType& it) { it.transformDeEquipTo = transformTo; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18695,9 +18693,8 @@ int LuaScriptInterface::luaWeaponShootType(lua_State* L)
 	// weapon:shootType(type)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.shootType = tfs::lua::getNumber<ShootType_t>(L, 2);
+		weapon->changeItemType(
+		    [shootType = tfs::lua::getNumber<ShootType_t>(L, 2)](ItemType& it) { it.shootType = shootType; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18710,15 +18707,8 @@ int LuaScriptInterface::luaWeaponSlotType(lua_State* L)
 	// weapon:slotType(slot)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		std::string slot = tfs::lua::getString(L, 2);
-
-		if (slot == "two-handed") {
-			it.slotPosition |= SLOTP_TWO_HAND;
-		} else {
-			it.slotPosition |= SLOTP_HAND;
-		}
+		uint32_t slot = tfs::lua::getString(L, 2) == "two-handed" ? SLOTP_TWO_HAND : SLOTP_HAND;
+		weapon->changeItemType([slot](ItemType& it) { it.slotPosition |= slot; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18731,19 +18721,18 @@ int LuaScriptInterface::luaWeaponAmmoType(lua_State* L)
 	// weapon:ammoType(type)
 	WeaponDistance* weapon = tfs::lua::getUserdata<WeaponDistance>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
 		std::string type = tfs::lua::getString(L, 2);
-
+		Ammo_t ammoType;
 		if (type == "arrow") {
-			it.ammoType = AMMO_ARROW;
+			ammoType = AMMO_ARROW;
 		} else if (type == "bolt") {
-			it.ammoType = AMMO_BOLT;
+			ammoType = AMMO_BOLT;
 		} else {
 			std::cout << "[Warning - weapon:ammoType] Type \"" << type << "\" does not exist.\n";
 			lua_pushnil(L);
 			return 1;
 		}
+		weapon->changeItemType([ammoType](ItemType& it) { it.ammoType = ammoType; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18756,9 +18745,8 @@ int LuaScriptInterface::luaWeaponHitChance(lua_State* L)
 	// weapon:hitChance(chance)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.hitChance = tfs::lua::getNumber<int8_t>(L, 2);
+		weapon->changeItemType(
+		    [hitChance = tfs::lua::getNumber<int8_t>(L, 2)](ItemType& it) { it.hitChance = hitChance; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18771,9 +18759,8 @@ int LuaScriptInterface::luaWeaponMaxHitChance(lua_State* L)
 	// weapon:maxHitChance(max)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.maxHitChance = tfs::lua::getNumber<int32_t>(L, 2);
+		weapon->changeItemType(
+		    [maxHitChance = tfs::lua::getNumber<int32_t>(L, 2)](ItemType& it) { it.maxHitChance = maxHitChance; });
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
@@ -18786,31 +18773,36 @@ int LuaScriptInterface::luaWeaponExtraElement(lua_State* L)
 	// weapon:extraElement(atk, combatType)
 	Weapon* weapon = tfs::lua::getUserdata<Weapon>(L, 1);
 	if (weapon) {
-		uint16_t id = weapon->getID();
-		ItemType& it = Item::items.getItemType(id);
-		it.abilities.get()->elementDamage = tfs::lua::getNumber<uint16_t>(L, 2);
-
+		std::optional<CombatType_t> elementType;
 		if (!tfs::lua::getNumber<CombatType_t>(L, 3)) {
 			std::string element = tfs::lua::getString(L, 3);
 			std::string tmpStrValue = boost::algorithm::to_lower_copy(element);
 			if (tmpStrValue == "earth") {
-				it.abilities.get()->elementType = COMBAT_EARTHDAMAGE;
+				elementType = COMBAT_EARTHDAMAGE;
 			} else if (tmpStrValue == "ice") {
-				it.abilities.get()->elementType = COMBAT_ICEDAMAGE;
+				elementType = COMBAT_ICEDAMAGE;
 			} else if (tmpStrValue == "energy") {
-				it.abilities.get()->elementType = COMBAT_ENERGYDAMAGE;
+				elementType = COMBAT_ENERGYDAMAGE;
 			} else if (tmpStrValue == "fire") {
-				it.abilities.get()->elementType = COMBAT_FIREDAMAGE;
+				elementType = COMBAT_FIREDAMAGE;
 			} else if (tmpStrValue == "death") {
-				it.abilities.get()->elementType = COMBAT_DEATHDAMAGE;
+				elementType = COMBAT_DEATHDAMAGE;
 			} else if (tmpStrValue == "holy") {
-				it.abilities.get()->elementType = COMBAT_HOLYDAMAGE;
+				elementType = COMBAT_HOLYDAMAGE;
 			} else {
 				std::cout << "[Warning - weapon:extraElement] Type \"" << element << "\" does not exist.\n";
 			}
 		} else {
-			it.abilities.get()->elementType = tfs::lua::getNumber<CombatType_t>(L, 3);
+			elementType = tfs::lua::getNumber<CombatType_t>(L, 3);
 		}
+
+		weapon->changeItemType([elementDamage = tfs::lua::getNumber<uint16_t>(L, 2), elementType](ItemType& it) {
+			Abilities& abilities = it.getAbilities();
+			abilities.elementDamage = elementDamage;
+			if (elementType) {
+				abilities.elementType = *elementType;
+			}
+		});
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);

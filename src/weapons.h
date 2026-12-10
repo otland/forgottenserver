@@ -35,6 +35,9 @@ public:
 	bool registerLuaEvent(Weapon* event);
 	void clear(bool fromLua) override final;
 
+	// makes the changes of the scripts to the item types of their weapons again, after the items were reloaded
+	void restoreItemTypes();
+
 private:
 	LuaScriptInterface& getScriptInterface() override;
 	std::string_view getScriptBaseName() const override { return "weapons"; }
@@ -68,6 +71,10 @@ public:
 
 	uint16_t getID() const { return id; }
 	void setID(uint16_t newId) { id = newId; }
+
+	// changes the item type of the weapon, now and whenever the items are reloaded
+	void changeItemType(std::function<void(ItemType&)> change);
+	void restoreItemType();
 
 	uint32_t getReqLevel() const { return level; }
 	void setRequiredLevel(uint32_t reqlvl) { level = reqlvl; }
@@ -138,6 +145,8 @@ private:
 
 	uint32_t getManaCost(const Player* player) const;
 	int32_t getHealthCost(const Player* player) const;
+
+	std::vector<std::function<void(ItemType&)>> itemTypeChanges;
 
 	uint32_t level = 0;
 	uint32_t magLevel = 0;
