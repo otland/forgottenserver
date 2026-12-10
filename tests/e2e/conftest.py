@@ -8,9 +8,10 @@ import time
 import pytest
 
 from harness.client import Client
-from harness.server import Server, quote
+from harness.server import Server, exited, quote
 
 OUT = os.environ.get("E2E_OUT", "/out")
+CTL = os.environ.get("E2E_CTL", "/ctl")
 numbers = itertools.count(1)
 
 
@@ -50,7 +51,7 @@ class Character:
 
 @pytest.fixture(scope="session")
 def server():
-    server = Server(os.environ.get("E2E_CTL", "/ctl"))
+    server = Server(CTL)
     server.lua("return true", timeout=30)
     return server
 
@@ -71,6 +72,24 @@ def problems(path, offset):
         lines = ["".join(groups) for groups in found]
         return lines or (["Lua Script Error, see server.log"] if "Lua Script Error" in text else [])
     return [line for line in re.findall(r"\[error\] (.*)", text) if not KNOWN_CLIENT_ERRORS.search(line.strip())]
+
+
+def server_log_tail(lines=20):
+    try:
+        with open(os.path.join(OUT, "server.log"), errors="replace") as file:
+            return "".join(file.readlines()[-lines:])
+    except FileNotFoundError:
+        return ""
+
+
+@pytest.fixture(autouse=True)
+def server_alive():
+    """Stops the run once the server has ended: every later test would only wait for it."""
+    code = exited(CTL)
+    if code is not None:
+        time.sleep(0.5)  # the end of the log comes through docker
+        pytest.exit("the server ended with exit code %d, the last lines of server.log:\n%s"
+                    % (code, server_log_tail()), returncode=1)
 
 
 @pytest.fixture(autouse=True)

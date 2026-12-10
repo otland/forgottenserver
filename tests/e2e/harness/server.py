@@ -8,6 +8,19 @@ class ServerError(AssertionError):
     pass
 
 
+class ServerDied(ServerError):
+    pass
+
+
+def exited(directory):
+    """The exit code of the server if it ended, from server/start.sh, or None."""
+    try:
+        with open(os.path.join(directory, "exited")) as file:
+            return int(file.read().strip() or -1)
+    except FileNotFoundError:
+        return None
+
+
 def quote(value):
     """A Python value as Lua source."""
     if value is None:
@@ -37,6 +50,9 @@ class Server:
         os.rename(path + ".tmp-lua", path + ".lua")
         deadline = time.time() + timeout
         while not os.path.exists(path + ".json"):
+            code = exited(self.directory)
+            if code is not None:
+                raise ServerDied("the server ended with exit code %d, see server.log" % code)
             if time.time() > deadline:
                 raise ServerError("no answer from the server to: " + source)
             time.sleep(0.01)
