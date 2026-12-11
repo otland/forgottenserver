@@ -2422,6 +2422,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::MONSTER_OVERSPAWN);
 	registerEnumIn(L, "configKeys", ConfigManager::ALLOW_ADDING_ITEMS_TO_CORPSES);
 	registerEnumIn(L, "configKeys", ConfigManager::HOUSE_PRICE_AS_RENT);
+	registerEnumIn(L, "configKeys", ConfigManager::EXIVA_RESTRICTIONS);
 
 	registerEnumIn(L, "configKeys", ConfigManager::QUEST_TRACKER_FREE_LIMIT);
 	registerEnumIn(L, "configKeys", ConfigManager::QUEST_TRACKER_PREMIUM_LIMIT);
