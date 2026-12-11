@@ -231,6 +231,7 @@ ModalWindow = {}
 ---@field setCustomAttribute fun(self: Item, key: string, value: any)
 ---@field removeCustomAttribute fun(self: Item, key: string)
 ---@field moveTo fun(self: Item, destination: Position|Thing)
+---@field refresh fun(self: Item): boolean
 ---@field transform fun(self: Item, newItem: number|string, count?: number)
 ---@field decay fun(self: Item)
 ---@field getSpecialDescription fun(self: Item): string
@@ -475,6 +476,8 @@ Creature = {}
 ---@field getContainerId fun(self: Player, index: number): number
 ---@field getContainerById fun(self: Player, containerId: number): Container
 ---@field getContainerIndex fun(self: Player, containerId: number): number
+---@field openContainer fun(self: Player, container: Container): boolean
+---@field canOpenCorpse fun(self: Player, ownerId: number): boolean
 ---@field getInstantSpells fun(self: Player): table
 ---@field getRuneSpells fun(self: Player): Spell[]
 ---@field canCast fun(self: Player, spellId: number): boolean

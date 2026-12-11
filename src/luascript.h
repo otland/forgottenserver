@@ -490,6 +490,7 @@ private:
 	static int luaItemRemoveCustomAttribute(lua_State* L);
 
 	static int luaItemMoveTo(lua_State* L);
+	static int luaItemRefresh(lua_State* L);
 	static int luaItemTransform(lua_State* L);
 	static int luaItemDecay(lua_State* L);
 
@@ -805,6 +806,8 @@ private:
 	static int luaPlayerGetContainerId(lua_State* L);
 	static int luaPlayerGetContainerById(lua_State* L);
 	static int luaPlayerGetContainerIndex(lua_State* L);
+	static int luaPlayerOpenContainer(lua_State* L);
+	static int luaPlayerCanOpenCorpse(lua_State* L);
 
 	static int luaPlayerGetRuneSpells(lua_State* L);
 	static int luaPlayerGetInstantSpells(lua_State* L);

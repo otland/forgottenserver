@@ -2664,6 +2664,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Item", "removeCustomAttribute", LuaScriptInterface::luaItemRemoveCustomAttribute);
 
 	registerMethod(L, "Item", "moveTo", LuaScriptInterface::luaItemMoveTo);
+	registerMethod(L, "Item", "refresh", LuaScriptInterface::luaItemRefresh);
 	registerMethod(L, "Item", "transform", LuaScriptInterface::luaItemTransform);
 	registerMethod(L, "Item", "decay", LuaScriptInterface::luaItemDecay);
 
@@ -2983,6 +2984,8 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "getContainerId", LuaScriptInterface::luaPlayerGetContainerId);
 	registerMethod(L, "Player", "getContainerById", LuaScriptInterface::luaPlayerGetContainerById);
 	registerMethod(L, "Player", "getContainerIndex", LuaScriptInterface::luaPlayerGetContainerIndex);
+	registerMethod(L, "Player", "openContainer", LuaScriptInterface::luaPlayerOpenContainer);
+	registerMethod(L, "Player", "canOpenCorpse", LuaScriptInterface::luaPlayerCanOpenCorpse);
 
 	registerMethod(L, "Player", "getRuneSpells", LuaScriptInterface::luaPlayerGetRuneSpells);
 	registerMethod(L, "Player", "getInstantSpells", LuaScriptInterface::luaPlayerGetInstantSpells);
@@ -7282,6 +7285,22 @@ int LuaScriptInterface::luaItemRemoveCustomAttribute(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaItemRefresh(lua_State* L)
+{
+	// item:refresh()
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (!item) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (Thing* parent = item->getParent()) {
+		parent->updateThing(item, item->getID(), item->getSubType());
+	}
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
 int LuaScriptInterface::luaItemMoveTo(lua_State* L)
 {
 	// item:moveTo(position or thing[, flags])
@@ -11316,6 +11335,39 @@ int LuaScriptInterface::luaPlayerGetContainerIndex(lua_State* L)
 	Player* player = tfs::lua::getUserdata<Player>(L, 1);
 	if (player) {
 		tfs::lua::pushNumber(L, player->getContainerIndex(tfs::lua::getNumber<uint8_t>(L, 2)));
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerOpenContainer(lua_State* L)
+{
+	// player:openContainer(container)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	Container* container = tfs::lua::getUserdata<Container>(L, 2);
+	if (!player || !container) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (player->getContainerID(container) == -1) {
+		uint8_t cid = 0;
+		while (cid < 0xF && player->getContainerByID(cid)) {
+			++cid;
+		}
+		player->addContainer(cid, container);
+		player->onSendContainer(container);
+	}
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerCanOpenCorpse(lua_State* L)
+{
+	// player:canOpenCorpse(ownerId)
+	if (const Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
+		tfs::lua::pushBoolean(L, player->canOpenCorpse(tfs::lua::getNumber<uint32_t>(L, 2)));
 	} else {
 		lua_pushnil(L);
 	}

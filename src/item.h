@@ -748,6 +748,8 @@ public:
 
 	// Returns the player that is holding this item in his inventory
 	const Player* getHoldingPlayer() const;
+	// quick loot categories assigned to this container by the player holding it
+	uint32_t getLootCategories() const;
 
 	WeaponType_t getWeaponType() const { return items[id].weaponType; }
 	Ammo_t getAmmoType() const { return items[id].ammoType; }

@@ -141,7 +141,14 @@ void NetworkMessage::addItem(const Item* item)
 	}
 
 	if (it.isContainer()) {
-		addByte(0x00); // assigned loot container icon
+		// assigned loot container icon
+		if (uint32_t lootCategories = item->getLootCategories()) {
+			addByte(0x01);
+			add<uint32_t>(lootCategories);
+		} else {
+			addByte(0x00);
+		}
+
 		// quiver ammo count
 		const Container* container = item->getContainer();
 		if (container && it.weaponType == WEAPON_QUIVER) {
