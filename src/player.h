@@ -551,6 +551,11 @@ public:
 
 	bool hasAttacked(const Player* attacked) const;
 	void addAttacked(const Player* attacked);
+	// unjustified kills of this player by another one that it can still take revenge for: killing that player is then
+	// justified and it is shown with an orange skull. The scripts keep this up to date.
+	uint16_t getRevengeKills(uint32_t guid) const;
+	void setRevengeKills(uint32_t guid, uint16_t kills);
+	bool canTakeRevenge(const Player* killer) const;
 	void removeAttacked(const Player* attacked);
 	void clearAttacked();
 	void addUnjustifiedDead(const Player* attacked);
@@ -1255,6 +1260,7 @@ private:
 	void internalAddThing(uint32_t index, Thing* thing) override;
 
 	std::unordered_set<uint32_t> attackedSet;
+	std::map<uint32_t, uint16_t> revengeKills;
 	std::unordered_set<uint32_t> VIPList;
 	std::unordered_set<uint8_t> VIPGroups;
 

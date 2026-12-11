@@ -80,6 +80,7 @@ void onPodiumRequest(Player* player, Item* item);
 void onPodiumEdit(Player* player, Item* item, const Outfit_t& outfit, bool podiumVisible, Direction direction);
 void onGainExperience(Player* player, Creature* source, uint64_t& exp, uint64_t rawExp, bool sendText);
 void onLoseExperience(Player* player, uint64_t& exp);
+void onKillPlayer(Player* player, Player* target, bool unjustified);
 void onGainSkillTries(Player* player, skills_t skill, uint64_t& tries);
 void onWrapItem(Player* player, Item* item);
 void onInventoryUpdate(Player* player, Item* item, slots_t slot, bool equip);

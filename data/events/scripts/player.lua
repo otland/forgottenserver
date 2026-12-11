@@ -219,6 +219,12 @@ function Player:onLoseExperience(exp)
 	return hasEvent.onLoseExperience and Event.onLoseExperience(self, exp) or exp
 end
 
+function Player:onKillPlayer(target, unjustified)
+	if hasEvent.onKillPlayer then
+		Event.onKillPlayer(self, target, unjustified)
+	end
+end
+
 function Player:onGainSkillTries(skill, tries)
 	if not APPLY_SKILL_MULTIPLIER then
 		return hasEvent.onGainSkillTries and Event.onGainSkillTries(self, skill, tries) or tries

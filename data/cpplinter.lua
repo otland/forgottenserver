@@ -360,6 +360,8 @@ Creature = {}
 ---@field getInbox fun(self: Player): Item
 ---@field getSkullTime fun(self: Player): number
 ---@field setSkullTime fun(self: Player, time: number)
+---@field getRevengeKills fun(self: Player, killerGuid: number): number
+---@field setRevengeKills fun(self: Player, killerGuid: number, kills: number): boolean
 ---@field getDeathPenalty fun(self: Player): number
 ---@field getExperience fun(self: Player): number
 ---@field addExperience fun(self: Player, amount: number)
@@ -1078,6 +1080,7 @@ Weapon = {}
 ---@field onTradeCompleted fun(player:Player, target:Player, item:Item, targetItem:Item, isSuccess:boolean):nil
 ---@field onGainExperience fun(player:Player, source?:Creature, exp:integer, rawExp:integer, sendText:boolean):integer
 ---@field onLoseExperience fun(player:Player, exp:integer):integer
+---@field onKillPlayer fun(player:Player, target:Player, unjustified:boolean)
 ---@field onGainSkillTries fun(player:Player, skill:integer, tries:integer, artificial?:boolean):integer
 ---@field onNetworkMessage fun(player:Player, recvByte:integer, msg:NetworkMessage):nil
 ---@field onUpdateInventory fun(player:Player, item:Item, slot:integer, equip?:boolean):nil
@@ -1119,6 +1122,7 @@ EventCallback = Event()
 ---@field onTradeCompleted boolean
 ---@field onGainExperience boolean
 ---@field onLoseExperience boolean
+---@field onKillPlayer boolean
 ---@field onGainSkillTries boolean
 ---@field onNetworkMessage boolean
 ---@field onUpdateInventory boolean
@@ -2193,39 +2197,36 @@ configKeys = {
 	RATE_MAGIC = 9,
 	RATE_SPAWN = 10,
 	HOUSE_PRICE = 11,
-	KILLS_TO_RED = 12,
-	KILLS_TO_BLACK = 13,
-	MAX_MESSAGEBUFFER = 14,
-	ACTIONS_DELAY_INTERVAL = 15,
-	EX_ACTIONS_DELAY_INTERVAL = 16,
-	KICK_AFTER_MINUTES = 17,
-	PROTECTION_LEVEL = 18,
-	DEATH_LOSE_PERCENT = 19,
-	STATUSQUERY_TIMEOUT = 20,
-	FRAG_TIME = 21,
-	WHITE_SKULL_TIME = 22,
-	GAME_PORT = 23,
-	STATUS_PORT = 24,
-	HTTP_PORT = 25,
-	HTTP_WORKERS = 26,
-	STAIRHOP_DELAY = 27,
-	MARKET_OFFER_DURATION = 28,
-	CHECK_EXPIRED_MARKET_OFFERS_EACH_MINUTES = 29,
-	MAX_MARKET_OFFERS_AT_A_TIME_PER_PLAYER = 30,
-	EXP_FROM_PLAYERS_LEVEL_RANGE = 31,
-	MAX_PACKETS_PER_SECOND = 32,
-	SERVER_SAVE_NOTIFY_DURATION = 33,
-	YELL_MINIMUM_LEVEL = 34,
-	MINIMUM_LEVEL_TO_SEND_PRIVATE = 35,
-	VIP_FREE_LIMIT = 36,
-	VIP_PREMIUM_LIMIT = 37,
-	DEPOT_FREE_LIMIT = 38,
-	DEPOT_PREMIUM_LIMIT = 39,
-	QUEST_TRACKER_FREE_LIMIT = 40,
-	QUEST_TRACKER_PREMIUM_LIMIT = 41,
-	STAMINA_REGEN_MINUTE = 42,
-	STAMINA_REGEN_PREMIUM = 43,
-	ADVENTURERS_BLESSING_LEVEL = 49,
+	MAX_MESSAGEBUFFER = 12,
+	ACTIONS_DELAY_INTERVAL = 13,
+	EX_ACTIONS_DELAY_INTERVAL = 14,
+	KICK_AFTER_MINUTES = 15,
+	PROTECTION_LEVEL = 16,
+	DEATH_LOSE_PERCENT = 17,
+	STATUSQUERY_TIMEOUT = 18,
+	WHITE_SKULL_TIME = 19,
+	GAME_PORT = 20,
+	STATUS_PORT = 21,
+	HTTP_PORT = 22,
+	HTTP_WORKERS = 23,
+	STAIRHOP_DELAY = 24,
+	MARKET_OFFER_DURATION = 25,
+	CHECK_EXPIRED_MARKET_OFFERS_EACH_MINUTES = 26,
+	MAX_MARKET_OFFERS_AT_A_TIME_PER_PLAYER = 27,
+	EXP_FROM_PLAYERS_LEVEL_RANGE = 28,
+	MAX_PACKETS_PER_SECOND = 29,
+	SERVER_SAVE_NOTIFY_DURATION = 30,
+	YELL_MINIMUM_LEVEL = 31,
+	MINIMUM_LEVEL_TO_SEND_PRIVATE = 32,
+	VIP_FREE_LIMIT = 33,
+	VIP_PREMIUM_LIMIT = 34,
+	DEPOT_FREE_LIMIT = 35,
+	DEPOT_PREMIUM_LIMIT = 36,
+	QUEST_TRACKER_FREE_LIMIT = 37,
+	QUEST_TRACKER_PREMIUM_LIMIT = 38,
+	STAMINA_REGEN_MINUTE = 39,
+	STAMINA_REGEN_PREMIUM = 40,
+	ADVENTURERS_BLESSING_LEVEL = 46,
 }
 
 ITEM_TYPE_NONE = 0
