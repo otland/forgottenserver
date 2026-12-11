@@ -888,6 +888,7 @@ private:
 
 	// Guild
 	static int luaGuildCreate(lua_State* L);
+	static int luaGuildDelete(lua_State* L);
 
 	static int luaGuildGetId(lua_State* L);
 	static int luaGuildGetName(lua_State* L);

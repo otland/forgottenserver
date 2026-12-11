@@ -3077,6 +3077,7 @@ void LuaScriptInterface::registerFunctions()
 	// Guild
 	registerClass(L, "Guild", "", LuaScriptInterface::luaGuildCreate);
 	registerMetaMethod(L, "Guild", "__eq", LuaScriptInterface::luaUserdataCompare);
+	registerMetaMethod(L, "Guild", "__gc", LuaScriptInterface::luaGuildDelete);
 
 	registerMethod(L, "Guild", "getId", LuaScriptInterface::luaGuildGetId);
 	registerMethod(L, "Guild", "getName", LuaScriptInterface::luaGuildGetName);
@@ -12198,6 +12199,13 @@ int LuaScriptInterface::luaGuildCreate(lua_State* L)
 		lua_pushnil(L);
 	}
 	return 1;
+}
+
+int LuaScriptInterface::luaGuildDelete(lua_State* L)
+{
+	// the userdata holds a reference to the guild, which keeps it loaded until it is released
+	getSharedPtr<Guild>(L, 1).reset();
+	return 0;
 }
 
 int LuaScriptInterface::luaGuildGetId(lua_State* L)
