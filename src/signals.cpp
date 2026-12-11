@@ -5,21 +5,11 @@
 
 #include "signals.h"
 
-#include "actions.h"
-#include "configmanager.h"
 #include "databasetasks.h"
-#include "events.h"
 #include "game.h"
 #include "globalevent.h"
-#include "monsters.h"
-#include "mounts.h"
-#include "movement.h"
-#include "npc.h"
 #include "scheduler.h"
-#include "spells.h"
-#include "talkaction.h"
 #include "tasks.h"
-#include "weapons.h"
 
 #include <csignal>
 
@@ -27,16 +17,8 @@ extern Scheduler g_scheduler;
 extern DatabaseTasks g_databaseTasks;
 extern Dispatcher g_dispatcher;
 
-extern Actions* g_actions;
-extern Monsters g_monsters;
-extern TalkActions* g_talkActions;
-extern MoveEvents* g_moveEvents;
-extern Spells* g_spells;
-extern Weapons* g_weapons;
 extern Game g_game;
-extern CreatureEvents* g_creatureEvents;
 extern GlobalEvents* g_globalEvents;
-extern Chat* g_chat;
 extern LuaEnvironment g_luaEnvironment;
 
 namespace {
@@ -53,53 +35,13 @@ void sigusr1Handler()
 void sighupHandler()
 {
 	// Dispatcher thread
-	std::cout << "SIGHUP received, reloading config files..." << std::endl;
+	std::cout << "SIGHUP received, reloading..." << std::endl;
 
-	g_actions->reload();
-	std::cout << "Reloaded actions." << std::endl;
-
-	ConfigManager::load();
-	std::cout << "Reloaded config." << std::endl;
-
-	g_creatureEvents->reload();
-	std::cout << "Reloaded creature scripts." << std::endl;
-
-	g_moveEvents->reload();
-	std::cout << "Reloaded movements." << std::endl;
-
-	Npcs::reload();
-	std::cout << "Reloaded npcs." << std::endl;
-
-	g_monsters.reload();
-	std::cout << "Reloaded monsters." << std::endl;
-
-	g_spells->reload();
-	std::cout << "Reloaded spells." << std::endl;
-
-	g_talkActions->reload();
-	std::cout << "Reloaded talk actions." << std::endl;
-
-	Item::items.reload();
-	std::cout << "Reloaded items." << std::endl;
-
-	g_weapons->reload();
-	g_weapons->loadDefaults();
-	std::cout << "Reloaded weapons." << std::endl;
-
-	g_game.mounts.reload();
-	std::cout << "Reloaded mounts." << std::endl;
-
-	g_globalEvents->reload();
-	std::cout << "Reloaded globalevents." << std::endl;
-
-	tfs::events::reload();
-	std::cout << "Reloaded events." << std::endl;
-
-	g_chat->load();
-	std::cout << "Reloaded chatchannels." << std::endl;
-
-	g_luaEnvironment.loadFile("data/global.lua");
-	std::cout << "Reloaded global.lua." << std::endl;
+	if (g_game.reload(RELOAD_TYPE_ALL)) {
+		std::cout << "Reloaded everything." << std::endl;
+	} else {
+		std::cout << "[Error - sighupHandler] Not everything could be reloaded, see the errors above." << std::endl;
+	}
 
 	lua_gc(g_luaEnvironment.getLuaState(), LUA_GCCOLLECT, 0);
 }

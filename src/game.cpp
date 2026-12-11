@@ -46,6 +46,7 @@ extern Monsters g_monsters;
 extern MoveEvents* g_moveEvents;
 extern Weapons* g_weapons;
 extern Scripts* g_scripts;
+extern LuaEnvironment g_luaEnvironment;
 
 Game::Game()
 {
@@ -5929,117 +5930,83 @@ void Game::removeUniqueItem(uint16_t uniqueId)
 	}
 }
 
+namespace {
+
+// The scripts and data files, in the order they depend on each other: the Lua libraries, the item types that
+// everything refers to, the XML scripts, the spells that monsters cast, the monsters, and last the scripts of
+// data/scripts, which register into all of these.
+bool reloadGameData()
+{
+	if (g_luaEnvironment.loadFile("data/global.lua") != 0) {
+		std::cout << "[Warning - Game::reload] Can not load data/global.lua" << std::endl;
+	}
+	if (!g_scripts->loadScripts("scripts/lib", true, true)) {
+		std::cout << "[Warning - Game::reload] Can not load data/scripts/lib" << std::endl;
+	}
+
+	if (!Item::items.reload()) {
+		std::cout << "[Error - Game::reload] Failed to reload items." << std::endl;
+		return false;
+	}
+
+	tfs::events::reload();
+	g_actions->reload();
+	g_creatureEvents->reload();
+	g_moveEvents->reload();
+	g_talkActions->reload();
+	g_globalEvents->reload();
+	g_weapons->reload();
+
+	if (!g_spells->reload()) {
+		std::cout << "[Error - Game::reload] Failed to reload spells." << std::endl;
+		std::terminate();
+	} else if (!g_monsters.reload()) {
+		std::cout << "[Error - Game::reload] Failed to reload monsters." << std::endl;
+		std::terminate();
+	}
+
+	g_actions->clear(true);
+	g_creatureEvents->clear(true);
+	g_moveEvents->clear(true);
+	g_talkActions->clear(true);
+	g_globalEvents->clear(true);
+	g_weapons->clear(true);
+	g_spells->clear(true);
+	g_scripts->loadScripts("scripts", false, true);
+
+	g_weapons->loadDefaults();
+	g_monsters.updateSpells();
+	g_creatureEvents->removeInvalidEvents();
+	return true;
+}
+
+} // namespace
+
 bool Game::reload(ReloadTypes_t reloadType)
 {
 	switch (reloadType) {
-		case RELOAD_TYPE_ACTIONS:
-			return g_actions->reload();
+		// nothing else depends on these
 		case RELOAD_TYPE_CHAT:
 			return g_chat->load();
 		case RELOAD_TYPE_CONFIG:
 			return ConfigManager::load();
-		case RELOAD_TYPE_CREATURESCRIPTS: {
-			g_creatureEvents->reload();
-			g_creatureEvents->removeInvalidEvents();
-			return true;
-		}
-		case RELOAD_TYPE_EVENTS:
-			return tfs::events::reload();
-		case RELOAD_TYPE_GLOBALEVENTS:
-			return g_globalEvents->reload();
-		case RELOAD_TYPE_ITEMS:
-			return Item::items.reload();
-		case RELOAD_TYPE_MONSTERS:
-			return g_monsters.reload();
 		case RELOAD_TYPE_MOUNTS:
 			return mounts.reload();
-		case RELOAD_TYPE_MOVEMENTS:
-			return g_moveEvents->reload();
-		case RELOAD_TYPE_NPCS: {
+		case RELOAD_TYPE_NPCS:
 			Npcs::reload();
 			return true;
-		}
 
-		case RELOAD_TYPE_SPELLS: {
-			if (!g_spells->reload()) {
-				std::cout << "[Error - Game::reload] Failed to reload spells." << std::endl;
-				std::terminate();
-			} else if (!g_monsters.reload()) {
-				std::cout << "[Error - Game::reload] Failed to reload monsters." << std::endl;
-				std::terminate();
-			}
-			g_monsters.updateSpells();
-			return true;
-		}
-
-		case RELOAD_TYPE_TALKACTIONS:
-			return g_talkActions->reload();
-
-		case RELOAD_TYPE_WEAPONS: {
-			bool results = g_weapons->reload();
-			g_weapons->loadDefaults();
-			return results;
-		}
-
-		case RELOAD_TYPE_SCRIPTS: {
-			// commented out stuff is TODO, once we approach further in revscriptsys
-			g_actions->clear(true);
-			g_creatureEvents->clear(true);
-			g_moveEvents->clear(true);
-			g_talkActions->clear(true);
-			g_globalEvents->clear(true);
-			g_weapons->clear(true);
-			g_weapons->loadDefaults();
-			g_spells->clear(true);
-			g_scripts->loadScripts("scripts", false, true);
-			g_monsters.updateSpells();
-			g_creatureEvents->removeInvalidEvents();
-			/*
+		case RELOAD_TYPE_ALL: {
+			bool config = ConfigManager::load();
+			bool chat = g_chat->load();
+			bool mountsLoaded = mounts.reload();
+			bool gameData = reloadGameData();
 			Npcs::reload();
-			Item::items.reload();
-			mounts.reload();
-			ConfigManager::reload();
-			tfs::events::load();
-			g_chat->load();
-			*/
-			return true;
+			return config && chat && mountsLoaded && gameData;
 		}
 
-		default: {
-			if (!g_spells->reload()) {
-				std::cout << "[Error - Game::reload] Failed to reload spells." << std::endl;
-				std::terminate();
-			} else if (!g_monsters.reload()) {
-				std::cout << "[Error - Game::reload] Failed to reload monsters." << std::endl;
-				std::terminate();
-			}
-
-			g_actions->reload();
-			ConfigManager::load();
-			g_creatureEvents->reload();
-			g_monsters.reload();
-			g_moveEvents->reload();
-			Npcs::reload();
-			g_talkActions->reload();
-			Item::items.reload();
-			g_weapons->reload();
-			g_weapons->clear(true);
-			g_weapons->loadDefaults();
-			mounts.reload();
-			g_globalEvents->reload();
-			tfs::events::reload();
-			g_chat->load();
-			g_actions->clear(true);
-			g_creatureEvents->clear(true);
-			g_moveEvents->clear(true);
-			g_talkActions->clear(true);
-			g_globalEvents->clear(true);
-			g_spells->clear(true);
-			g_scripts->loadScripts("scripts", false, true);
-			g_monsters.updateSpells();
-			g_creatureEvents->removeInvalidEvents();
-			return true;
-		}
+		// the rest depend on each other, so a reload of any of them reloads all of them
+		default:
+			return reloadGameData();
 	}
-	return true;
 }
