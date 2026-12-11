@@ -2675,6 +2675,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Item", "setStoreItem", LuaScriptInterface::luaItemSetStoreItem);
 	registerMethod(L, "Item", "isStoreItem", LuaScriptInterface::luaItemIsStoreItem);
+	registerMethod(L, "Item", "hasMarketAttributes", LuaScriptInterface::luaItemHasMarketAttributes);
 
 	registerMethod(L, "Item", "setReflect", LuaScriptInterface::luaItemSetReflect);
 	registerMethod(L, "Item", "getReflect", LuaScriptInterface::luaItemGetReflect);
@@ -2831,6 +2832,9 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getDepotChest", LuaScriptInterface::luaPlayerGetDepotChest);
 	registerMethod(L, "Player", "getInbox", LuaScriptInterface::luaPlayerGetInbox);
+	registerMethod(L, "Player", "getStashItems", LuaScriptInterface::luaPlayerGetStashItems);
+	registerMethod(L, "Player", "getStashItemCount", LuaScriptInterface::luaPlayerGetStashItemCount);
+	registerMethod(L, "Player", "setStashItemCount", LuaScriptInterface::luaPlayerSetStashItemCount);
 
 	registerMethod(L, "Player", "getSkullTime", LuaScriptInterface::luaPlayerGetSkullTime);
 	registerMethod(L, "Player", "setSkullTime", LuaScriptInterface::luaPlayerSetSkullTime);
@@ -3204,6 +3208,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "ItemType", "getGroup", LuaScriptInterface::luaItemTypeGetGroup);
 	registerMethod(L, "ItemType", "getId", LuaScriptInterface::luaItemTypeGetId);
 	registerMethod(L, "ItemType", "getClientId", LuaScriptInterface::luaItemTypeGetClientId);
+	registerMethod(L, "ItemType", "getWareId", LuaScriptInterface::luaItemTypeGetWareId);
 	registerMethod(L, "ItemType", "getName", LuaScriptInterface::luaItemTypeGetName);
 	registerMethod(L, "ItemType", "getPluralName", LuaScriptInterface::luaItemTypeGetPluralName);
 	registerMethod(L, "ItemType", "getRotateTo", LuaScriptInterface::luaItemTypeGetRotateTo);
@@ -7474,6 +7479,17 @@ int LuaScriptInterface::luaItemSetStoreItem(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaItemHasMarketAttributes(lua_State* L)
+{
+	// item:hasMarketAttributes()
+	if (const Item* item = tfs::lua::getUserdata<const Item>(L, 1)) {
+		tfs::lua::pushBoolean(L, item->hasMarketAttributes());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaItemIsStoreItem(lua_State* L)
 {
 	// item:isStoreItem()
@@ -9328,6 +9344,51 @@ int LuaScriptInterface::luaPlayerGetInbox(lua_State* L)
 	} else {
 		tfs::lua::pushBoolean(L, false);
 	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetStashItems(lua_State* L)
+{
+	// player:getStashItems()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto& items = player->getStashItems();
+	lua_createtable(L, 0, items.size());
+	for (const auto& [itemId, count] : items) {
+		tfs::lua::pushNumber(L, count);
+		lua_rawseti(L, -2, itemId);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetStashItemCount(lua_State* L)
+{
+	// player:getStashItemCount(itemId)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	tfs::lua::pushNumber(L, player->getStashItemCount(tfs::lua::getNumber<uint16_t>(L, 2)));
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetStashItemCount(lua_State* L)
+{
+	// player:setStashItemCount(itemId, count)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	player->setStashItemCount(tfs::lua::getNumber<uint16_t>(L, 2), tfs::lua::getNumber<uint32_t>(L, 3));
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
@@ -13507,6 +13568,18 @@ int LuaScriptInterface::luaItemTypeGetClientId(lua_State* L)
 	const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1);
 	if (itemType) {
 		tfs::lua::pushNumber(L, itemType->clientId);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemTypeGetWareId(lua_State* L)
+{
+	// itemType:getWareId()
+	const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1);
+	if (itemType) {
+		tfs::lua::pushNumber(L, itemType->wareId);
 	} else {
 		lua_pushnil(L);
 	}

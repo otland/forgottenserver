@@ -207,6 +207,22 @@ public:
 
 	StoreInbox* getStoreInbox() const { return storeInbox.get(); }
 
+	// supply stash: how many of each item id the player keeps there
+	const std::map<uint16_t, uint32_t>& getStashItems() const { return stashItems; }
+	uint32_t getStashItemCount(uint16_t itemId) const
+	{
+		auto it = stashItems.find(itemId);
+		return it != stashItems.end() ? it->second : 0;
+	}
+	void setStashItemCount(uint16_t itemId, uint32_t count)
+	{
+		if (count > 0) {
+			stashItems[itemId] = count;
+		} else {
+			stashItems.erase(itemId);
+		}
+	}
+
 	uint32_t getClientIcons() const;
 
 	const GuildWarVector& getGuildWarVector() const { return guildWarVector; }
@@ -1034,6 +1050,12 @@ public:
 			client->sendCloseShop();
 		}
 	}
+	void sendSpecialContainersAvailable(bool available) const
+	{
+		if (client) {
+			client->sendSpecialContainersAvailable(available);
+		}
+	}
 	void sendMarketEnter() const
 	{
 		if (client) {
@@ -1321,6 +1343,7 @@ private:
 	const Town* town = nullptr;
 	Vocation* vocation = nullptr;
 	std::shared_ptr<StoreInbox> storeInbox;
+	std::map<uint16_t, uint32_t> stashItems;
 	DepotLocker_ptr depotLocker = nullptr;
 
 	uint32_t inventoryWeight = 0;

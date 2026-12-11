@@ -651,6 +651,10 @@ void Player::addContainer(uint8_t cid, Container* container)
 
 	// replacing an entry lets go of the browse field that was open in it
 	openContainers[cid] = OpenContainer{container, 0, std::move(browseField)};
+
+	if (container->getDepotLocker()) {
+		sendSpecialContainersAvailable(true);
+	}
 }
 
 void Player::closeContainer(uint8_t cid)
@@ -660,7 +664,11 @@ void Player::closeContainer(uint8_t cid)
 		return;
 	}
 
+	const bool depotLocker = it->second.container->getDepotLocker() != nullptr;
 	openContainers.erase(it);
+	if (depotLocker) {
+		sendSpecialContainersAvailable(false);
+	}
 }
 
 void Player::setContainerIndex(uint8_t cid, uint16_t index)
@@ -853,6 +861,7 @@ DepotLocker& Player::getDepotLocker()
 {
 	if (!depotLocker) {
 		depotLocker = std::make_shared<DepotLocker>(ITEM_LOCKER);
+		depotLocker->internalAddThing(Item::CreateItem(ITEM_SUPPLY_STASH));
 		depotLocker->internalAddThing(Item::CreateItem(ITEM_MARKET));
 		depotLocker->internalAddThing(getInbox().get());
 

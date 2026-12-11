@@ -2137,6 +2137,15 @@ void ProtocolGame::sendStoreBalance()
 	writeToOutputBuffer(msg);
 }
 
+void ProtocolGame::sendSpecialContainersAvailable(bool available)
+{
+	NetworkMessage msg;
+	msg.addByte(0x2A);
+	msg.addByte(available ? 0x01 : 0x00); // supply stash
+	msg.addByte(available ? 0x01 : 0x00); // market
+	writeToOutputBuffer(msg);
+}
+
 void ProtocolGame::sendMarketEnter()
 {
 	NetworkMessage msg;

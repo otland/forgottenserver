@@ -204,6 +204,7 @@ private:
 	void sendResourceBalance(const ResourceTypes_t resourceType, uint64_t amount);
 	void sendStoreBalance();
 	void sendMarketEnter();
+	void sendSpecialContainersAvailable(bool available);
 	void sendMarketLeave();
 	void sendMarketBrowseItem(uint16_t itemId, const MarketOfferList& buyOffers, const MarketOfferList& sellOffers);
 	void sendMarketAcceptOffer(const MarketOfferEx& offer);

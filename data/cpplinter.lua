@@ -239,6 +239,7 @@ ModalWindow = {}
 ---@field isLoadedFromMap fun(self: Item): boolean
 ---@field setStoreItem fun(self: Item, store: boolean)
 ---@field isStoreItem fun(self: Item): boolean
+---@field hasMarketAttributes fun(self: Item): boolean
 ---@field setReflect fun(self: Item, reflect: number)
 ---@field getReflect fun(self: Item): number
 ---@field setBoostPercent fun(self: Item, percent: number)
@@ -359,6 +360,9 @@ Creature = {}
 ---@field getFreeCapacity fun(self: Player): number
 ---@field getDepotChest fun(self: Player, depotId: number, autoCreate?: boolean): Item
 ---@field getInbox fun(self: Player): Item
+---@field getStashItems fun(self: Player): table<integer, integer>
+---@field getStashItemCount fun(self: Player, itemId: integer): integer
+---@field setStashItemCount fun(self: Player, itemId: integer, count: integer): boolean
 ---@field getSkullTime fun(self: Player): number
 ---@field setSkullTime fun(self: Player, time: number)
 ---@field getRevengeKills fun(self: Player, killerGuid: number): number
@@ -656,6 +660,7 @@ House = {}
 ---@field getGroup fun(self: ItemType): string
 ---@field getId fun(self: ItemType): number
 ---@field getClientId fun(self: ItemType): number
+---@field getWareId fun(self: ItemType): number
 ---@field getName fun(self: ItemType): string
 ---@field getPluralName fun(self: ItemType): string
 ---@field getRotateTo fun(self: ItemType): number
