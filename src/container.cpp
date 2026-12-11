@@ -10,6 +10,7 @@
 #include "housetile.h"
 #include "inbox.h"
 #include "iomap.h"
+#include "rewardchest.h"
 #include "spectators.h"
 #include "storeinbox.h"
 
@@ -255,6 +256,22 @@ bool Container::isInCorpse() const
 	return false;
 }
 
+bool Container::isInRewardChest() const
+{
+	for (const Thing* thing = this; thing;) {
+		if (dynamic_cast<const RewardChest*>(thing)) {
+			return true;
+		}
+
+		const Item* item = thing->getItem();
+		if (!item || !item->getContainer()) {
+			return false;
+		}
+		thing = thing->getParent();
+	}
+	return false;
+}
+
 ReturnValue Container::queryAdd(int32_t index, const Thing& thing, uint32_t count, uint32_t flags,
                                 Creature* actor /* = nullptr*/) const
 {
@@ -284,6 +301,11 @@ ReturnValue Container::queryAdd(int32_t index, const Thing& thing, uint32_t coun
 
 	// players can take loot out of a corpse, but not put items into it
 	if (actor && actor->getPlayer() && isInCorpse() && !getBoolean(ConfigManager::ALLOW_ADDING_ITEMS_TO_CORPSES)) {
+		return RETURNVALUE_NOTPOSSIBLE;
+	}
+
+	// players take rewards out of their reward chest, but can not put items into it
+	if (actor && isInRewardChest()) {
 		return RETURNVALUE_NOTPOSSIBLE;
 	}
 

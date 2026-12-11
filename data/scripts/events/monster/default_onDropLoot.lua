@@ -5,6 +5,11 @@ event.onDropLoot = function(self, corpse)
 		return
 	end
 
+	-- a reward boss gives each participant their own loot instead (data/scripts/lib/reward_chest.lua)
+	if Reward.isRewardBoss(self) then
+		return
+	end
+
 	local player = Player(corpse:getCorpseOwner())
 	local mType = self:getType()
 	local doCreateLoot = false

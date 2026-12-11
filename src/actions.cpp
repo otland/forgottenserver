@@ -207,17 +207,38 @@ ReturnValue Actions::internalUseItem(Player* player, const Position& pos, uint8_
 	if (Container* container = item->getContainer()) {
 		Container* openContainer;
 
+		// the corpse of a reward boss shows each player who fought it their own reward
+		int64_t rewardId = 0;
+		if (const auto attribute = container->getCustomAttribute("rewardid")) {
+			if (const auto value = boost::get<int64_t>(&attribute->value)) {
+				rewardId = *value;
+			}
+		}
+
 		// depot container
 		if (DepotLocker* depot = container->getDepotLocker()) {
 			DepotLocker& myDepotLocker = player->getDepotLocker();
 			myDepotLocker.setParent(depot->getParent()->getTile());
 			openContainer = &myDepotLocker;
+		} else if (container->getID() == ITEM_REWARD_CHEST && !dynamic_cast<RewardChest*>(container)) {
+			// a reward chest on the map opens the player's own
+			const auto& rewardChest = player->getRewardChest();
+			rewardChest->setParent(container->getTile());
+			openContainer = rewardChest.get();
+		} else if (rewardId != 0) {
+			const auto& rewardChest = player->getRewardChest();
+			Container* reward = rewardChest->getReward(rewardId);
+			if (!reward) {
+				return RETURNVALUE_YOUARENOTTHEOWNER;
+			}
+			rewardChest->setParent(container->getTile());
+			openContainer = reward;
 		} else {
 			openContainer = container;
 		}
 
 		uint32_t corpseOwner = container->getCorpseOwner();
-		if (corpseOwner != 0 && !player->canOpenCorpse(corpseOwner)) {
+		if (rewardId == 0 && corpseOwner != 0 && !player->canOpenCorpse(corpseOwner)) {
 			return RETURNVALUE_YOUARENOTTHEOWNER;
 		}
 

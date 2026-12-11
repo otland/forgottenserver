@@ -256,6 +256,7 @@ bool ConfigManager::load()
 	boolean[ALLOW_ADDING_ITEMS_TO_CORPSES] = getGlobalBoolean(L, "allowAddingItemsToCorpses", false);
 	boolean[HOUSE_PRICE_AS_RENT] = getGlobalBoolean(L, "housePriceAsRent", false);
 	boolean[EXIVA_RESTRICTIONS] = getGlobalBoolean(L, "exivaRestrictions", false);
+	boolean[REWARD_CHEST] = getGlobalBoolean(L, "rewardChest", false);
 
 	string[DEFAULT_PRIORITY] = getGlobalString(L, "defaultPriority", "high");
 	string[SERVER_NAME] = getGlobalString(L, "serverName", "");

@@ -71,6 +71,10 @@ Player::~Player()
 		}
 	}
 
+	if (rewardChest) {
+		rewardChest->setParent(nullptr);
+	}
+
 	storeInbox->setParent(nullptr);
 
 	setWriteItem(nullptr);
