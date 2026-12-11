@@ -288,6 +288,7 @@ private:
 	// Game
 	static int luaGameGetSpectators(lua_State* L);
 	static int luaGameGetPlayers(lua_State* L);
+	static int luaGameWithPlayer(lua_State* L);
 	static int luaGameGetNpcs(lua_State* L);
 	static int luaGameGetMonsters(lua_State* L);
 	static int luaGameLoadMap(lua_State* L);

@@ -62,6 +62,7 @@ configManager = {}
 ---@class Game
 ---@field getSpectators fun(position: Position, multifloor?: boolean, onlyPlayers?: boolean, minRangeX?: number, minRangeY?: number, maxRangeX?: number, maxRangeY?: number): table
 ---@field getPlayers fun(): table
+---@field withPlayer fun(player: number|string, callback: fun(player: Player|OfflinePlayer): boolean?): boolean?
 ---@field getNpcs fun(): table
 ---@field getMonsters fun(): table
 ---@field loadMap fun(path: string): boolean
@@ -508,6 +509,31 @@ Creature = {}
 ---@field getClientLowLevelBonusDisplay fun(self: Player): number
 ---@field setClientLowLevelBonusDisplay fun(self: Player, display: number)
 Player = {}
+
+---@class OfflinePlayer
+---@field __eq fun(self: OfflinePlayer, other: OfflinePlayer): boolean
+---@field getName fun(self: OfflinePlayer): string
+---@field getGuid fun(self: OfflinePlayer): number
+---@field getAccountId fun(self: OfflinePlayer): number
+---@field getAccountType fun(self: OfflinePlayer): number
+---@field getLevel fun(self: OfflinePlayer): number
+---@field getExperience fun(self: OfflinePlayer): number
+---@field getVocation fun(self: OfflinePlayer): Vocation
+---@field getSex fun(self: OfflinePlayer): number
+---@field getTown fun(self: OfflinePlayer): Town
+---@field getGroup fun(self: OfflinePlayer): Group
+---@field getStorageValue fun(self: OfflinePlayer, key: number): number
+---@field setStorageValue fun(self: OfflinePlayer, key: number, value: number): boolean
+---@field getInbox fun(self: OfflinePlayer): Container
+---@field getDepotChest fun(self: OfflinePlayer, depotId: number, autoCreate?: boolean): Container|boolean
+---@field getStashItems fun(self: OfflinePlayer): table
+---@field getStashItemCount fun(self: OfflinePlayer, itemId: number): number
+---@field setStashItemCount fun(self: OfflinePlayer, itemId: number, count: number): boolean
+---@field getBankBalance fun(self: OfflinePlayer): number
+---@field setBankBalance fun(self: OfflinePlayer, balance: number): boolean
+---@field getPremiumEndsAt fun(self: OfflinePlayer): number
+---@field setPremiumEndsAt fun(self: OfflinePlayer, timestamp: number): boolean
+OfflinePlayer = {}
 
 ---@class Monster : Creature
 ---@field create fun(): Monster
