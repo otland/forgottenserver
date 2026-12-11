@@ -29,7 +29,7 @@ function Player.getUnjustifiedKills(self, rule)
 	for index, limit in ipairs(rule.limits) do
 		kills[index] = 0
 		local resultId = db.storeQuery(string.format(
-			"SELECT COUNT(*) AS `kills` FROM `player_kills` WHERE `player_id` = %d AND `time` > %d",
+			"SELECT COUNT(*) AS `kills` FROM `player_unjustified_kills` WHERE `player_id` = %d AND `time` > %d",
 			self:getGuid(), now - limit.time))
 		if resultId then
 			kills[index] = result.getNumber(resultId, "kills")
@@ -41,7 +41,7 @@ end
 
 function Player.addUnjustifiedKill(self, target)
 	db.query(string.format(
-		"INSERT INTO `player_kills` (`player_id`, `target`, `time`, `unavenged`) VALUES (%d, %d, %d, 1)",
+		"INSERT INTO `player_unjustified_kills` (`player_id`, `target_id`, `time`) VALUES (%d, %d, %d)",
 		self:getGuid(), target:getGuid(), os.time()))
 
 	-- the victim can take revenge
@@ -75,8 +75,8 @@ end
 -- takes revenge on the killer for the oldest of its kills that is not avenged yet
 function Player.takeRevenge(self, killer)
 	db.query(string.format(
-		"UPDATE `player_kills` SET `unavenged` = 0 WHERE `player_id` = %d AND `target` = %d AND "
-			.. "`unavenged` = 1 AND `time` > %d ORDER BY `time` LIMIT 1",
+		"UPDATE `player_unjustified_kills` SET `avenged` = 1 WHERE `player_id` = %d AND `target_id` = %d AND "
+			.. "`avenged` = 0 AND `time` > %d ORDER BY `time` LIMIT 1",
 		killer:getGuid(), self:getGuid(), os.time() - UnjustifiedKills.revengeTime))
 	self:setRevengeKills(killer:getGuid(), self:getRevengeKills(killer:getGuid()) - 1)
 end
@@ -84,8 +84,8 @@ end
 -- the kills the player can still take revenge for, after a login
 function Player.loadRevengeKills(self)
 	local resultId = db.storeQuery(string.format(
-		"SELECT `player_id`, COUNT(*) AS `kills` FROM `player_kills` WHERE `target` = %d AND "
-			.. "`unavenged` = 1 AND `time` > %d GROUP BY `player_id`",
+		"SELECT `player_id`, COUNT(*) AS `kills` FROM `player_unjustified_kills` WHERE `target_id` = %d AND "
+			.. "`avenged` = 0 AND `time` > %d GROUP BY `player_id`",
 		self:getGuid(), os.time() - UnjustifiedKills.revengeTime))
 	if resultId then
 		repeat
