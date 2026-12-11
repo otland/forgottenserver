@@ -74,7 +74,8 @@ local EVENTS = {
   'onTextMessage', 'onOpenChannel', 'onChannelList', 'onOpenNpcTrade', 'onCloseNpcTrade', 'onPlayerGoods', 'onOwnTrade',
   'onCounterTrade', 'onCloseTrade', 'onModalDialog', 'onEditText', 'onEditList', 'onQuestLog', 'onQuestLine',
   'onAddVip', 'onVipStateChange', 'onOpenOutfitWindow', 'onMarketEnter', 'onMarketLeave', 'onMarketBrowse',
-  'onSpellCooldown', 'onSpellGroupCooldown',
+  'onSpellCooldown', 'onSpellGroupCooldown', 'onReceiveExivaOptions', 'onParseItemDetail',
+  'onParseCyclopediaCharacterInspection',
 }
 
 -- Helpers for the chunks the tests send ------------------------------------------------------------------------------
