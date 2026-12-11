@@ -10,17 +10,24 @@ SupplyStash = {
 	slots = 5000,
 }
 
--- The counts are player storage values, so they are saved together with the items the player carries.
-local function key(itemId)
-	return PlayerStorageKeys.supplyStashBase + itemId
-end
-
+-- The counts are in `player_stash`, with the same columns as in Canary. A change is written at once, and the player
+-- is saved with it, so that the stash and the items the player carries stay in step if the server stops.
 function SupplyStash.getCount(player, itemId)
-	return math.max(0, player:getStorageValue(key(itemId)))
+	local resultId = db.storeQuery(("SELECT `item_count` FROM `player_stash` WHERE `player_id` = %d AND `item_id` = %d"):format(player:getGuid(), itemId))
+	if not resultId then
+		return 0
+	end
+	local count = result.getNumber(resultId, "item_count")
+	result.free(resultId)
+	return count
 end
 
 local function setCount(player, itemId, count)
-	player:setStorageValue(key(itemId), count > 0 and count or -1)
+	if count > 0 then
+		db.query(("INSERT INTO `player_stash` (`player_id`, `item_id`, `item_count`) VALUES (%d, %d, %d) ON DUPLICATE KEY UPDATE `item_count` = VALUES(`item_count`)"):format(player:getGuid(), itemId, count))
+	else
+		db.query(("DELETE FROM `player_stash` WHERE `player_id` = %d AND `item_id` = %d"):format(player:getGuid(), itemId))
+	end
 end
 
 -- Items that can be stowed: market items that are not containers.
@@ -60,11 +67,12 @@ end
 -- The items in the stash, as {itemId, count} lists.
 function SupplyStash.getItems(player)
 	local items = {}
-	for _, id in ipairs(getStowableIds()) do
-		local count = SupplyStash.getCount(player, id)
-		if count > 0 then
-			items[#items + 1] = {id, count}
-		end
+	local resultId = db.storeQuery(("SELECT `item_id`, `item_count` FROM `player_stash` WHERE `player_id` = %d ORDER BY `item_id`"):format(player:getGuid()))
+	if resultId then
+		repeat
+			items[#items + 1] = {result.getNumber(resultId, "item_id"), result.getNumber(resultId, "item_count")}
+		until not result.next(resultId)
+		result.free(resultId)
 	end
 	return items
 end
@@ -170,6 +178,7 @@ function SupplyStash.stow(player, item, action, count)
 	end
 
 	local stowed = stow(player, list)
+	player:save()
 	if stowed == 0 then
 		player:sendCancelMessage("Your supply stash is full.")
 		return
@@ -217,5 +226,6 @@ function SupplyStash.withdraw(player, itemId, count)
 		return
 	end
 	setCount(player, itemId, stashed - withdrawn)
+	player:save()
 	SupplyStash.send(player)
 end
