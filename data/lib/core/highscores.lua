@@ -44,6 +44,7 @@ HIGHSCORES_CATEGORY_DISTANCE_FIGHTING = 7
 HIGHSCORES_CATEGORY_SHIELDING = 8
 HIGHSCORES_CATEGORY_FISHING = 9
 HIGHSCORES_CATEGORY_ACHIEVEMENTS = 10
+HIGHSCORES_CATEGORY_LOYALTY = 11
 
 HIGHSCORES_ACTION_BROWSE = 0
 HIGHSCORES_ACTION_OWN = 1
@@ -62,53 +63,67 @@ HIGHSCORES_CATEGORIES = {
 	[HIGHSCORES_CATEGORY_DISTANCE_FIGHTING] = { name = "Distance Fighting", type = HIGHSCORES_TYPE_SKILLS },
 	[HIGHSCORES_CATEGORY_SHIELDING] = { name = "Shielding", type = HIGHSCORES_TYPE_SKILLS },
 	[HIGHSCORES_CATEGORY_FISHING] = { name = "Fishing", type = HIGHSCORES_TYPE_SKILLS },
-	[HIGHSCORES_CATEGORY_ACHIEVEMENTS] = { name = "Achievement Points", type = HIGHSCORES_TYPE_POINTS }
+	[HIGHSCORES_CATEGORY_ACHIEVEMENTS] = { name = "Achievement Points", type = HIGHSCORES_TYPE_POINTS },
+	[HIGHSCORES_CATEGORY_LOYALTY] = { name = "Loyalty Points", type = HIGHSCORES_TYPE_POINTS }
 }
 
 HIGHSCORES_QUERIES = {
 	[HIGHSCORES_CATEGORY_LEVEL] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `experience` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `experience` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `name` ASC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_MAGLEVEL] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `maglevel` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `maglevel` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `manaspent` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_FIST_FIGHTING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_fist` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_fist` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_fist_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_AXE_FIGHTING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_axe` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_axe` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_axe_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_CLUB_FIGHTING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_club` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_club` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_club_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_SWORD_FIGHTING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_sword` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_sword` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_sword_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_DISTANCE_FIGHTING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_dist` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_dist` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_dist_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_SHIELDING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_shielding` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_shielding` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_shielding_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_FISHING] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `skill_fishing` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `skill_fishing` AS `points`
 		FROM `players` WHERE `deletion` = 0 %s
 		ORDER BY `points` DESC, `skill_fishing_tries` DESC LIMIT ]] .. highscoresMaxResults,
 	[HIGHSCORES_CATEGORY_ACHIEVEMENTS] = [[
-		SELECT `id`, `name`, `vocation`, `level`, `storages`.`value` AS `points`
+		SELECT `id`, `account_id`, `name`, `vocation`, `level`, `storages`.`value` AS `points`
 		FROM `player_storage` AS `storages`
 		LEFT JOIN `players` ON `players`.`id` = `storages`.`player_id`
 		WHERE `storages`.`key` = ]] .. PlayerStorageKeys.achievementsTotal .. [[
 		AND `deletion` = 0 %s
-		ORDER BY `points` DESC, `name` ASC LIMIT ]] .. highscoresMaxResults
+		ORDER BY `points` DESC, `name` ASC LIMIT ]] .. highscoresMaxResults,
+	-- the points belong to the account, which is shown by its highest level character
+	[HIGHSCORES_CATEGORY_LOYALTY] = [[
+		SELECT `players`.`id`, `players`.`account_id`, `players`.`name`, `vocation`, `level`,
+			`accounts`.`loyalty_points` AS `points`
+		FROM `players`
+		INNER JOIN `accounts` ON `accounts`.`id` = `players`.`account_id`
+		WHERE `deletion` = 0 AND `accounts`.`loyalty_points` > 0 %s
+		AND `players`.`id` = (
+			SELECT `main`.`id` FROM `players` AS `main`
+			WHERE `main`.`account_id` = `players`.`account_id` AND `main`.`deletion` = 0
+			AND `main`.`group_id` NOT IN (]] .. table.concat(highscoresExcludedGroups, ",") .. [[)
+			ORDER BY `main`.`experience` DESC, `main`.`id` ASC LIMIT 1)
+		ORDER BY `points` DESC, `players`.`name` ASC LIMIT ]] .. highscoresMaxResults
 }
 
 local function chunk(source, index, size)
@@ -131,15 +146,17 @@ local function set(self, data)
 	highscoresCache[self.params.category][self.params.vocation] = data
 end
 
-local function findPlayer(self, playerId)
+local function findPlayer(self, player)
 	local entries = self:get()
 	if not entries then
 		return 1
 	end
 
+	-- in the loyalty list, any character of the account finds the account's entry
+	local loyalty = self.params.category == HIGHSCORES_CATEGORY_LOYALTY
 	local rank = 0
 	for _, entry in pairs(entries.data) do
-		if entry.id == playerId then
+		if loyalty and entry.accountId == player:getAccountId() or entry.id == player:getGuid() then
 			rank = entry.rank
 			break
 		end
@@ -163,7 +180,7 @@ local function render(self, player)
 	end
 
 	if self.params.action == HIGHSCORES_ACTION_OWN then
-		self.params.page = self:findPlayer(player:getGuid())
+		self.params.page = self:findPlayer(player)
 		self.params.action = HIGHSCORES_ACTION_BROWSE
 	end
 	
@@ -200,9 +217,10 @@ local function fetch(self)
 		repeat
 			entries[rank] = {
 				id = result.getNumber(resultId, "id"),
+				accountId = result.getNumber(resultId, "account_id"),
 				rank = rank,
 				name = result.getString(resultId, "name"),
-				title = "", -- TODO: loyalty system
+				title = "",
 				vocation = clientIdsVocation[result.getNumber(resultId, "vocation")] or VOCATION_NONE,
 				world = world,
 				level = result.getNumber(resultId, "level"),
@@ -211,6 +229,31 @@ local function fetch(self)
 			rank = rank + 1
 		until not result.next(resultId)		
 		result.free(resultId)
+	end
+
+	-- the loyalty title of each entry, from the points of its account
+	local accounts = {}
+	for _, entry in ipairs(entries) do
+		accounts[entry.accountId] = accounts[entry.accountId] or {}
+		table.insert(accounts[entry.accountId], entry)
+	end
+
+	local ids = {}
+	for accountId in pairs(accounts) do
+		ids[#ids + 1] = accountId
+	end
+
+	if #ids > 0 then
+		resultId = db.storeQuery("SELECT `id`, `loyalty_points` FROM `accounts` WHERE `id` IN (" .. table.concat(ids, ",") .. ")")
+		if resultId then
+			repeat
+				local title = Loyalty.getTitle(result.getNumber(resultId, "loyalty_points"))
+				for _, entry in ipairs(accounts[result.getNumber(resultId, "id")]) do
+					entry.title = title
+				end
+			until not result.next(resultId)
+			result.free(resultId)
+		end
 	end
 	
 	self.params.ts = os.time()

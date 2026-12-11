@@ -453,6 +453,14 @@ Creature = {}
 ---@field toggleMount fun(self: Player, active: boolean)
 ---@field getPremiumEndsAt fun(self: Player): number
 ---@field setPremiumEndsAt fun(self: Player, timestamp: number)
+---@field getLoyaltyPoints fun(self: Player): number
+---@field setLoyaltyPoints fun(self: Player, points: number): boolean
+---@field getLoyaltyBonus fun(self: Player): number
+---@field setLoyaltyBonus fun(self: Player, percent: number): boolean
+---@field getLoyaltyTitle fun(self: Player): string
+---@field setLoyaltyTitle fun(self: Player, title: string): boolean
+---@field getLoyaltySkill fun(self: Player, skillType: number): number
+---@field getLoyaltyMagicLevel fun(self: Player): number
 ---@field hasBlessing fun(self: Player, blessingId: number): boolean
 ---@field addBlessing fun(self: Player, blessingId: number, charges?: number): boolean
 ---@field removeBlessing fun(self: Player, blessingId: number, charges?: number): boolean
