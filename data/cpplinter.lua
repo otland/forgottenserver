@@ -166,7 +166,7 @@ Tile = {}
 ---@field addString fun(self: NetworkMessage, string: string)
 ---@field addPosition fun(self: NetworkMessage, position: Position)
 ---@field addDouble fun(self: NetworkMessage, double: number)
----@field addItem fun(self: NetworkMessage, item: Item)
+---@field addItem fun(self: NetworkMessage, item: Item|number, count?: number): boolean
 ---@field addItemId fun(self: NetworkMessage, itemId: number)
 ---@field reset fun(self: NetworkMessage)
 ---@field tell fun(self: NetworkMessage): number

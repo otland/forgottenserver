@@ -6367,6 +6367,26 @@ int LuaScriptInterface::luaNetworkMessageAddDouble(lua_State* L)
 int LuaScriptInterface::luaNetworkMessageAddItem(lua_State* L)
 {
 	// networkMessage:addItem(item)
+	// networkMessage:addItem(itemId[, count = 1])
+	NetworkMessage* message = tfs::lua::getUserdata<NetworkMessage>(L, 1);
+	if (!message) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (isNumber(L, 2)) {
+		const auto itemId = tfs::lua::getNumber<uint16_t>(L, 2);
+		if (Item::items[itemId].id == 0) {
+			reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_ITEM_NOT_FOUND));
+			lua_pushnil(L);
+			return 1;
+		}
+
+		message->addItem(itemId, tfs::lua::getNumber<uint8_t>(L, 3, 1));
+		tfs::lua::pushBoolean(L, true);
+		return 1;
+	}
+
 	Item* item = tfs::lua::getUserdata<Item>(L, 2);
 	if (!item) {
 		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_ITEM_NOT_FOUND));
@@ -6374,13 +6394,8 @@ int LuaScriptInterface::luaNetworkMessageAddItem(lua_State* L)
 		return 1;
 	}
 
-	NetworkMessage* message = tfs::lua::getUserdata<NetworkMessage>(L, 1);
-	if (message) {
-		message->addItem(item);
-		tfs::lua::pushBoolean(L, true);
-	} else {
-		lua_pushnil(L);
-	}
+	message->addItem(item);
+	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
 
