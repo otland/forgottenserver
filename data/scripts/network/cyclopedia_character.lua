@@ -128,7 +128,7 @@ local function sendGeneralStats(self, msg)
 	msg:addByte(CYCLOPEDIA_SKILL_MAGIC)
 	msg:addU16(self:getMagicLevel())
 	msg:addU16(self:getBaseMagicLevel())
-	msg:addU16(self:getBaseMagicLevel()) -- base + loyalty bonus
+	msg:addU16(self:getLoyaltyMagicLevel()) -- base + loyalty bonus
 	msg:addU16(self:getMagicLevelPercent() * 100)
 
 	for i = SKILL_FIST, SKILL_FISHING, 1 do
@@ -137,7 +137,7 @@ local function sendGeneralStats(self, msg)
 		msg:addU16(self:getSkillLevel(i))
 
 		-- base + loyalty bonus
-		msg:addU16(self:getSkillLevel(i))
+		msg:addU16(self:getLoyaltySkill(i))
 		msg:addU16(self:getSkillPercent(i) * 100)
 	end
 
@@ -177,7 +177,7 @@ local function sendBadges(self, msg)
 	msg:addByte(0x01) -- show account info
 	msg:addByte(0x01) -- account online
 	msg:addByte(self:isPremium() and 1 or 0)
-	msg:addString("") -- loyalty title
+	msg:addString(self:getLoyaltyTitle())
 
 	msg:addByte(0) -- badges count
 	-- structure:

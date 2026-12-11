@@ -2954,6 +2954,14 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getPremiumEndsAt", LuaScriptInterface::luaPlayerGetPremiumEndsAt);
 	registerMethod(L, "Player", "setPremiumEndsAt", LuaScriptInterface::luaPlayerSetPremiumEndsAt);
+	registerMethod(L, "Player", "getLoyaltyPoints", LuaScriptInterface::luaPlayerGetLoyaltyPoints);
+	registerMethod(L, "Player", "setLoyaltyPoints", LuaScriptInterface::luaPlayerSetLoyaltyPoints);
+	registerMethod(L, "Player", "getLoyaltyBonus", LuaScriptInterface::luaPlayerGetLoyaltyBonus);
+	registerMethod(L, "Player", "setLoyaltyBonus", LuaScriptInterface::luaPlayerSetLoyaltyBonus);
+	registerMethod(L, "Player", "getLoyaltyTitle", LuaScriptInterface::luaPlayerGetLoyaltyTitle);
+	registerMethod(L, "Player", "setLoyaltyTitle", LuaScriptInterface::luaPlayerSetLoyaltyTitle);
+	registerMethod(L, "Player", "getLoyaltySkill", LuaScriptInterface::luaPlayerGetLoyaltySkill);
+	registerMethod(L, "Player", "getLoyaltyMagicLevel", LuaScriptInterface::luaPlayerGetLoyaltyMagicLevel);
 
 	registerMethod(L, "Player", "hasBlessing", LuaScriptInterface::luaPlayerHasBlessing);
 	registerMethod(L, "Player", "addBlessing", LuaScriptInterface::luaPlayerAddBlessing);
@@ -10967,6 +10975,110 @@ int LuaScriptInterface::luaPlayerSetPremiumEndsAt(lua_State* L)
 	player->setPremiumTime(timestamp);
 	IOLoginData::updatePremiumTime(player->getAccount(), timestamp);
 	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetLoyaltyPoints(lua_State* L)
+{
+	// player:getLoyaltyPoints()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getLoyaltyPoints());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetLoyaltyPoints(lua_State* L)
+{
+	// player:setLoyaltyPoints(points)
+	// only the loaded player changes; the points are kept in the account, which the loyalty library updates
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	player->setLoyaltyPoints(tfs::lua::getNumber<uint32_t>(L, 2));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetLoyaltyBonus(lua_State* L)
+{
+	// player:getLoyaltyBonus()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getLoyaltyBonus());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetLoyaltyBonus(lua_State* L)
+{
+	// player:setLoyaltyBonus(percent)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	player->setLoyaltyBonus(tfs::lua::getNumber<uint16_t>(L, 2));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetLoyaltyTitle(lua_State* L)
+{
+	// player:getLoyaltyTitle()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushString(L, player->getLoyaltyTitle());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetLoyaltyTitle(lua_State* L)
+{
+	// player:setLoyaltyTitle(title)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	player->setLoyaltyTitle(tfs::lua::getString(L, 2));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetLoyaltySkill(lua_State* L)
+{
+	// player:getLoyaltySkill(skillType)
+	skills_t skillType = tfs::lua::getNumber<skills_t>(L, 2);
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player && skillType <= SKILL_LAST) {
+		tfs::lua::pushNumber(L, player->getLoyaltySkill(skillType));
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetLoyaltyMagicLevel(lua_State* L)
+{
+	// player:getLoyaltyMagicLevel()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getLoyaltyMagicLevel());
+	} else {
+		lua_pushnil(L);
+	}
 	return 1;
 }
 

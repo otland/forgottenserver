@@ -144,14 +144,15 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 
 	uint32_t accountId = result->getNumber<uint32_t>("account_id");
 
-	auto account =
-	    db.storeQuery(fmt::format("SELECT `type`, `premium_ends_at` FROM `accounts` WHERE `id` = {:d}", accountId));
+	auto account = db.storeQuery(
+	    fmt::format("SELECT `type`, `premium_ends_at`, `loyalty_points` FROM `accounts` WHERE `id` = {:d}", accountId));
 	if (!account) {
 		return false;
 	}
 
 	player->accountType = static_cast<AccountType_t>(account->getNumber<int32_t>("type"));
 	player->premiumEndsAt = account->getNumber<time_t>("premium_ends_at");
+	player->loyaltyPoints = account->getNumber<uint32_t>("loyalty_points");
 
 	player->setGUID(result->getNumber<uint32_t>("id"));
 	player->name = result->getString("name");

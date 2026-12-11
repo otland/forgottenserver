@@ -152,6 +152,18 @@ std::string Player::getDescription(int32_t lookDistance) const
 		}
 	}
 
+	if (!loyaltyTitle.empty()) {
+		if (lookDistance == -1) {
+			s << " You are ";
+		} else if (sex == PLAYERSEX_FEMALE) {
+			s << " She is ";
+		} else {
+			s << " He is ";
+		}
+		s << (std::string_view{"AEIOUaeiou"}.find(loyaltyTitle.front()) != std::string_view::npos ? "an " : "a ")
+		  << loyaltyTitle << '.';
+	}
+
 	if (party) {
 		if (lookDistance == -1) {
 			s << " Your party has ";
@@ -200,6 +212,65 @@ std::string Player::getDescription(int32_t lookDistance) const
 		s << ", which has " << memberCount << " members, " << guild->getMembersOnline().size() << " of them online.";
 	}
 	return s.str();
+}
+
+uint16_t Player::getLoyaltySkill(uint8_t skill) const
+{
+	uint16_t level = skills[skill].level;
+	if (loyaltyBonus == 0) {
+		return level;
+	}
+
+	// the bonus is a share of every try spent on the skill so far, added on top of the current tries
+	uint64_t total = skills[skill].tries;
+	for (uint16_t i = MINIMUM_SKILL_LEVEL + 1; i <= level; ++i) {
+		total += vocation->getReqSkillTries(skill, i);
+	}
+
+	uint64_t tries = skills[skill].tries + total * loyaltyBonus / 100;
+	while (level < std::numeric_limits<uint16_t>::max()) {
+		uint64_t nextReqTries = vocation->getReqSkillTries(skill, level + 1);
+		if (nextReqTries <= vocation->getReqSkillTries(skill, level) || tries < nextReqTries) {
+			break;
+		}
+		tries -= nextReqTries;
+		++level;
+	}
+	return level;
+}
+
+uint32_t Player::getLoyaltyMagicLevel() const
+{
+	uint32_t level = magLevel;
+	if (loyaltyBonus == 0) {
+		return level;
+	}
+
+	uint64_t total = manaSpent;
+	for (uint32_t i = 1; i <= level; ++i) {
+		total += vocation->getReqMana(i);
+	}
+
+	uint64_t spent = manaSpent + total * loyaltyBonus / 100;
+	while (true) {
+		uint64_t nextReqMana = vocation->getReqMana(level + 1);
+		if (nextReqMana <= vocation->getReqMana(level) || spent < nextReqMana) {
+			break;
+		}
+		spent -= nextReqMana;
+		++level;
+	}
+	return level;
+}
+
+void Player::setLoyaltyBonus(uint16_t bonus)
+{
+	if (loyaltyBonus == bonus) {
+		return;
+	}
+
+	loyaltyBonus = bonus;
+	sendSkills();
 }
 
 Item* Player::getInventoryItem(slots_t slot) const

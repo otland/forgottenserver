@@ -685,7 +685,7 @@ function Player.sendHighscores(self, entries, params)
 	end
 
 	msg:addByte(0xFF) -- unknown
-	msg:addByte(0x00) -- display loyalty title column
+	msg:addByte(0x01) -- display loyalty title column
 	msg:addByte(HIGHSCORES_CATEGORIES[params.category].type or 0x00)
 
 	msg:addU32(entries.ts)

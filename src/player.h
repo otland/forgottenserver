@@ -314,7 +314,9 @@ public:
 	AccountType_t getAccountType() const { return accountType; }
 	uint32_t getLevel() const { return level; }
 	uint8_t getLevelPercent() const { return levelPercent; }
-	uint32_t getMagicLevel() const { return std::max<int32_t>(0, magLevel + varStats[STAT_MAGICPOINTS]); }
+	uint32_t getMagicLevel() const { return std::max<int32_t>(0, getLoyaltyMagicLevel() + varStats[STAT_MAGICPOINTS]); }
+	// the magic level with the loyalty bonus, before equipment and conditions
+	uint32_t getLoyaltyMagicLevel() const;
 	uint32_t getSpecialMagicLevel(CombatType_t type) const
 	{
 		return std::max<int32_t>(0, specialMagicLevelSkill[combatTypeToIndex(type)]);
@@ -325,6 +327,15 @@ public:
 	bool isAccessPlayer() const { return group->access; }
 	bool isPremium() const;
 	void setPremiumTime(time_t premiumEndsAt);
+
+	// loyalty points belong to the account; the server adds them in the database, not with the player save
+	uint32_t getLoyaltyPoints() const { return loyaltyPoints; }
+	void setLoyaltyPoints(uint32_t points) { loyaltyPoints = points; }
+	// a percentage of the skill tries and mana spent that counts again towards skills and magic level
+	uint16_t getLoyaltyBonus() const { return loyaltyBonus; }
+	void setLoyaltyBonus(uint16_t bonus);
+	const std::string& getLoyaltyTitle() const { return loyaltyTitle; }
+	void setLoyaltyTitle(std::string_view title) { loyaltyTitle = title; }
 
 	bool setVocation(uint16_t vocId);
 	uint16_t getVocationId() const { return vocation->getId(); }
@@ -506,8 +517,10 @@ public:
 	uint16_t getSpecialSkill(uint8_t skill) const { return std::max<uint16_t>(0, varSpecialSkills[skill]); }
 	uint16_t getSkillLevel(uint8_t skill) const
 	{
-		return std::max<uint16_t>(0, skills[skill].level + varSkills[skill]);
+		return std::max<int32_t>(0, getLoyaltySkill(skill) + varSkills[skill]);
 	}
+	// the skill level with the loyalty bonus, before equipment and conditions
+	uint16_t getLoyaltySkill(uint8_t skill) const;
 	uint16_t getSpecialMagicLevelSkill(CombatType_t type) const
 	{
 		return std::max<int32_t>(0, specialMagicLevelSkill[combatTypeToIndex(type)]);
@@ -1312,6 +1325,9 @@ private:
 	time_t lastLoginSaved = 0;
 	time_t lastLogout = 0;
 	time_t premiumEndsAt = 0;
+	std::string loyaltyTitle;
+	uint32_t loyaltyPoints = 0;
+	uint16_t loyaltyBonus = 0;
 
 	uint64_t experience = 0;
 	uint64_t manaSpent = 0;
