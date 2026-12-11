@@ -386,6 +386,15 @@ CREATE TABLE IF NOT EXISTS `player_blessings_history` (
   FOREIGN KEY (`player_id`) REFERENCES `players`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
+CREATE TABLE IF NOT EXISTS `player_exiva_whitelist` (
+  `player_id` int NOT NULL,
+  `guild` tinyint(1) NOT NULL DEFAULT '0',
+  `target_id` int NOT NULL,
+  PRIMARY KEY (`player_id`,`guild`,`target_id`),
+  KEY `target` (`guild`,`target_id`),
+  FOREIGN KEY (`player_id`) REFERENCES `players`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
+
 CREATE TABLE IF NOT EXISTS `player_unjustified_kills` (
   `id` int NOT NULL AUTO_INCREMENT,
   `player_id` int NOT NULL,
@@ -448,7 +457,7 @@ CREATE TABLE IF NOT EXISTS `towns` (
   UNIQUE KEY `name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
-INSERT INTO `server_config` (`config`, `value`) VALUES ('db_version', '41'), ('players_record', '0');
+INSERT INTO `server_config` (`config`, `value`) VALUES ('db_version', '42'), ('players_record', '0');
 
 DROP TRIGGER IF EXISTS `ondelete_players`;
 DROP TRIGGER IF EXISTS `oncreate_guilds`;

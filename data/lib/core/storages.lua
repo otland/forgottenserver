@@ -21,7 +21,7 @@ PlayerStorageKeys = {
 	delayLargeSeaShell = 30019,
 	firstRod = 30020,
 	delayWallMirror = 30021,
-	-- empty: 30022
+	exivaRestrictions = 30022,
 	madSheepSummon = 30023,
 	crateUsable = 30024,
 	-- empty: 30025

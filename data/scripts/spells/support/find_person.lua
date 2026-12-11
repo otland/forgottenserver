@@ -35,6 +35,12 @@ function spell.onCastSpell(creature, variant)
 		return false
 	end
 
+	if not ExivaRestrictions.canFind(creature, target) then
+		creature:sendTextMessage(MESSAGE_STATUS_SMALL, "The character you are trying to find with Exiva is currently protected from your spell.")
+		creature:getPosition():sendMagicEffect(CONST_ME_POFF)
+		return false
+	end
+
 	local targetPosition = target:getPosition()
 	local creaturePosition = creature:getPosition()
 	local positionDifference = {x = creaturePosition.x - targetPosition.x, y = creaturePosition.y - targetPosition.y, z = creaturePosition.z - targetPosition.z}

@@ -726,7 +726,12 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0xC9: /* update tile */
 			break;
 		case 0xCA:
-			parseUpdateContainer(msg);
+			// the exiva options share the opcode with the older container refresh, which only sends a container id
+			if (msg.getRemainingBufferLength() > 1) {
+				parseScriptedPacket(recvbyte, msg);
+			} else {
+				parseUpdateContainer(msg);
+			}
 			break;
 		case 0xCB:
 			parseBrowseField(msg);
@@ -796,12 +801,7 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 			// case 0xFE: break; // store window history 2
 
 		default:
-			// we cannot pass an unique_ptr as capture here because
-			// std::function requires the callable object to be *copyable*
-			g_dispatcher.addTask([=, playerID = player->getID(),
-			                      msg = std::make_shared<NetworkMessage_ptr>(std::make_unique<NetworkMessage>(msg))]() {
-				g_game.parsePlayerNetworkMessage(playerID, recvbyte, std::move(*msg));
-			});
+			parseScriptedPacket(recvbyte, msg);
 			break;
 	}
 
@@ -1196,6 +1196,16 @@ void ProtocolGame::parseUpArrowContainer(NetworkMessage& msg)
 {
 	uint8_t cid = msg.getByte();
 	g_dispatcher.addTask([=, playerID = player->getID()]() { g_game.playerMoveUpContainer(playerID, cid); });
+}
+
+void ProtocolGame::parseScriptedPacket(uint8_t recvbyte, NetworkMessage& msg)
+{
+	// we cannot pass an unique_ptr as capture here because
+	// std::function requires the callable object to be *copyable*
+	g_dispatcher.addTask([=, playerID = player->getID(),
+	                      msg = std::make_shared<NetworkMessage_ptr>(std::make_unique<NetworkMessage>(msg))]() {
+		g_game.parsePlayerNetworkMessage(playerID, recvbyte, std::move(*msg));
+	});
 }
 
 void ProtocolGame::parseUpdateContainer(NetworkMessage& msg)
@@ -1780,7 +1790,7 @@ void ProtocolGame::sendClientFeatures()
 	msg.add<uint16_t>(0x00); // store images url (string or u16 0x00)
 	msg.add<uint16_t>(25);   // premium coin package size
 
-	msg.addByte(0x00); // exiva button enabled (bool)
+	msg.addByte(getBoolean(ConfigManager::EXIVA_RESTRICTIONS) ? 0x01 : 0x00); // exiva button enabled
 	msg.addByte(0x00); // Tournament button (bool)
 
 	writeToOutputBuffer(msg);

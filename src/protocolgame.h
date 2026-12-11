@@ -109,6 +109,7 @@ private:
 	void parseUseItem(NetworkMessage& msg);
 	void parseCloseContainer(NetworkMessage& msg);
 	void parseUpArrowContainer(NetworkMessage& msg);
+	void parseScriptedPacket(uint8_t recvbyte, NetworkMessage& msg);
 	void parseUpdateContainer(NetworkMessage& msg);
 	void parseTextWindow(NetworkMessage& msg);
 	void parseHouseWindow(NetworkMessage& msg);
