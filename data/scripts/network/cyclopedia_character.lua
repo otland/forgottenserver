@@ -451,6 +451,55 @@ local function sendStoreSummary(self, msg)
 	return true
 end
 
+local function sendInspection(self, msg)
+	local items = {}
+	for slot = CONST_SLOT_HEAD, CONST_SLOT_AMMO do
+		local item = self:getSlotItem(slot)
+		if item then
+			items[#items + 1] = {slot = slot, item = item}
+		end
+	end
+
+	msg:addByte(#items)
+	for _, entry in ipairs(items) do
+		msg:addByte(entry.slot)
+		Inspection.addItem(msg, entry.item:getName(), entry.item)
+	end
+
+	msg:addString(self:getName())
+	local outfit = self:getOutfit()
+	if outfit.lookType ~= 0 then
+		msg:addU16(outfit.lookType)
+		msg:addByte(outfit.lookHead)
+		msg:addByte(outfit.lookBody)
+		msg:addByte(outfit.lookLegs)
+		msg:addByte(outfit.lookFeet)
+		msg:addByte(outfit.lookAddons)
+	else
+		msg:addU16(outfit.lookTypeEx)
+	end
+
+	local outfitName = "unknown"
+	for _, entry in ipairs(Game.getOutfits(self:getSex())) do
+		if entry.lookType == outfit.lookType then
+			outfitName = entry.name
+			break
+		end
+	end
+
+	msg:addByte(3)
+	msg:addString("Level")
+	msg:addString(tostring(self:getLevel()))
+	msg:addString("Vocation")
+	msg:addString(self:getVocation():getName())
+	msg:addString("Outfit")
+	msg:addString(outfitName)
+
+	msg:sendToPlayer(self)
+	msg:delete()
+	return true
+end
+
 local function sendTitles(self, msg)
 	msg:addByte(0) -- current title
 	msg:addByte(0) -- titles
@@ -469,12 +518,9 @@ local ACHIEVEMENTS = 0x05
 local ITEM_SUMMARY = 0x06
 local APPEARANCES = 0x07
 local STORE = 0x08
+local INSPECTION = 0x09
 local BADGES = 0x0A
 local TITLES = 0x0B
-
---[[
-	local INSPECTION = 0x09
-]]--
 
 local handlers = {
 	[BASIC_INFO] = sendBasicInfo,
@@ -487,11 +533,8 @@ local handlers = {
 	[APPEARANCES] = sendAppearances,
 	[STORE] = sendStoreSummary,
 	[BADGES] = sendBadges,
+	[INSPECTION] = sendInspection,
 	[TITLES] = sendTitles,
-
-	--[[
-		[INSPECTION] = sendInspection,
-	]]--
 }
 
 local handler = PacketHandler(0xE5)
