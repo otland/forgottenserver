@@ -652,6 +652,9 @@ private:
 
 	static int luaPlayerGetDepotChest(lua_State* L);
 	static int luaPlayerGetInbox(lua_State* L);
+	static int luaPlayerGetStashItems(lua_State* L);
+	static int luaPlayerGetStashItemCount(lua_State* L);
+	static int luaPlayerSetStashItemCount(lua_State* L);
 
 	static int luaPlayerGetSkullTime(lua_State* L);
 	static int luaPlayerSetSkullTime(lua_State* L);

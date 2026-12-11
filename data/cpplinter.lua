@@ -359,6 +359,9 @@ Creature = {}
 ---@field getFreeCapacity fun(self: Player): number
 ---@field getDepotChest fun(self: Player, depotId: number, autoCreate?: boolean): Item
 ---@field getInbox fun(self: Player): Item
+---@field getStashItems fun(self: Player): table<integer, integer>
+---@field getStashItemCount fun(self: Player, itemId: integer): integer
+---@field setStashItemCount fun(self: Player, itemId: integer, count: integer): boolean
 ---@field getSkullTime fun(self: Player): number
 ---@field setSkullTime fun(self: Player, time: number)
 ---@field getRevengeKills fun(self: Player, killerGuid: number): number

@@ -494,6 +494,14 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 		} while (result->next());
 	}
 
+	// load supply stash
+	if ((result = db.storeQuery(fmt::format(
+	         "SELECT `item_id`, `item_count` FROM `player_stash` WHERE `player_id` = {:d}", player->getGUID())))) {
+		do {
+			player->setStashItemCount(result->getNumber<uint16_t>("item_id"), result->getNumber<uint32_t>("item_count"));
+		} while (result->next());
+	}
+
 	// load storage map
 	if ((result = db.storeQuery(
 	         fmt::format("SELECT `key`, `value` FROM `player_storage` WHERE `player_id` = {:d}", player->getGUID())))) {
@@ -871,6 +879,21 @@ bool IOLoginData::savePlayer(Player* player)
 	}
 
 	if (!saveItems(player, itemList, storeInboxQuery, propWriteStream)) {
+		return false;
+	}
+
+	if (!db.executeQuery(fmt::format("DELETE FROM `player_stash` WHERE `player_id` = {:d}", player->getGUID()))) {
+		return false;
+	}
+
+	DBInsert stashQuery("INSERT INTO `player_stash` (`player_id`, `item_id`, `item_count`) VALUES ");
+	for (const auto& [itemId, count] : player->getStashItems()) {
+		if (!stashQuery.addRow(fmt::format("{:d}, {:d}, {:d}", player->getGUID(), itemId, count))) {
+			return false;
+		}
+	}
+
+	if (!stashQuery.execute()) {
 		return false;
 	}
 
