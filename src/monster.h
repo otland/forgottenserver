@@ -67,6 +67,7 @@ public:
 	void setMasterPos(Position pos) { masterPos = pos; }
 
 	RaceType_t getRace() const override { return mType->info.race; }
+	uint32_t getRaceId() const { return mType->bestiaryInfo.raceId; }
 	int32_t getArmor() const override { return mType->info.armor; }
 	int32_t getDefense() const override { return mType->info.defense; }
 	bool isPushable() const override { return mType->info.pushable && baseSpeed != 0; }

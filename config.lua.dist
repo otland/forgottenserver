@@ -21,6 +21,10 @@ exivaRestrictions = false
 -- they did in the fight; they take it from the boss's corpse or from a reward chest in a depot within 7 days
 rewardChest = false
 
+-- NOTE: preySystem turns on the prey window, where players pick creatures to get a bonus against; prices, durations
+-- and bonuses are in data/scripts/lib/prey.lua
+preySystem = false
+
 -- Connection Config
 -- NOTE: maxPlayers set to 0 means no limit
 -- NOTE: allowWalkthrough is only applicable to players

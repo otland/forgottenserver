@@ -4345,6 +4345,22 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 		damage.primary.value = std::abs(damage.primary.value);
 		damage.secondary.value = std::abs(damage.secondary.value);
 
+		// prey: more damage to a player's prey, less damage from it; not again when onHealthChange events call this
+		// with the damage they already changed (and ORIGIN_NONE)
+		int32_t preyPercent = 0;
+		if (damage.origin != ORIGIN_NONE) {
+			if (attackerPlayer && target->getMonster()) {
+				preyPercent = attackerPlayer->getPreyBonusPercent(target->getMonster()->getRaceId(), PREY_BONUS_DAMAGE);
+			} else if (targetPlayer && attacker && attacker->getMonster()) {
+				preyPercent =
+				    -targetPlayer->getPreyBonusPercent(attacker->getMonster()->getRaceId(), PREY_BONUS_DEFENSE);
+			}
+		}
+		if (preyPercent != 0) {
+			damage.primary.value += static_cast<int64_t>(damage.primary.value) * preyPercent / 100;
+			damage.secondary.value += static_cast<int64_t>(damage.secondary.value) * preyPercent / 100;
+		}
+
 		int32_t healthChange = damage.primary.value + damage.secondary.value;
 		if (healthChange == 0) {
 			return true;

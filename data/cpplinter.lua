@@ -460,6 +460,9 @@ Creature = {}
 ---@field getLoyaltyBonus fun(self: Player): number
 ---@field setLoyaltyBonus fun(self: Player, percent: number): boolean
 ---@field getLoyaltyTitle fun(self: Player): string
+---@field getPreyBonus fun(self: Player, raceId: number): number?, number?
+---@field setPreyBonus fun(self: Player, raceId: number, bonusType: number, percent: number): boolean
+---@field removePreyBonus fun(self: Player, raceId: number): boolean
 ---@field setLoyaltyTitle fun(self: Player, title: string): boolean
 ---@field getLoyaltySkill fun(self: Player, skillType: number): number
 ---@field getLoyaltyMagicLevel fun(self: Player): number
@@ -2133,6 +2136,11 @@ ITEM_LABEL = 2599
 ITEM_AMULETOFLOSS = 2173
 ITEM_DOCUMENT_RO = 1968
 
+PREY_BONUS_DAMAGE = 0
+PREY_BONUS_DEFENSE = 1
+PREY_BONUS_EXPERIENCE = 2
+PREY_BONUS_LOOT = 3
+PREY_BONUS_NONE = 4
 RESOURCE_BANK_BALANCE = 0
 RESOURCE_GOLD_EQUIPPED = 1
 RESOURCE_PREY_WILDCARDS = 10
@@ -2210,6 +2218,7 @@ configKeys = {
 	HOUSE_PRICE_AS_RENT = 40,
 	EXIVA_RESTRICTIONS = 41,
 	REWARD_CHEST = 42,
+	PREY_SYSTEM = 43,
 
 	-- ConfigKeysString
 	MAP_NAME = 0,

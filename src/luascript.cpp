@@ -2296,6 +2296,11 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, RESOURCE_BANK_BALANCE);
 	registerEnum(L, RESOURCE_GOLD_EQUIPPED);
 	registerEnum(L, RESOURCE_PREY_WILDCARDS);
+	registerEnum(L, PREY_BONUS_DAMAGE);
+	registerEnum(L, PREY_BONUS_DEFENSE);
+	registerEnum(L, PREY_BONUS_EXPERIENCE);
+	registerEnum(L, PREY_BONUS_LOOT);
+	registerEnum(L, PREY_BONUS_NONE);
 	registerEnum(L, RESOURCE_DAILYREWARD_STREAK);
 	registerEnum(L, RESOURCE_DAILYREWARD_JOKERS);
 
@@ -2427,6 +2432,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::HOUSE_PRICE_AS_RENT);
 	registerEnumIn(L, "configKeys", ConfigManager::EXIVA_RESTRICTIONS);
 	registerEnumIn(L, "configKeys", ConfigManager::REWARD_CHEST);
+	registerEnumIn(L, "configKeys", ConfigManager::PREY_SYSTEM);
 
 	registerEnumIn(L, "configKeys", ConfigManager::QUEST_TRACKER_FREE_LIMIT);
 	registerEnumIn(L, "configKeys", ConfigManager::QUEST_TRACKER_PREMIUM_LIMIT);
@@ -2966,6 +2972,9 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "getLoyaltyBonus", LuaScriptInterface::luaPlayerGetLoyaltyBonus);
 	registerMethod(L, "Player", "setLoyaltyBonus", LuaScriptInterface::luaPlayerSetLoyaltyBonus);
 	registerMethod(L, "Player", "getLoyaltyTitle", LuaScriptInterface::luaPlayerGetLoyaltyTitle);
+	registerMethod(L, "Player", "getPreyBonus", LuaScriptInterface::luaPlayerGetPreyBonus);
+	registerMethod(L, "Player", "setPreyBonus", LuaScriptInterface::luaPlayerSetPreyBonus);
+	registerMethod(L, "Player", "removePreyBonus", LuaScriptInterface::luaPlayerRemovePreyBonus);
 	registerMethod(L, "Player", "setLoyaltyTitle", LuaScriptInterface::luaPlayerSetLoyaltyTitle);
 	registerMethod(L, "Player", "getLoyaltySkill", LuaScriptInterface::luaPlayerGetLoyaltySkill);
 	registerMethod(L, "Player", "getLoyaltyMagicLevel", LuaScriptInterface::luaPlayerGetLoyaltyMagicLevel);
@@ -11147,6 +11156,61 @@ int LuaScriptInterface::luaPlayerSetLoyaltyBonus(lua_State* L)
 	}
 
 	player->setLoyaltyBonus(tfs::lua::getNumber<uint16_t>(L, 2));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetPreyBonus(lua_State* L)
+{
+	// player:getPreyBonus(raceId)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const Player::PreyBonus* bonus = player->getPreyBonus(tfs::lua::getNumber<uint32_t>(L, 2));
+	if (!bonus) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	tfs::lua::pushNumber(L, bonus->type);
+	tfs::lua::pushNumber(L, bonus->percent);
+	return 2;
+}
+
+int LuaScriptInterface::luaPlayerSetPreyBonus(lua_State* L)
+{
+	// player:setPreyBonus(raceId, bonusType, percent)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	auto type = tfs::lua::getNumber<PreyBonus_t>(L, 3);
+	if (type >= PREY_BONUS_NONE) {
+		reportErrorFunc(L, "Unknown prey bonus type.");
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	player->setPreyBonus(tfs::lua::getNumber<uint32_t>(L, 2), type, tfs::lua::getNumber<uint16_t>(L, 4));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerRemovePreyBonus(lua_State* L)
+{
+	// player:removePreyBonus(raceId)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	player->removePreyBonus(tfs::lua::getNumber<uint32_t>(L, 2));
 	tfs::lua::pushBoolean(L, true);
 	return 1;
 }

@@ -1842,7 +1842,7 @@ void ProtocolGame::sendBasicData()
 	}
 
 	msg.addByte(player->getVocation()->getClientId());
-	msg.addByte(0x00); // is prey system enabled (bool)
+	msg.addByte(getBoolean(ConfigManager::PREY_SYSTEM) ? 0x01 : 0x00); // is prey system enabled
 
 	// unlock spells on action bar
 	msg.add<uint16_t>(0xFF);

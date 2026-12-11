@@ -52,6 +52,7 @@ enum boolean_config_t
 	HOUSE_PRICE_AS_RENT,
 	EXIVA_RESTRICTIONS,
 	REWARD_CHEST,
+	PREY_SYSTEM,
 
 	LAST_BOOLEAN_CONFIG /* this must be the last one */
 };

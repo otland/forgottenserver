@@ -1,6 +1,7 @@
 local callbacks = {
 	[RESOURCE_BANK_BALANCE] = Player.getBankBalance,
 	[RESOURCE_GOLD_EQUIPPED] = Player.getMoney,
+	[RESOURCE_PREY_WILDCARDS] = function(player) return Prey.getWildcards(player) end,
 }
 
 local handler = PacketHandler(0xED)
