@@ -101,3 +101,40 @@ def test_no_logout_in_fight(player, server, arena):
     client.message("You may not logout during", mark)
     assert someone.state
     someone.lua("player:removeCondition(CONDITION_INFIGHT)")
+
+
+def test_every_health_script_gets_positive_damage(player, server, arena):
+    client, someone = player
+    x, y, z = arena
+    # the player already has the reward chest's health event; this one comes after it
+    someone.lua("player:registerEvent('E2EHealth')")
+    server.lua("E2E.seen = nil E2E.hooks.onHealthChange = function(creature, attacker, primary) E2E.seen = primary end")
+    try:
+        rat = server.monster("Rat", x + 3, y, z, still=True)
+        server.lua("doTargetCombatHealth(%d, %d, COMBAT_PHYSICALDAMAGE, -50, -50, CONST_ME_NONE)"
+                   % (rat, someone.lua("return player:getId()")))
+        assert server.lua("return E2E.seen") == 50
+        assert someone.lua("return player:getHealth()") == someone.lua("return player:getMaxHealth()") - 50
+    finally:
+        server.lua("E2E.hooks.onHealthChange = nil")
+        someone.lua("player:unregisterEvent('E2EHealth')")
+        server.lua("local m = Creature(%d) if m then m:remove() end" % rat)
+
+
+def test_area_critical_hit(player, server, arena):
+    client, someone = player
+    x, y, z = arena
+    someone.lua("""local c = Condition(CONDITION_ATTRIBUTES)
+        c:setParameter(CONDITION_PARAM_TICKS, 60000)
+        c:setParameter(CONDITION_PARAM_SPECIALSKILL_CRITICALHITCHANCE, 100)
+        c:setParameter(CONDITION_PARAM_SPECIALSKILL_CRITICALHITAMOUNT, 50)
+        player:addCondition(c)""")
+    rat = server.monster("Rat", x + 3, y, z, still=True)
+    server.lua("local m = Monster(%d) m:setMaxHealth(10000) m:setHealth(10000)" % rat)
+    try:
+        # 50% more on a critical hit, the same as with a single target
+        server.lua("doAreaCombat(%d, COMBAT_PHYSICALDAMAGE, Position(%d, %d, %d), 0, -100, -100, CONST_ME_NONE)"
+                   % (someone.lua("return player:getId()"), x + 3, y, z))
+        assert server.lua("return Monster(%d):getHealth()" % rat) == 10000 - 150
+    finally:
+        server.lua("local m = Monster(%d) if m then m:remove() end" % rat)

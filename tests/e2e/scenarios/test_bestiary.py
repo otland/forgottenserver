@@ -37,3 +37,19 @@ def test_tracker(player, server, arena):
     watch_tracker(client)
     client.lua("g_game.sendStatusTrackerBestiary(%d, false)" % race)
     client.wait("return E2ETracker and #E2ETracker == 0")
+
+
+def test_shared_kill_counts_once(two_players, server, arena):
+    (_, a), (_, b) = two_players
+    x, y, z = arena
+    ids = [someone.lua("return player:getId()") for someone in (a, b)]
+    raceId = server.lua("return MonsterType('Rat'):getBestiaryInfo().raceId")
+    before = [someone.lua("return player:getBestiaryKills(%d)" % raceId) for someone in (a, b)]
+    rat = server.lua("local m = Game.createMonster('Rat', Position(%d, %d, %d), false, true) m:setMaxHealth(1000) "
+                     "m:setHealth(1000) return m:getId()" % (x + 2, y, z))
+    # a does the most damage, b the last hit: the death runs onKill for both
+    server.lua("doTargetCombatHealth(%d, %d, COMBAT_PHYSICALDAMAGE, -900, -900, CONST_ME_NONE)" % (ids[0], rat))
+    server.lua("doTargetCombatHealth(%d, %d, COMBAT_PHYSICALDAMAGE, -500, -500, CONST_ME_NONE)" % (ids[1], rat))
+    server.wait("return Creature(%d) == nil" % rat)
+    after = [someone.lua("return player:getBestiaryKills(%d)" % raceId) for someone in (a, b)]
+    assert [n - m for n, m in zip(after, before)] == [1, 1]

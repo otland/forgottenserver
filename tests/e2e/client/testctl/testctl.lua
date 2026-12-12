@@ -75,7 +75,8 @@ local EVENTS = {
   'onCounterTrade', 'onCloseTrade', 'onModalDialog', 'onEditText', 'onEditList', 'onQuestLog', 'onQuestLine',
   'onAddVip', 'onVipStateChange', 'onOpenOutfitWindow', 'onMarketEnter', 'onMarketLeave', 'onMarketBrowse',
   'onSpellCooldown', 'onSpellGroupCooldown', 'onReceiveExivaOptions', 'onParseItemDetail',
-  'onParseCyclopediaCharacterInspection',
+  'onParseCyclopediaCharacterInspection', 'onPreyLocked', 'onPreyInactive', 'onPreyActive', 'onPreySelection',
+  'onPreySelectionChangeMonster', 'onPreyListSelection', 'onPreyTimeLeft', 'onPreyRerollPrice',
 }
 
 -- Helpers for the chunks the tests send ------------------------------------------------------------------------------

@@ -100,7 +100,7 @@ E2E.hooks = {}
 local health = CreatureEvent("E2EHealth")
 function health.onHealthChange(creature, attacker, ...)
 	if E2E.hooks.onHealthChange then
-		E2E.hooks.onHealthChange(creature)
+		E2E.hooks.onHealthChange(creature, attacker, ...)
 	end
 	return ...
 end
