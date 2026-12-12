@@ -146,7 +146,7 @@ function skinning.onUse(player, item, fromPosition, target, toPosition, isHotkey
 			transform = false
 			target:remove()
 		end
-	elseif randomChance <= skin.chance then
+	elseif randomChance <= skin.chance * (1 + Charms.getScavengeBonus(player, target.itemid) / 100) then
 		if table.contains({7441, 7442, 7444, 7445}, target.itemid) then
 			if skin.newItem == 7446 then
 				player:addAchievement("Ice Sculptor")

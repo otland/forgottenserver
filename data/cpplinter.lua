@@ -424,6 +424,8 @@ Creature = {}
 ---@field addSoul fun(self: Player, amount: number)
 ---@field getMaxSoul fun(self: Player): number
 ---@field getBankBalance fun(self: Player): number
+---@field getDeathLossReduction fun(self: Player): number
+---@field setDeathLossReduction fun(self: Player, percent: number): boolean
 ---@field setBankBalance fun(self: Player, balance: number)
 ---@field addItem fun(self: Player, itemId: number, count?: number): Item
 ---@field addItemEx fun(self: Player, item: Item, copyItem?: boolean): boolean
@@ -565,6 +567,7 @@ OfflinePlayer = {}
 ---@field selectTarget fun(self: Monster, creature: Creature): boolean
 ---@field searchTarget fun(self: Monster): boolean
 ---@field isWalkingToSpawn fun(self: Monster): boolean
+---@field preventFleeing fun(self: Monster, duration: number): boolean
 ---@field walkToSpawn fun(self: Monster)
 ---@field hasSpecialIcon fun(self: Monster): boolean
 ---@field setSpecialIcon fun(self: Monster, iconId: number)
@@ -1012,7 +1015,7 @@ TalkAction = {}
 ---@field onAdvance fun(player:Player, skill:integer, oldLevel:integer, newLevel:integer):boolean
 ---@field onKill fun(player:Player, target:Creature):boolean
 ---@field onTextEdit fun(player:Player, item:Item, text:string, windowTextId:integer):boolean
----@field onHealthChange fun(creature:Creature, attacker:Creature, primaryDamage:integer, primaryType:integer, secondaryDamage:integer, secondaryType:integer, origin:integer):integer, integer, integer, integer
+---@field onHealthChange fun(creature:Creature, attacker:Creature, primaryDamage:integer, primaryType:integer, secondaryDamage:integer, secondaryType:integer, origin:integer, critical:boolean):integer, integer, integer, integer
 ---@field onManaChange fun(creature:Creature, attacker:Creature, primaryDamage:integer, primaryType:integer, secondaryDamage:integer, secondaryType:integer, origin:integer):integer, integer, integer, integer
 ---@field onModalWindow fun(player:Player, modalWindowId:integer, buttonId:integer, choiceId:integer):nil
 ---@field onExtendedOpcode fun(player:Player, opcode:integer, buffer:string):boolean

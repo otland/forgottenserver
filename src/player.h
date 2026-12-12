@@ -282,6 +282,10 @@ public:
 	uint8_t getProtectingBlessings() const;
 	// Low level characters are protected as if they had all blessings.
 	bool hasAdventurersBlessing() const;
+
+	// how much less experience, skill and magic level the next death costs, in percent
+	uint8_t getDeathLossReduction() const { return deathLossReduction; }
+	void setDeathLossReduction(uint8_t percent) { deathLossReduction = std::min<uint8_t>(percent, 100); }
 	static std::string_view getBlessingName(uint8_t blessing);
 
 	bool isOffline() const { return (getID() == 0); }
@@ -1362,6 +1366,7 @@ private:
 	uint64_t manaSpent = 0;
 	uint64_t lastAttack = 0;
 	uint64_t bankBalance = 0;
+	uint8_t deathLossReduction = 0;
 	int64_t lastFailedFollow = 0;
 	int64_t skullTicks = 0;
 	int64_t lastWalkthroughAttempt = 0;
