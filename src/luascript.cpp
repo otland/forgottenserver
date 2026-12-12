@@ -35,6 +35,7 @@
 #include "spells.h"
 #include "storeinbox.h"
 #include "teleport.h"
+#include "tools.h"
 #include "weapons.h"
 
 #include <cmath>
@@ -18546,12 +18547,12 @@ int LuaScriptInterface::luaGlobalEventTime(lua_State* L)
 		}
 
 		time_t current_time = time(nullptr);
-		tm* timeinfo = localtime(&current_time);
-		timeinfo->tm_hour = hour;
-		timeinfo->tm_min = min;
-		timeinfo->tm_sec = sec;
+		std::tm timeinfo = localTime(current_time);
+		timeinfo.tm_hour = hour;
+		timeinfo.tm_min = min;
+		timeinfo.tm_sec = sec;
 
-		time_t difference = static_cast<time_t>(difftime(mktime(timeinfo), current_time));
+		time_t difference = static_cast<time_t>(difftime(mktime(&timeinfo), current_time));
 		if (difference < 0) {
 			difference += 86400;
 		}

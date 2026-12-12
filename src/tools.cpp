@@ -221,6 +221,17 @@ std::string formatDateShort(time_t time)
 	return std::format("{:%d %b %Y}", std::chrono::system_clock::from_time_t(time));
 }
 
+std::tm localTime(time_t time)
+{
+	std::tm result{};
+#ifdef _WIN32
+	localtime_s(&result, &time);
+#else
+	localtime_r(&time, &result);
+#endif
+	return result;
+}
+
 Position getNextPosition(Direction direction, Position pos)
 {
 	switch (direction) {

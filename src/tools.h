@@ -40,6 +40,8 @@ Direction getDirectionTo(const Position& from, const Position& to);
 std::string getFirstLine(const std::string& str);
 
 std::string formatDateShort(time_t time);
+// The local time, without the shared buffer that localtime uses.
+std::tm localTime(time_t time);
 
 uint16_t getDepotBoxId(uint16_t index);
 MagicEffectClasses getMagicEffect(const std::string& strValue);
