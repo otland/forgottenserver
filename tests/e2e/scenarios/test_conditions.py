@@ -32,7 +32,8 @@ def test_kept_after_the_end(server, rat):
 
 def test_survives_relog(player, server):
     client, someone = player
-    someone.lua(POISON % "player")
+    # a slow poison: its first hit puts the player in a fight, which would keep them online
+    someone.lua(POISON.replace("1000", "10000") % "player")
     client.logout()
     server.wait("return not Player('%s')" % someone.name)
     client.login(someone)

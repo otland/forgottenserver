@@ -108,3 +108,9 @@ def test_kept_after_logout(two_players):
     reply = hidden_client.event("onReceiveExivaOptions", since=mark)
     assert list(reply[:6]) == ONLY[:4] + [True, False]
     assert list(reply[6]) == [seeker.name]
+
+
+def test_config_key_is_registered(server):
+    # without it, configKeys.EXIVA_RESTRICTIONS is nil and getBoolean reads another key
+    assert server.lua("return configKeys.EXIVA_RESTRICTIONS ~= nil and "
+                      "configManager.getBoolean(configKeys.EXIVA_RESTRICTIONS)") is True
