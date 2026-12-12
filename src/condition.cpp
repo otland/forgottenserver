@@ -913,15 +913,23 @@ bool ConditionRegeneration::executeCondition(Creature* creature, int32_t interva
 	internalHealthTicks += interval;
 	internalManaTicks += interval;
 
+	// in a protection zone, only the resting area bonuses of a player regenerate, and not buffs
+	uint8_t healthFactor = 1;
+	uint8_t manaFactor = 1;
 	if (creature->getZone() == ZONE_PROTECTION) {
-		return ConditionGeneric::executeCondition(creature, interval);
+		Player* player = isBuff ? nullptr : creature->getPlayer();
+		healthFactor = player ? player->getRestingHealthRegeneration() : 0;
+		manaFactor = player ? player->getRestingManaRegeneration() : 0;
+		if (healthFactor == 0 && manaFactor == 0) {
+			return ConditionGeneric::executeCondition(creature, interval);
+		}
 	}
 
-	if (internalHealthTicks >= healthTicks) {
+	if (healthFactor > 0 && internalHealthTicks >= healthTicks) {
 		internalHealthTicks = 0;
 
 		int32_t realHealthGain = creature->getHealth();
-		creature->changeHealth(healthGain);
+		creature->changeHealth(healthGain * healthFactor);
 		realHealthGain = creature->getHealth() - realHealthGain;
 
 		if (isBuff && realHealthGain > 0) {
@@ -951,12 +959,12 @@ bool ConditionRegeneration::executeCondition(Creature* creature, int32_t interva
 		}
 	}
 
-	if (internalManaTicks >= manaTicks) {
+	if (manaFactor > 0 && internalManaTicks >= manaTicks) {
 		internalManaTicks = 0;
 
 		if (Player* player = creature->getPlayer()) {
 			int32_t realManaGain = player->getMana();
-			player->changeMana(manaGain);
+			player->changeMana(manaGain * manaFactor);
 			realManaGain = player->getMana() - realManaGain;
 
 			if (isBuff && realManaGain > 0) {

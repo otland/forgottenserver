@@ -512,6 +512,12 @@ Creature = {}
 ---@field setClientStaminaBonusDisplay fun(self: Player, display: number)
 ---@field getClientLowLevelBonusDisplay fun(self: Player): number
 ---@field setClientLowLevelBonusDisplay fun(self: Player, display: number)
+---@field getXpBoostPercent fun(self: Player): number
+---@field setXpBoostPercent fun(self: Player, percent: number): boolean
+---@field getXpBoostTime fun(self: Player): number
+---@field setXpBoostTime fun(self: Player, seconds: number): boolean
+---@field getRestingRegeneration fun(self: Player): number, number
+---@field setRestingRegeneration fun(self: Player, health: number, mana: number): boolean
 Player = {}
 
 ---@class OfflinePlayer

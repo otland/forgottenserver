@@ -1277,6 +1277,21 @@ public:
 	uint16_t getClientLowLevelBonusDisplay() const { return clientLowLevelBonusDisplay; }
 	void setClientLowLevelBonusDisplay(uint16_t value) { clientLowLevelBonusDisplay = value; }
 
+	uint16_t getXpBoostPercent() const { return xpBoostPercent; }
+	void setXpBoostPercent(uint16_t value) { xpBoostPercent = value; }
+
+	uint16_t getXpBoostTime() const { return xpBoostTime; }
+	void setXpBoostTime(uint16_t value) { xpBoostTime = value; }
+
+	// how many times the regeneration of health and mana in a protection zone, 0 for none
+	uint8_t getRestingHealthRegeneration() const { return restingHealthRegeneration; }
+	uint8_t getRestingManaRegeneration() const { return restingManaRegeneration; }
+	void setRestingRegeneration(uint8_t health, uint8_t mana)
+	{
+		restingHealthRegeneration = health;
+		restingManaRegeneration = mana;
+	}
+
 private:
 	std::forward_list<std::shared_ptr<Condition>> getMuteConditions() const;
 
@@ -1430,6 +1445,10 @@ private:
 	uint16_t clientExpDisplay = 100;
 	uint16_t clientStaminaBonusDisplay = 100;
 	uint16_t clientLowLevelBonusDisplay = 0;
+	uint16_t xpBoostPercent = 0;
+	uint16_t xpBoostTime = 0;
+	uint8_t restingHealthRegeneration = 0;
+	uint8_t restingManaRegeneration = 0;
 
 	uint8_t soul = 0;
 	std::array<uint8_t, BLESSING_LAST> blessings = {};

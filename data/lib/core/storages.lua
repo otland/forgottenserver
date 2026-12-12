@@ -28,13 +28,19 @@ PlayerStorageKeys = {
 	afflictedOutfit = 30026,
 	afflictedPlagueMask = 30027,
 	afflictedPlagueBell = 30028,
-	-- empty: 30029
-	-- empty: 30030
+	xpBoostTime = 30029,
+	xpBoostPurchases = 30030,
 	nailCaseUseCount = 30031,
 	swampDigging = 30032,
 	insectoidCell = 30033,
 	preyWildcards = 30034,
 	mutatedPumpkin = 30035,
+	dailyRewardStreak = 30036, -- days in a row with a daily reward
+	dailyRewardDay = 30037, -- the next reward of the week, from 0
+	dailyRewardLastClaim = 30038, -- the day (DailyReward.getDay) of the last claim
+	dailyRewardJokers = 30039,
+	dailyRewardJokerMonth = 30040, -- the month of the last free joker
+	dailyRewardInstantAccess = 30041, -- instant reward accesses, to claim without a shrine
 
 	-- Achievements:
 	achievementsTotal = 19999,

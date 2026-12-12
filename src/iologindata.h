@@ -22,6 +22,7 @@ public:
 	static uint32_t getAccountIdByPlayerId(uint32_t playerId);
 
 	static AccountType_t getAccountType(uint32_t accountId);
+	static uint32_t getCoins(uint32_t accountId);
 	static void setAccountType(uint32_t accountId, AccountType_t accountType);
 	static void updateOnlineStatus(uint32_t guid, bool login);
 	static bool preloadPlayer(Player* player);

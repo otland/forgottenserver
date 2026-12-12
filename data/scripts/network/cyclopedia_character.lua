@@ -95,10 +95,11 @@ local function sendGeneralStats(self, msg)
 	msg:addU16(self:getClientExpDisplay())
 	msg:addU32(0) -- tournament exp (deprecated)
 	msg:addU16(self:getClientLowLevelBonusDisplay())
-	msg:addU16(0) -- store exp bonus
+	local xpBoostTime = self:getXpBoostTime()
+	msg:addU16(xpBoostTime > 0 and self:getXpBoostPercent() or 0) -- store exp bonus
 	msg:addU16(self:getClientStaminaBonusDisplay())
-	msg:addU16(0) -- exp boost remaining time
-	msg:addByte(0) -- enable exp boost store button
+	msg:addU16(xpBoostTime) -- exp boost remaining time
+	msg:addByte(xpBoostTime > 0 and 0 or 1) -- enable exp boost store button
 
 	msg:addU32(self:getHealth())
 	msg:addU32(self:getMaxHealth())
@@ -432,14 +433,14 @@ local function sendAppearances(self, msg)
 	return true
 end
 
--- what the character got from the store, which there is none of
+-- what the character got from the store
 local function sendStoreSummary(self, msg)
-	msg:addU32(0) -- XP boost time
+	msg:addU32(self:getXpBoostTime()) -- XP boost time
 	msg:addU32(0) -- daily reward XP boost time
 	msg:addByte(0) -- blessings
 	msg:addByte(0) -- prey slots
 	msg:addByte(0) -- prey wildcards
-	msg:addByte(0) -- instant reward accesses
+	msg:addByte(math.min(DailyReward.getInstantAccess(self), 0xFF)) -- instant reward accesses
 	msg:addByte(0) -- charm expansion
 	msg:addByte(0) -- hirelings
 	msg:addByte(0) -- hireling jobs
