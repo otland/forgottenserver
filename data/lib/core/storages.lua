@@ -48,4 +48,8 @@ PlayerStorageKeys = {
 
 	-- Prey: the slots, 20 keys from preyBase + slot * 20 (data/scripts/lib/prey.lua)
 	preyBase = 600000,
+
+	-- Charms (data/scripts/lib/charms.lua): the tier of each charm at charmsBase + id, the creature it is on at
+	-- charmsBase + 100 + id, and the charm points spent at charmsBase + 200
+	charmsBase = 700000,
 }

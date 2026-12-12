@@ -2208,7 +2208,9 @@ void Player::death(Creature* lastHitCreature)
 			sumMana += vocation->getReqMana(i);
 		}
 
-		double deathLossPercent = getLostPercent() * (unfairFightReduction / 100.);
+		double deathLossPercent =
+		    getLostPercent() * (unfairFightReduction / 100.) * ((100 - deathLossReduction) / 100.);
+		deathLossReduction = 0;
 		removeManaSpent(static_cast<uint64_t>((sumMana + manaSpent) * deathLossPercent), false);
 
 		// Skill loss

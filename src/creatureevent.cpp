@@ -547,7 +547,7 @@ void pushCombatDamage(lua_State* L, const CombatDamage& damage)
 
 void CreatureEvent::executeHealthChange(Creature* creature, Creature* attacker, CombatDamage& damage)
 {
-	// onHealthChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin)
+	// onHealthChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin, critical)
 	if (!tfs::lua::reserveScriptEnv()) {
 		std::cout << "[Error - CreatureEvent::executeHealthChange] Call stack overflow" << std::endl;
 		return;
@@ -569,8 +569,9 @@ void CreatureEvent::executeHealthChange(Creature* creature, Creature* attacker, 
 	}
 
 	pushCombatDamage(L, damage);
+	tfs::lua::pushBoolean(L, damage.critical);
 
-	if (tfs::lua::protectedCall(L, 7, 4) != 0) {
+	if (tfs::lua::protectedCall(L, 8, 4) != 0) {
 		reportErrorFunc(nullptr, tfs::lua::popString(L));
 	} else {
 		damage.primary.value = std::abs(tfs::lua::getNumber<int32_t>(L, -4));

@@ -2926,6 +2926,8 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "getMaxSoul", LuaScriptInterface::luaPlayerGetMaxSoul);
 
 	registerMethod(L, "Player", "getBankBalance", LuaScriptInterface::luaPlayerGetBankBalance);
+	registerMethod(L, "Player", "getDeathLossReduction", LuaScriptInterface::luaPlayerGetDeathLossReduction);
+	registerMethod(L, "Player", "setDeathLossReduction", LuaScriptInterface::luaPlayerSetDeathLossReduction);
 	registerMethod(L, "Player", "setBankBalance", LuaScriptInterface::luaPlayerSetBankBalance);
 
 	registerMethod(L, "Player", "addItem", LuaScriptInterface::luaPlayerAddItem);
@@ -3111,6 +3113,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Monster", "searchTarget", LuaScriptInterface::luaMonsterSearchTarget);
 
 	registerMethod(L, "Monster", "isWalkingToSpawn", LuaScriptInterface::luaMonsterIsWalkingToSpawn);
+	registerMethod(L, "Monster", "preventFleeing", LuaScriptInterface::luaMonsterPreventFleeing);
 	registerMethod(L, "Monster", "walkToSpawn", LuaScriptInterface::luaMonsterWalkToSpawn);
 
 	registerMethod(L, "Monster", "hasSpecialIcon", LuaScriptInterface::luaMonsterHasIcon);
@@ -10420,6 +10423,31 @@ int LuaScriptInterface::luaPlayerGetBankBalance(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerGetDeathLossReduction(lua_State* L)
+{
+	// player:getDeathLossReduction()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getDeathLossReduction());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetDeathLossReduction(lua_State* L)
+{
+	// player:setDeathLossReduction(percent)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setDeathLossReduction(tfs::lua::getNumber<uint8_t>(L, 2));
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerSetBankBalance(lua_State* L)
 {
 	// player:setBankBalance(bankBalance)
@@ -12424,6 +12452,19 @@ int LuaScriptInterface::luaMonsterIsWalkingToSpawn(lua_State* L)
 	Monster* monster = tfs::lua::getUserdata<Monster>(L, 1);
 	if (monster) {
 		tfs::lua::pushBoolean(L, monster->isWalkingToSpawn());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterPreventFleeing(lua_State* L)
+{
+	// monster:preventFleeing(duration)
+	Monster* monster = tfs::lua::getUserdata<Monster>(L, 1);
+	if (monster) {
+		monster->preventFleeing(tfs::lua::getNumber<int64_t>(L, 2));
+		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
 	}

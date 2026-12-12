@@ -107,8 +107,15 @@ function handler.onReceive(player, msg)
 	end
 
 	if progress > 3 then
-		response:addByte(0)
-		response:addByte(1)
+		local charms = Charms.getOn(player, raceId)
+		if charms[1] then
+			response:addByte(1)
+			response:addByte(charms[1])
+			response:addU32(Charms.getRemoveCost(player))
+		else
+			response:addByte(0)
+			response:addByte(1)
+		end
 	end
 
 	response:sendToPlayer(player)
