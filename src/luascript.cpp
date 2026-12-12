@@ -2454,6 +2454,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Game", "getSpectators", LuaScriptInterface::luaGameGetSpectators);
 	registerMethod(L, "Game", "getPlayers", LuaScriptInterface::luaGameGetPlayers);
+	registerMethod(L, "Game", "withPlayer", LuaScriptInterface::luaGameWithPlayer);
 	registerMethod(L, "Game", "getNpcs", LuaScriptInterface::luaGameGetNpcs);
 	registerMethod(L, "Game", "getMonsters", LuaScriptInterface::luaGameGetMonsters);
 	registerMethod(L, "Game", "loadMap", LuaScriptInterface::luaGameLoadMap);
@@ -2980,6 +2981,32 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "addMapMark", LuaScriptInterface::luaPlayerAddMapMark);
 
 	registerMethod(L, "Player", "save", LuaScriptInterface::luaPlayerSave);
+
+	// OfflinePlayer: the character of a player who is not online, only inside Game.withPlayer. It has the
+	// methods that need neither the map nor a client; Game.withPlayer saves it.
+	registerClass(L, "OfflinePlayer", "");
+	registerMetaMethod(L, "OfflinePlayer", "__eq", LuaScriptInterface::luaUserdataCompare);
+	registerMethod(L, "OfflinePlayer", "getName", LuaScriptInterface::luaCreatureGetName);
+	registerMethod(L, "OfflinePlayer", "getGuid", LuaScriptInterface::luaPlayerGetGuid);
+	registerMethod(L, "OfflinePlayer", "getAccountId", LuaScriptInterface::luaPlayerGetAccountId);
+	registerMethod(L, "OfflinePlayer", "getAccountType", LuaScriptInterface::luaPlayerGetAccountType);
+	registerMethod(L, "OfflinePlayer", "getLevel", LuaScriptInterface::luaPlayerGetLevel);
+	registerMethod(L, "OfflinePlayer", "getExperience", LuaScriptInterface::luaPlayerGetExperience);
+	registerMethod(L, "OfflinePlayer", "getVocation", LuaScriptInterface::luaPlayerGetVocation);
+	registerMethod(L, "OfflinePlayer", "getSex", LuaScriptInterface::luaPlayerGetSex);
+	registerMethod(L, "OfflinePlayer", "getTown", LuaScriptInterface::luaPlayerGetTown);
+	registerMethod(L, "OfflinePlayer", "getGroup", LuaScriptInterface::luaPlayerGetGroup);
+	registerMethod(L, "OfflinePlayer", "getStorageValue", LuaScriptInterface::luaCreatureGetStorageValue);
+	registerMethod(L, "OfflinePlayer", "setStorageValue", LuaScriptInterface::luaCreatureSetStorageValue);
+	registerMethod(L, "OfflinePlayer", "getInbox", LuaScriptInterface::luaPlayerGetInbox);
+	registerMethod(L, "OfflinePlayer", "getDepotChest", LuaScriptInterface::luaPlayerGetDepotChest);
+	registerMethod(L, "OfflinePlayer", "getStashItems", LuaScriptInterface::luaPlayerGetStashItems);
+	registerMethod(L, "OfflinePlayer", "getStashItemCount", LuaScriptInterface::luaPlayerGetStashItemCount);
+	registerMethod(L, "OfflinePlayer", "setStashItemCount", LuaScriptInterface::luaPlayerSetStashItemCount);
+	registerMethod(L, "OfflinePlayer", "getBankBalance", LuaScriptInterface::luaPlayerGetBankBalance);
+	registerMethod(L, "OfflinePlayer", "setBankBalance", LuaScriptInterface::luaPlayerSetBankBalance);
+	registerMethod(L, "OfflinePlayer", "getPremiumEndsAt", LuaScriptInterface::luaPlayerGetPremiumEndsAt);
+	registerMethod(L, "OfflinePlayer", "setPremiumEndsAt", LuaScriptInterface::luaPlayerSetPremiumEndsAt);
 	registerMethod(L, "Player", "popupFYI", LuaScriptInterface::luaPlayerPopupFYI);
 
 	registerMethod(L, "Player", "isPzLocked", LuaScriptInterface::luaPlayerIsPzLocked);
@@ -4701,6 +4728,77 @@ int LuaScriptInterface::luaGameGetSpectators(lua_State* L)
 		tfs::lua::pushUserdata(L, creature);
 		tfs::lua::setCreatureMetatable(L, -1, creature);
 		lua_rawseti(L, -2, ++index);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaGameWithPlayer(lua_State* L)
+{
+	// Game.withPlayer(guid or name, callback)
+	// Calls callback(player) with the player if they are online. Otherwise it loads their character from the
+	// database, calls callback with it, saves it unless callback returns false, and releases it. Returns nil if
+	// there is no such player, and whether the save succeeded otherwise. An error in callback is raised again
+	// once the character is released, without saving it.
+	static std::unordered_set<uint32_t> loaded;
+
+	const bool byGuid = isNumber(L, 1);
+	if ((!byGuid && lua_type(L, 1) != LUA_TSTRING) || !lua_isfunction(L, 2)) {
+		return luaL_error(L, "Game.withPlayer: expected a guid or name and a function");
+	}
+
+	// leaves true or false on the stack, or the error message
+	auto call = [L](Player* player, std::string_view metatable) {
+		lua_pushvalue(L, 2);
+		tfs::lua::pushUserdata<Player>(L, player);
+		tfs::lua::setMetatable(L, -1, metatable);
+		if (tfs::lua::protectedCall(L, 1, 1) != 0) {
+			return false;
+		}
+
+		bool keep = !lua_isboolean(L, -1) || lua_toboolean(L, -1);
+		lua_pop(L, 1);
+		lua_pushboolean(L, keep);
+		return true;
+	};
+
+	if (Player* player = byGuid ? g_game.getPlayerByGUID(tfs::lua::getNumber<uint32_t>(L, 1))
+	                            : g_game.getPlayerByName(tfs::lua::getString(L, 1))) {
+		if (!call(player, "Player")) {
+			return lua_error(L);
+		}
+		lua_pop(L, 1);
+		tfs::lua::pushBoolean(L, true);
+		return 1;
+	}
+
+	bool ok;
+	{
+		auto offline = std::make_shared<Player>(nullptr);
+		if (byGuid ? !IOLoginData::loadPlayerById(offline.get(), tfs::lua::getNumber<uint32_t>(L, 1))
+		           : !IOLoginData::loadPlayerByName(offline.get(), tfs::lua::getString(L, 1))) {
+			lua_pushnil(L);
+			return 1;
+		}
+
+		// a second copy of the character, from a nested call, would overwrite this one when saved
+		const uint32_t guid = offline->getGUID();
+		if (!loaded.insert(guid).second) {
+			tfs::lua::pushString(L, "Game.withPlayer: the player is already loaded by an outer call");
+			ok = false;
+		} else {
+			ok = call(offline.get(), "OfflinePlayer");
+			loaded.erase(guid);
+			if (ok) {
+				const bool keep = lua_toboolean(L, -1);
+				lua_pop(L, 1);
+				tfs::lua::pushBoolean(L, !keep || IOLoginData::savePlayer(offline.get()));
+			}
+		}
+		// the character is released here, so a reference kept by the callback no longer reaches it
+	}
+
+	if (!ok) {
+		return lua_error(L);
 	}
 	return 1;
 }
