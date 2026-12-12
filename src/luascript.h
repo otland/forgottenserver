@@ -783,6 +783,9 @@ private:
 	static int luaPlayerGetLoyaltyBonus(lua_State* L);
 	static int luaPlayerSetLoyaltyBonus(lua_State* L);
 	static int luaPlayerGetLoyaltyTitle(lua_State* L);
+	static int luaPlayerGetPreyBonus(lua_State* L);
+	static int luaPlayerSetPreyBonus(lua_State* L);
+	static int luaPlayerRemovePreyBonus(lua_State* L);
 	static int luaPlayerSetLoyaltyTitle(lua_State* L);
 	static int luaPlayerGetLoyaltySkill(lua_State* L);
 	static int luaPlayerGetLoyaltyMagicLevel(lua_State* L);

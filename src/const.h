@@ -604,6 +604,15 @@ enum item_t : uint16_t
 	ITEM_DOCUMENT_RO = 1968, // read-only
 };
 
+enum PreyBonus_t : uint8_t
+{
+	PREY_BONUS_DAMAGE = 0,
+	PREY_BONUS_DEFENSE = 1,
+	PREY_BONUS_EXPERIENCE = 2,
+	PREY_BONUS_LOOT = 3,
+	PREY_BONUS_NONE = 4,
+};
+
 enum ResourceTypes_t : uint8_t
 {
 	RESOURCE_BANK_BALANCE = 0x00,

@@ -24,7 +24,7 @@ PlayerStorageKeys = {
 	exivaRestrictions = 30022,
 	madSheepSummon = 30023,
 	crateUsable = 30024,
-	-- empty: 30025
+	preyThirdSlot = 30025,
 	afflictedOutfit = 30026,
 	afflictedPlagueMask = 30027,
 	afflictedPlagueBell = 30028,
@@ -33,7 +33,7 @@ PlayerStorageKeys = {
 	nailCaseUseCount = 30031,
 	swampDigging = 30032,
 	insectoidCell = 30033,
-	-- empty: 30034
+	preyWildcards = 30034,
 	mutatedPumpkin = 30035,
 
 	-- Achievements:
@@ -45,4 +45,7 @@ PlayerStorageKeys = {
 	bestiaryKillsBase = 400000,
 	-- the race ids of the creatures in the bestiary tracker, one in each key from bestiaryTrackerBase + 1
 	bestiaryTrackerBase = 500000,
+
+	-- Prey: the slots, 20 keys from preyBase + slot * 20 (data/scripts/lib/prey.lua)
+	preyBase = 600000,
 }

@@ -19,11 +19,19 @@ event.onDropLoot = function(self, corpse)
 	end
 
 	if doCreateLoot then
+		-- a prey loot bonus is the chance of a second loot roll
+		local rolls = 1
+		if player and Prey.isEnabled() and math.random(100) <= Prey.getBonus(player, self, PREY_BONUS_LOOT) then
+			rolls = 2
+		end
+
 		local monsterLoot = mType:getLoot()
-		for i = 1, #monsterLoot do
-			local item = corpse:createLootItem(monsterLoot[i])
-			if not item then
-				print("[Warning] DropLoot: Could not add loot item to corpse.")
+		for _ = 1, rolls do
+			for i = 1, #monsterLoot do
+				local item = corpse:createLootItem(monsterLoot[i])
+				if not item then
+					print("[Warning] DropLoot: Could not add loot item to corpse.")
+				end
 			end
 		end
 	end

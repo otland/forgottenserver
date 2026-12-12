@@ -346,6 +346,25 @@ public:
 	const std::string& getLoyaltyTitle() const { return loyaltyTitle; }
 	void setLoyaltyTitle(std::string_view title) { loyaltyTitle = title; }
 
+	// the prey bonuses against creatures, by race id; set from Lua (data/scripts/lib/prey.lua)
+	struct PreyBonus
+	{
+		PreyBonus_t type = PREY_BONUS_NONE;
+		uint16_t percent = 0;
+	};
+	const PreyBonus* getPreyBonus(uint32_t raceId) const
+	{
+		auto it = preyBonuses.find(raceId);
+		return it != preyBonuses.end() ? &it->second : nullptr;
+	}
+	uint16_t getPreyBonusPercent(uint32_t raceId, PreyBonus_t type) const
+	{
+		const PreyBonus* bonus = getPreyBonus(raceId);
+		return bonus && bonus->type == type ? bonus->percent : 0;
+	}
+	void setPreyBonus(uint32_t raceId, PreyBonus_t type, uint16_t percent) { preyBonuses[raceId] = {type, percent}; }
+	void removePreyBonus(uint32_t raceId) { preyBonuses.erase(raceId); }
+
 	bool setVocation(uint16_t vocId);
 	uint16_t getVocationId() const { return vocation->getId(); }
 
@@ -1337,6 +1356,7 @@ private:
 	std::string loyaltyTitle;
 	uint32_t loyaltyPoints = 0;
 	uint16_t loyaltyBonus = 0;
+	std::map<uint32_t, PreyBonus> preyBonuses;
 
 	uint64_t experience = 0;
 	uint64_t manaSpent = 0;
