@@ -499,7 +499,8 @@ bool IOLoginData::loadPlayer(Player* player, DBResult_ptr result)
 	if ((result = db.storeQuery(fmt::format(
 	         "SELECT `item_id`, `item_count` FROM `player_stash` WHERE `player_id` = {:d}", player->getGUID())))) {
 		do {
-			player->setStashItemCount(result->getNumber<uint16_t>("item_id"), result->getNumber<uint32_t>("item_count"));
+			player->setStashItemCount(result->getNumber<uint16_t>("item_id"),
+			                          result->getNumber<uint32_t>("item_count"));
 		} while (result->next());
 	}
 

@@ -1791,7 +1791,7 @@ void ProtocolGame::sendClientFeatures()
 	msg.add<uint16_t>(25);   // premium coin package size
 
 	msg.addByte(getBoolean(ConfigManager::EXIVA_RESTRICTIONS) ? 0x01 : 0x00); // exiva button enabled
-	msg.addByte(0x00); // Tournament button (bool)
+	msg.addByte(0x00);                                                        // Tournament button (bool)
 
 	writeToOutputBuffer(msg);
 }
