@@ -852,6 +852,12 @@ private:
 	static int luaPlayerGetClientLowLevelBonusDisplay(lua_State* L);
 	static int luaPlayerSetClientLowLevelBonusDisplay(lua_State* L);
 
+	static int luaPlayerGetXpBoostPercent(lua_State* L);
+	static int luaPlayerSetXpBoostPercent(lua_State* L);
+
+	static int luaPlayerGetXpBoostTime(lua_State* L);
+	static int luaPlayerSetXpBoostTime(lua_State* L);
+
 	static int luaPlayerSendResourceBalance(lua_State* L);
 	static int luaPlayerSendEnterMarket(lua_State* L);
 

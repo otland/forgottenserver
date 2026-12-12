@@ -28,8 +28,8 @@ PlayerStorageKeys = {
 	afflictedOutfit = 30026,
 	afflictedPlagueMask = 30027,
 	afflictedPlagueBell = 30028,
-	-- empty: 30029
-	-- empty: 30030
+	xpBoostTime = 30029,
+	xpBoostPurchases = 30030,
 	nailCaseUseCount = 30031,
 	swampDigging = 30032,
 	insectoidCell = 30033,
