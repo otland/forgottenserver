@@ -23,7 +23,7 @@ rewardChest = false
 
 -- NOTE: preySystem turns on the prey window, where players pick creatures to get a bonus against; prices, durations
 -- and bonuses are in data/scripts/lib/prey.lua
-preySystem = false
+preySystem = true
 
 -- Connection Config
 -- NOTE: maxPlayers set to 0 means no limit
