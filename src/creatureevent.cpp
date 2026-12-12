@@ -579,10 +579,6 @@ void CreatureEvent::executeHealthChange(Creature* creature, Creature* attacker, 
 		damage.secondary.type = tfs::lua::getNumber<CombatType_t>(L, -1);
 
 		lua_pop(L, 4);
-		if (damage.primary.type != COMBAT_HEALING) {
-			damage.primary.value = -damage.primary.value;
-			damage.secondary.value = -damage.secondary.value;
-		}
 	}
 
 	tfs::lua::resetScriptEnv();

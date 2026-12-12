@@ -4242,6 +4242,11 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 				for (CreatureEvent* creatureEvent : events) {
 					creatureEvent->executeHealthChange(target, attacker, damage);
 				}
+				// every script gets the damage as a positive value; from here on it is negative again
+				if (damage.primary.type != COMBAT_HEALING) {
+					damage.primary.value = -damage.primary.value;
+					damage.secondary.value = -damage.secondary.value;
+				}
 				damage.origin = ORIGIN_NONE;
 				return combatChangeHealth(attacker, target, damage);
 			}
@@ -4496,6 +4501,11 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 			if (!events.empty()) {
 				for (CreatureEvent* creatureEvent : events) {
 					creatureEvent->executeHealthChange(target, attacker, damage);
+				}
+				// every script gets the damage as a positive value; from here on it is negative again
+				if (damage.primary.type != COMBAT_HEALING) {
+					damage.primary.value = -damage.primary.value;
+					damage.secondary.value = -damage.secondary.value;
 				}
 				damage.origin = ORIGIN_NONE;
 				return combatChangeHealth(attacker, target, damage);
