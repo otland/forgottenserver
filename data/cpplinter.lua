@@ -358,6 +358,8 @@ Creature = {}
 ---@field setAccountType fun(self: Player, accountType: number)
 ---@field getCapacity fun(self: Player): number
 ---@field setCapacity fun(self: Player, capacity: number)
+---@field getCapacityBonus fun(self: Player): number
+---@field setCapacityBonus fun(self: Player, percent: number): boolean
 ---@field getFreeCapacity fun(self: Player): number
 ---@field getDepotChest fun(self: Player, depotId: number, autoCreate?: boolean): Item
 ---@field getInbox fun(self: Player): Item
@@ -706,6 +708,8 @@ House = {}
 ---@field getArticle fun(self: ItemType): string
 ---@field getDescription fun(self: ItemType): string
 ---@field getSlotPosition fun(self: ItemType): number
+---@field getImbuementSlots fun(self: ItemType): number
+---@field getImbuementTypes fun(self: ItemType): table<string, number>
 ---@field getCharges fun(self: ItemType): number
 ---@field getFluidSource fun(self: ItemType): number
 ---@field getCapacity fun(self: ItemType): number
