@@ -652,6 +652,8 @@ private:
 
 	static int luaPlayerGetCapacity(lua_State* L);
 	static int luaPlayerSetCapacity(lua_State* L);
+	static int luaPlayerGetCapacityBonus(lua_State* L);
+	static int luaPlayerSetCapacityBonus(lua_State* L);
 
 	static int luaPlayerGetFreeCapacity(lua_State* L);
 
@@ -1043,6 +1045,8 @@ private:
 	static int luaItemTypeGetArticle(lua_State* L);
 	static int luaItemTypeGetDescription(lua_State* L);
 	static int luaItemTypeGetSlotPosition(lua_State* L);
+	static int luaItemTypeGetImbuementSlots(lua_State* L);
+	static int luaItemTypeGetImbuementTypes(lua_State* L);
 
 	static int luaItemTypeGetCharges(lua_State* L);
 	static int luaItemTypeGetFluidSource(lua_State* L);
