@@ -120,8 +120,11 @@ public:
 	bool isTarget(const Creature* creature) const;
 	bool isFleeing() const
 	{
-		return !isSummon() && getHealth() <= mType->info.runAwayHealth && challengeFocusDuration <= 0;
+		return !isSummon() && getHealth() <= mType->info.runAwayHealth && challengeFocusDuration <= 0 &&
+		       OTSYS_TIME() >= fleeingPreventedUntil;
 	}
+	// the monster does not run away at low health for this long
+	void preventFleeing(int64_t duration) { fleeingPreventedUntil = OTSYS_TIME() + duration; }
 
 	bool getDistanceStep(const Position& targetPos, Direction& direction, bool flee = false);
 	bool isTargetNearby() const { return stepDuration >= 1; }
@@ -157,6 +160,7 @@ private:
 	int32_t maxCombatValue = 0;
 	int32_t targetChangeCooldown = 0;
 	int32_t challengeFocusDuration = 0;
+	int64_t fleeingPreventedUntil = 0;
 	int32_t stepDuration = 0;
 
 	Position masterPos;

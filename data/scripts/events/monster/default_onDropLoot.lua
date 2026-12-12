@@ -26,6 +26,16 @@ event.onDropLoot = function(self, corpse)
 		end
 
 		local monsterLoot = mType:getLoot()
+		-- the Gut charm makes creature products likelier
+		local gut = player and Charms.getGutBonus(player, self) or 0
+		if gut > 0 then
+			for _, loot in ipairs(monsterLoot) do
+				if Charms.isCreatureProduct(ItemType(loot.itemId)) then
+					loot.chance = math.min(MAX_LOOTCHANCE, math.floor(loot.chance * (1 + gut / 100)))
+				end
+			end
+		end
+
 		for _ = 1, rolls do
 			for i = 1, #monsterLoot do
 				local item = corpse:createLootItem(monsterLoot[i])

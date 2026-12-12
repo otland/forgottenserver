@@ -739,6 +739,8 @@ private:
 	static int luaPlayerGetMaxSoul(lua_State* L);
 
 	static int luaPlayerGetBankBalance(lua_State* L);
+	static int luaPlayerGetDeathLossReduction(lua_State* L);
+	static int luaPlayerSetDeathLossReduction(lua_State* L);
 	static int luaPlayerSetBankBalance(lua_State* L);
 
 	static int luaPlayerAddItem(lua_State* L);
@@ -893,6 +895,7 @@ private:
 	static int luaMonsterSearchTarget(lua_State* L);
 
 	static int luaMonsterIsWalkingToSpawn(lua_State* L);
+	static int luaMonsterPreventFleeing(lua_State* L);
 	static int luaMonsterWalkToSpawn(lua_State* L);
 
 	static int luaMonsterHasIcon(lua_State* L);

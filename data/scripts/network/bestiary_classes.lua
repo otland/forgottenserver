@@ -24,6 +24,9 @@ function handler.onReceive(player)
 
 	msg:sendToPlayer(player)
 	msg:delete()
+
+	-- the client asks for the bestiary when it opens its charms too
+	Charms.send(player)
 end
 
 handler:register()
