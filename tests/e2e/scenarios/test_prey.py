@@ -85,8 +85,9 @@ def test_pick_from_list(player):
 def test_damage_and_defense(player, server, arena):
     client, someone = player
     x, y, z = arena
+    # two tiles away and unable to move, so that it can't bite between the scripted hits
     rat = server.lua("local m = Game.createMonster('Rat', Position(%d, %d, %d), false, true) m:setMaxHealth(10000) "
-                     "m:setHealth(10000) return m:getId()" % (x + 1, y, z))
+                     "m:setHealth(10000) m:changeSpeed(-1000) return m:getId()" % (x + 2, y, z))
     pid = someone.lua("return player:getId()")
 
     activate(someone, 1, "Rat", DAMAGE, 25)
