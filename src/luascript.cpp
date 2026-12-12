@@ -1869,6 +1869,8 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, ITEM_CRYSTAL_COIN);
 	registerEnum(L, ITEM_AMULETOFLOSS);
 	registerEnum(L, ITEM_PARCEL);
+	registerEnum(L, ITEM_REWARD_CHEST);
+	registerEnum(L, ITEM_REWARD_CONTAINER);
 	registerEnum(L, ITEM_LABEL);
 	registerEnum(L, ITEM_FIREFIELD_PVP_FULL);
 	registerEnum(L, ITEM_FIREFIELD_PVP_MEDIUM);
@@ -2423,6 +2425,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnumIn(L, "configKeys", ConfigManager::ALLOW_ADDING_ITEMS_TO_CORPSES);
 	registerEnumIn(L, "configKeys", ConfigManager::HOUSE_PRICE_AS_RENT);
 	registerEnumIn(L, "configKeys", ConfigManager::EXIVA_RESTRICTIONS);
+	registerEnumIn(L, "configKeys", ConfigManager::REWARD_CHEST);
 
 	registerEnumIn(L, "configKeys", ConfigManager::QUEST_TRACKER_FREE_LIMIT);
 	registerEnumIn(L, "configKeys", ConfigManager::QUEST_TRACKER_PREMIUM_LIMIT);
@@ -2834,6 +2837,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getDepotChest", LuaScriptInterface::luaPlayerGetDepotChest);
 	registerMethod(L, "Player", "getInbox", LuaScriptInterface::luaPlayerGetInbox);
+	registerMethod(L, "Player", "getRewardChest", LuaScriptInterface::luaPlayerGetRewardChest);
 	registerMethod(L, "Player", "getStashItems", LuaScriptInterface::luaPlayerGetStashItems);
 	registerMethod(L, "Player", "getStashItemCount", LuaScriptInterface::luaPlayerGetStashItemCount);
 	registerMethod(L, "Player", "setStashItemCount", LuaScriptInterface::luaPlayerSetStashItemCount);
@@ -3000,6 +3004,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "OfflinePlayer", "getStorageValue", LuaScriptInterface::luaCreatureGetStorageValue);
 	registerMethod(L, "OfflinePlayer", "setStorageValue", LuaScriptInterface::luaCreatureSetStorageValue);
 	registerMethod(L, "OfflinePlayer", "getInbox", LuaScriptInterface::luaPlayerGetInbox);
+	registerMethod(L, "OfflinePlayer", "getRewardChest", LuaScriptInterface::luaPlayerGetRewardChest);
 	registerMethod(L, "OfflinePlayer", "getDepotChest", LuaScriptInterface::luaPlayerGetDepotChest);
 	registerMethod(L, "OfflinePlayer", "getStashItems", LuaScriptInterface::luaPlayerGetStashItems);
 	registerMethod(L, "OfflinePlayer", "getStashItemCount", LuaScriptInterface::luaPlayerGetStashItemCount);
@@ -9447,6 +9452,21 @@ int LuaScriptInterface::luaPlayerGetDepotChest(lua_State* L)
 	} else {
 		tfs::lua::pushBoolean(L, false);
 	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetRewardChest(lua_State* L)
+{
+	// player:getRewardChest()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto& rewardChest = player->getRewardChest();
+	tfs::lua::pushUserdata<Container>(L, rewardChest.get());
+	tfs::lua::setItemMetatable(L, -1, rewardChest.get());
 	return 1;
 }
 

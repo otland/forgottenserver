@@ -17,6 +17,9 @@ expFromPlayersLevelRange = 75
 -- NOTE: exivaRestrictions lets players choose who can find them with the Find Person spell (exiva) in the client's
 -- exiva options; Tibia uses it on Optional PvP worlds, and members of guilds at war can always find each other
 exivaRestrictions = false
+-- NOTE: rewardChest gives each player who fought a boss (a monster with the isboss flag) their own loot, by how much
+-- they did in the fight; they take it from the boss's corpse or from a reward chest in a depot within 7 days
+rewardChest = false
 
 -- Connection Config
 -- NOTE: maxPlayers set to 0 means no limit

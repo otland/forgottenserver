@@ -361,6 +361,7 @@ Creature = {}
 ---@field getFreeCapacity fun(self: Player): number
 ---@field getDepotChest fun(self: Player, depotId: number, autoCreate?: boolean): Item
 ---@field getInbox fun(self: Player): Item
+---@field getRewardChest fun(self: Player): Container
 ---@field getStashItems fun(self: Player): table<integer, integer>
 ---@field getStashItemCount fun(self: Player, itemId: integer): integer
 ---@field setStashItemCount fun(self: Player, itemId: integer, count: integer): boolean
@@ -525,6 +526,7 @@ Player = {}
 ---@field getStorageValue fun(self: OfflinePlayer, key: number): number
 ---@field setStorageValue fun(self: OfflinePlayer, key: number, value: number): boolean
 ---@field getInbox fun(self: OfflinePlayer): Container
+---@field getRewardChest fun(self: OfflinePlayer): Container
 ---@field getDepotChest fun(self: OfflinePlayer, depotId: number, autoCreate?: boolean): Container|boolean
 ---@field getStashItems fun(self: OfflinePlayer): table
 ---@field getStashItemCount fun(self: OfflinePlayer, itemId: number): number
@@ -2207,6 +2209,7 @@ configKeys = {
 	ALLOW_ADDING_ITEMS_TO_CORPSES = 39,
 	HOUSE_PRICE_AS_RENT = 40,
 	EXIVA_RESTRICTIONS = 41,
+	REWARD_CHEST = 42,
 
 	-- ConfigKeysString
 	MAP_NAME = 0,

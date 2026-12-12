@@ -82,6 +82,7 @@ public:
 
 	/// Whether this container is a corpse or is inside one.
 	bool isInCorpse() const;
+	bool isInRewardChest() const;
 	bool hasPagination() const { return pagination; }
 
 	virtual ReturnValue queryAdd(int32_t index, const Thing& thing, uint32_t count, uint32_t flags,

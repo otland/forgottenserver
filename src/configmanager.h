@@ -51,6 +51,7 @@ enum boolean_config_t
 	ALLOW_ADDING_ITEMS_TO_CORPSES,
 	HOUSE_PRICE_AS_RENT,
 	EXIVA_RESTRICTIONS,
+	REWARD_CHEST,
 
 	LAST_BOOLEAN_CONFIG /* this must be the last one */
 };

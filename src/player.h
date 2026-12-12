@@ -12,6 +12,7 @@
 #include "guild.h"
 #include "inbox.h"
 #include "protocolgame.h"
+#include "rewardchest.h"
 #include "town.h"
 #include "vocation.h"
 
@@ -206,6 +207,14 @@ public:
 	}
 
 	StoreInbox* getStoreInbox() const { return storeInbox.get(); }
+
+	RewardChest_ptr getRewardChest()
+	{
+		if (!rewardChest) {
+			rewardChest = std::make_shared<RewardChest>(ITEM_REWARD_CHEST);
+		}
+		return rewardChest;
+	}
 
 	// supply stash: how many of each item id the player keeps there
 	const std::map<uint16_t, uint32_t>& getStashItems() const { return stashItems; }
@@ -1348,6 +1357,7 @@ private:
 	GuildRank_ptr guildRank = nullptr;
 	Group* group = nullptr;
 	Inbox_ptr inbox = nullptr;
+	RewardChest_ptr rewardChest = nullptr;
 	std::shared_ptr<Item> tradeItem;
 	std::shared_ptr<Item> inventory[CONST_SLOT_LAST + 1] = {};
 	std::shared_ptr<Item> writeItem;
