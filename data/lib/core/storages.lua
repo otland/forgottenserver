@@ -35,6 +35,10 @@ PlayerStorageKeys = {
 	insectoidCell = 30033,
 	preyWildcards = 30034,
 	mutatedPumpkin = 30035,
+	bosstiaryPoints = 30042,
+	bosstiarySlotOne = 30043, -- the race id of the boss in the first slot
+	bosstiarySlotTwo = 30044,
+	bosstiaryRemovals = 30045, -- the removals from slots today, as the day and the count (data/scripts/lib/bosstiary.lua)
 
 	-- Achievements:
 	achievementsTotal = 19999,
@@ -48,4 +52,7 @@ PlayerStorageKeys = {
 
 	-- Prey: the slots, 20 keys from preyBase + slot * 20 (data/scripts/lib/prey.lua)
 	preyBase = 600000,
+
+	-- Bosstiary: the kills of a boss race in bosstiaryKillsBase + race id
+	bosstiaryKillsBase = 700000,
 }
