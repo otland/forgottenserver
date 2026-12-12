@@ -35,6 +35,12 @@ PlayerStorageKeys = {
 	insectoidCell = 30033,
 	preyWildcards = 30034,
 	mutatedPumpkin = 30035,
+	dailyRewardStreak = 30036, -- days in a row with a daily reward
+	dailyRewardDay = 30037, -- the next reward of the week, from 0
+	dailyRewardLastClaim = 30038, -- the day (DailyReward.getDay) of the last claim
+	dailyRewardJokers = 30039,
+	dailyRewardJokerMonth = 30040, -- the month of the last free joker
+	dailyRewardInstantAccess = 30041, -- instant reward accesses, to claim without a shrine
 
 	-- Achievements:
 	achievementsTotal = 19999,

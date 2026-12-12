@@ -3078,6 +3078,9 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "getXpBoostTime", LuaScriptInterface::luaPlayerGetXpBoostTime);
 	registerMethod(L, "Player", "setXpBoostTime", LuaScriptInterface::luaPlayerSetXpBoostTime);
 
+	registerMethod(L, "Player", "getRestingRegeneration", LuaScriptInterface::luaPlayerGetRestingRegeneration);
+	registerMethod(L, "Player", "setRestingRegeneration", LuaScriptInterface::luaPlayerSetRestingRegeneration);
+
 	registerMethod(L, "Player", "sendResourceBalance", LuaScriptInterface::luaPlayerSendResourceBalance);
 
 	registerMethod(L, "Player", "sendEnterMarket", LuaScriptInterface::luaPlayerSendEnterMarket);
@@ -12071,6 +12074,33 @@ int LuaScriptInterface::luaPlayerSetXpBoostTime(lua_State* L)
 	if (player) {
 		player->setXpBoostTime(tfs::lua::getNumber<uint16_t>(L, 2));
 		player->sendStats();
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetRestingRegeneration(lua_State* L)
+{
+	// player:getRestingRegeneration()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	tfs::lua::pushNumber(L, player->getRestingHealthRegeneration());
+	tfs::lua::pushNumber(L, player->getRestingManaRegeneration());
+	return 2;
+}
+
+int LuaScriptInterface::luaPlayerSetRestingRegeneration(lua_State* L)
+{
+	// player:setRestingRegeneration(health, mana)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setRestingRegeneration(tfs::lua::getNumber<uint8_t>(L, 2), tfs::lua::getNumber<uint8_t>(L, 3));
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);

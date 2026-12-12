@@ -858,6 +858,9 @@ private:
 	static int luaPlayerGetXpBoostTime(lua_State* L);
 	static int luaPlayerSetXpBoostTime(lua_State* L);
 
+	static int luaPlayerGetRestingRegeneration(lua_State* L);
+	static int luaPlayerSetRestingRegeneration(lua_State* L);
+
 	static int luaPlayerSendResourceBalance(lua_State* L);
 	static int luaPlayerSendEnterMarket(lua_State* L);
 

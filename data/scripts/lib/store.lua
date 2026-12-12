@@ -320,6 +320,8 @@ local function deliver(player, offer)
 		return Store.changeSex(player)
 	elseif t == "xpboost" then
 		return XpBoost.buy(player)
+	elseif t == "instantaccess" then
+		return DailyReward.addInstantAccess(player, offer.count)
 	else
 		return false
 	end

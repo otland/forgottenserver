@@ -516,6 +516,8 @@ Creature = {}
 ---@field setXpBoostPercent fun(self: Player, percent: number): boolean
 ---@field getXpBoostTime fun(self: Player): number
 ---@field setXpBoostTime fun(self: Player, seconds: number): boolean
+---@field getRestingRegeneration fun(self: Player): number, number
+---@field setRestingRegeneration fun(self: Player, health: number, mana: number): boolean
 Player = {}
 
 ---@class OfflinePlayer
