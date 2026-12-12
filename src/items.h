@@ -215,6 +215,7 @@ enum ItemParseAttributes_t
 	ITEM_PARSE_BOOSTPERCENTPHYSICAL,
 	ITEM_PARSE_BOOSTPERCENTHEALING,
 	ITEM_PARSE_SUPPLY,
+	ITEM_PARSE_IMBUEMENTSLOTS,
 };
 
 struct Abilities
@@ -331,6 +332,9 @@ public:
 	std::string runeSpellName;
 	std::string vocationString;
 
+	// the imbuement types (by name, lower case) the item's slots take, each with its highest tier
+	std::map<std::string, uint8_t> imbuementTypes;
+
 	std::unique_ptr<Abilities> abilities;
 	std::unique_ptr<ConditionDamage> conditionDamage;
 
@@ -382,6 +386,7 @@ public:
 	uint8_t lightColor = 0;
 	uint8_t shootRange = 1;
 	uint8_t classification = 0;
+	uint8_t imbuementSlots = 0;
 	int8_t hitChance = 0;
 
 	bool storeItem = false;

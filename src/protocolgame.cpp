@@ -3662,10 +3662,9 @@ void ProtocolGame::AddPlayerSkills(NetworkMessage& msg)
 		msg.add<uint16_t>(0);
 	}
 
-	// to do: bonus cap
-	uint32_t capacityValue = player->hasFlag(PlayerFlag_HasInfiniteCapacity) ? 1000000 : player->getCapacity();
-	msg.add<uint32_t>(capacityValue); // base + bonus capacity
-	msg.add<uint32_t>(capacityValue); // base capacity
+	bool infinite = player->hasFlag(PlayerFlag_HasInfiniteCapacity);
+	msg.add<uint32_t>(infinite ? 1000000 : player->getCapacity());     // base + bonus capacity
+	msg.add<uint32_t>(infinite ? 1000000 : player->getBaseCapacity()); // base capacity
 }
 
 void ProtocolGame::AddOutfit(NetworkMessage& msg, const Outfit_t& outfit)
