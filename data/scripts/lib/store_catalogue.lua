@@ -11,6 +11,7 @@
 --   wildcards: count prey wildcards
 --   sexchange: changes the sex of the character
 --   xpboost: an XP boost (data/scripts/lib/xp_boost.lua), its price is from XpBoost.prices
+--   instantaccess: count instant reward accesses, to collect the daily reward without a reward shrine
 -- icon is an image file name from storeImagesUrl in config.lua, shown for offers that are not a mount,
 -- an outfit or an item.
 
@@ -338,6 +339,7 @@ StoreCatalogue = {
 		offers = {
 			{id = 250, name = "Prey Wildcard", price = 10, type = "wildcards", count = 1, icon = "Prey_Bonus_Reroll.png", description = "Use Prey Wildcards to reroll the bonus of a prey creature, to select a prey creature of your choice, or to lock a prey slot."},
 			{id = 251, name = "Prey Wildcard", price = 50, type = "wildcards", count = 5, icon = "Prey_Bonus_Reroll.png", description = "Use Prey Wildcards to reroll the bonus of a prey creature, to select a prey creature of your choice, or to lock a prey slot."},
+			{id = 253, name = "Instant Reward Access", price = 100, type = "instantaccess", count = 1, icon = "Instant_Reward_Access.png", description = "Collect your daily reward without a reward shrine, wherever you are."},
 		},
 	},
 }
