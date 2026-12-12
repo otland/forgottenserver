@@ -21,6 +21,9 @@ local function getKillersForBestiary(monster)
 	return killers
 end
 
+-- onKill runs for the last hit and again for the most damage when someone else did it; each death counts once
+local counted = {}
+
 local creatureEvent = CreatureEvent("BestiaryKills")
 
 function creatureEvent.onKill(player, target)
@@ -33,6 +36,13 @@ function creatureEvent.onKill(player, target)
 	if raceId == 0 then
 		return true
 	end
+
+	local monsterId = monster:getId()
+	if counted[monsterId] then
+		return true
+	end
+	counted[monsterId] = true
+	addEvent(function() counted[monsterId] = nil end, 0)
 
 	for _, killer in pairs(getKillersForBestiary(monster)) do
 		killer:addBestiaryKills(raceId)
