@@ -39,6 +39,7 @@ PlayerStorageKeys = {
 	bosstiarySlotOne = 30043, -- the race id of the boss in the first slot
 	bosstiarySlotTwo = 30044,
 	bosstiaryRemovals = 30045, -- the removals from slots today, as the day and the count (data/scripts/lib/bosstiary.lua)
+	preyTaskPoints = 30046, -- hunting task points
 	forgeDust = 30047,
 	forgeDustLimit = 30048,
 
@@ -54,6 +55,8 @@ PlayerStorageKeys = {
 
 	-- Prey: the slots, 20 keys from preyBase + slot * 20 (data/scripts/lib/prey.lua)
 	preyBase = 600000,
+	-- Hunting tasks: the slots, 20 keys from preyTaskBase + slot * 20 (data/scripts/lib/prey_tasks.lua)
+	preyTaskBase = 610000,
 
 	-- Bosstiary: the kills of a boss race in bosstiaryKillsBase + race id
 	bosstiaryKillsBase = 800000,

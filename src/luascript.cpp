@@ -2312,6 +2312,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, PREY_BONUS_NONE);
 	registerEnum(L, RESOURCE_DAILYREWARD_STREAK);
 	registerEnum(L, RESOURCE_DAILYREWARD_JOKERS);
+	registerEnum(L, RESOURCE_TASK_HUNTING);
 	registerEnum(L, RESOURCE_FORGE_DUST);
 	registerEnum(L, RESOURCE_FORGE_SLIVERS);
 	registerEnum(L, RESOURCE_FORGE_CORES);
