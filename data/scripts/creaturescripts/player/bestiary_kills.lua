@@ -49,6 +49,7 @@ function creatureEvent.onKill(player, target)
 		if killer:isBestiaryTracked(raceId) then
 			killer:sendBestiaryTracker()
 		end
+		PreyTasks.onKill(killer, raceId)
 	end
 	return true
 end

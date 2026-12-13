@@ -84,7 +84,7 @@ end
 
 function Prey.addWildcards(player, count) Prey.setWildcards(player, Prey.getWildcards(player) + count) end
 
-local function useWildcards(player, count)
+function Prey.useWildcards(player, count)
 	local wildcards = Prey.getWildcards(player)
 	if wildcards < count then
 		return false
@@ -152,6 +152,16 @@ local function getPool()
 	return pool
 end
 
+-- the difficulty (bestiary stars) of a race id in the pool, nil if it's not in it
+function Prey.getStars(raceId)
+	for _, entry in ipairs(getPool()) do
+		if entry.raceId == raceId then
+			return entry.stars
+		end
+	end
+	return nil
+end
+
 function Prey.getRaceIds()
 	local raceIds = {}
 	for _, entry in ipairs(getPool()) do
@@ -189,9 +199,10 @@ local function getTaken(player, exceptSlot)
 	return taken
 end
 
--- A new list of creatures for a slot, none of them in another slot, by the player's level.
-function Prey.generateList(player, slot)
-	local taken = getTaken(player, slot)
+-- A new list of creatures for a slot, none of them in another slot (or in taken, a set of race ids), by the
+-- player's level.
+function Prey.generateList(player, slot, taken)
+	taken = taken or getTaken(player, slot)
 	local candidates = {}
 	for _, entry in ipairs(getPool()) do
 		if not taken[entry.raceId] then
@@ -338,11 +349,11 @@ function Prey.sendPrices(player)
 	msg:addU32(player:getLevel() * Prey.rerollPricePerLevel)
 	msg:addByte(Prey.bonusRerollPrice)
 	msg:addByte(Prey.selectListPrice)
-	-- task hunting, which there is none of
-	msg:addU32(0)
-	msg:addU32(0)
-	msg:addByte(0)
-	msg:addByte(0)
+	-- hunting tasks (data/scripts/lib/prey_tasks.lua)
+	msg:addU32(player:getLevel() * PreyTasks.rerollPricePerLevel)
+	msg:addU32(player:getLevel() * PreyTasks.rerollPricePerLevel)
+	msg:addByte(PreyTasks.selectListPrice)
+	msg:addByte(PreyTasks.rarityRerollPrice)
 	msg:sendToPlayer(player)
 	msg:delete()
 end
@@ -372,6 +383,7 @@ function Prey.login(player)
 	end
 	Prey.sendPrices(player)
 	player:sendResourceBalance(RESOURCE_PREY_WILDCARDS, Prey.getWildcards(player))
+	PreyTasks.login(player)
 end
 
 local function fail(player, text)
@@ -424,7 +436,7 @@ function Prey.onAction(player, slot, action, value)
 	elseif action == Prey.ACTION_BONUS_REROLL then
 		if not active then
 			return fail(player, "There is no creature in this prey slot.")
-		elseif not useWildcards(player, Prey.bonusRerollPrice) then
+		elseif not Prey.useWildcards(player, Prey.bonusRerollPrice) then
 			return fail(player, "You do not have enough prey wildcards.")
 		end
 		applyBonus(player, slot, data, false)
@@ -439,7 +451,7 @@ function Prey.onAction(player, slot, action, value)
 			return false
 		end
 	elseif action == Prey.ACTION_LIST_ALL_CARDS then
-		if not useWildcards(player, Prey.selectListPrice) then
+		if not Prey.useWildcards(player, Prey.selectListPrice) then
 			return fail(player, "You do not have enough prey wildcards.")
 		end
 		applyBonus(player, slot, data, false)
@@ -480,12 +492,12 @@ end
 
 -- what happens when a slot's time runs out: a new bonus or the same one for wildcards, if chosen, or an empty slot
 local function expire(player, slot, data)
-	if data.option == Prey.OPTION_AUTOMATIC_REROLL and useWildcards(player, Prey.bonusRerollPrice) then
+	if data.option == Prey.OPTION_AUTOMATIC_REROLL and Prey.useWildcards(player, Prey.bonusRerollPrice) then
 		applyBonus(player, slot, data, false)
 		rollBonus(data)
 		data.timeLeft = Prey.bonusTime
 		player:sendTextMessage(MESSAGE_STATUS_DEFAULT, "Your prey bonus was rerolled and its time renewed.")
-	elseif data.option == Prey.OPTION_LOCKED and useWildcards(player, Prey.selectListPrice) then
+	elseif data.option == Prey.OPTION_LOCKED and Prey.useWildcards(player, Prey.selectListPrice) then
 		data.timeLeft = Prey.bonusTime
 		player:sendTextMessage(MESSAGE_STATUS_DEFAULT, "Your prey creature and bonus were kept and their time renewed.")
 	else
