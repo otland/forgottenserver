@@ -35,6 +35,7 @@ PlayerStorageKeys = {
 	insectoidCell = 30033,
 	preyWildcards = 30034,
 	mutatedPumpkin = 30035,
+	preyTaskPoints = 30046, -- hunting task points
 
 	-- Achievements:
 	achievementsTotal = 19999,
@@ -48,4 +49,6 @@ PlayerStorageKeys = {
 
 	-- Prey: the slots, 20 keys from preyBase + slot * 20 (data/scripts/lib/prey.lua)
 	preyBase = 600000,
+	-- Hunting tasks: the slots, 20 keys from preyTaskBase + slot * 20 (data/scripts/lib/prey_tasks.lua)
+	preyTaskBase = 610000,
 }
