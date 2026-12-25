@@ -2445,7 +2445,7 @@ void Game::playerWriteItem(uint32_t playerId, uint32_t windowTextId, std::string
 	uint32_t internalWindowTextId = 0;
 
 	Item* writeItem = player->getWriteItem(internalWindowTextId, maxTextLength);
-	if (text.length() > maxTextLength || windowTextId != internalWindowTextId) {
+	if (text.length() > maxTextLength || windowTextId != internalWindowTextId || !player->canEditWriteItem()) {
 		return;
 	}
 
