@@ -81,10 +81,10 @@ local function setStorage(player, key, value) player:setStorageValue(PlayerStora
 function DailyReward.getDay(time)
 	local t = os.date("*t", time or os.time())
 	local year = t.month <= 2 and t.year - 1 or t.year
-	local era = year // 400
+	local era = math.floor(year / 400)
 	local yearOfEra = year - era * 400
-	local dayOfYear = (153 * ((t.month + 9) % 12) + 2) // 5 + t.day - 1
-	local day = era * 146097 + yearOfEra * 365 + yearOfEra // 4 - yearOfEra // 100 + dayOfYear - 719468
+	local dayOfYear = math.floor((153 * ((t.month + 9) % 12) + 2) / 5) + t.day - 1
+	local day = era * 146097 + yearOfEra * 365 + math.floor(yearOfEra / 4) - math.floor(yearOfEra / 100) + dayOfYear - 719468
 	return t.hour < DailyReward.resetHour and day - 1 or day
 end
 
