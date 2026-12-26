@@ -4077,6 +4077,13 @@ bool Game::combatBlockHit(CombatDamage& damage, Creature* attacker, Creature* ta
 	if (Player* targetPlayer = target->getPlayer();
 	    targetPlayer && attacker && attacker != target && damage.origin != ORIGIN_CONDITION &&
 	    damage.primary.type != COMBAT_HEALING && targetPlayer->rollTierEffect(TIER_EFFECT_RUSE)) {
+		// a dodged attack is still an attack, as in Creature::blockHit
+		attacker->onAttackedCreature(target);
+		if (Creature* master = attacker->getMaster(); master && master->getPlayer()) {
+			master->getPlayer()->onAttackedCreature(target);
+		}
+		target->onAttacked();
+
 		addMagicEffect(target->getPosition(), CONST_ME_DODGE);
 		targetPlayer->sendTextMessage(MESSAGE_STATUS_SMALL, "You dodged an attack.");
 		return true;
