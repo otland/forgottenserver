@@ -152,11 +152,12 @@ function DailyReward.settle(player)
 	end
 
 	local jokers = DailyReward.getJokers(player)
-	if jokers >= missed then
+	local streak = DailyReward.getStreak(player)
+	if streak > 0 and jokers >= missed then
 		setStorage(player, "dailyRewardJokers", jokers - missed)
 		player:sendTextMessage(MESSAGE_STATUS_DEFAULT, string.format("You used %d %s to keep your daily reward streak.", missed,
 		                                                    missed == 1 and "joker" or "jokers"))
-	elseif DailyReward.getStreak(player) > 0 then
+	elseif streak > 0 then
 		setStorage(player, "dailyRewardStreak", 0)
 		player:sendTextMessage(MESSAGE_STATUS_DEFAULT, "You lost your daily reward streak.")
 	end
