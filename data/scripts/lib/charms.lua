@@ -284,7 +284,11 @@ function Charms.onAction(player, id, action, raceId)
 
 	local done, reason
 	if action == 0 then
-		done, reason = Charms.upgrade(player, id)
+		if Charms.getTier(player, id) > 0 then
+			done, reason = false, "You have already unlocked this charm."
+		else
+			done, reason = Charms.upgrade(player, id)
+		end
 	elseif action == 1 then
 		done, reason = Charms.assign(player, id, raceId)
 	elseif action == 2 then
