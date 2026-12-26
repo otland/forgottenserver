@@ -207,12 +207,28 @@ local function sendRewards(player)
 	msg:sendToPlayer(player)
 end
 
+-- the shrine the player opened the reward wall at, while the player is still next to it
+local function shrineOf(player)
+	local id = player:getId()
+	local shrine = atShrine[id]
+	if not shrine then
+		return nil
+	end
+
+	local position = player:getPosition()
+	if position.z ~= shrine.z or math.max(math.abs(position.x - shrine.x), math.abs(position.y - shrine.y)) > 1 then
+		atShrine[id] = nil
+		return nil
+	end
+	return shrine
+end
+
 local function sendWall(player)
 	local collected = DailyReward.isCollected(player)
 	local jokers = DailyReward.getJokers(player)
 	local msg = NetworkMessage()
 	msg:addByte(SERVER_REWARD_WALL)
-	msg:addByte(atShrine[player:getId()] and 1 or 0)
+	msg:addByte(shrineOf(player) and 1 or 0)
 	msg:addU32(collected and DailyReward.getNextDayTime() or 0)
 	msg:addByte(storage(player, "dailyRewardDay") % #DailyReward.rewards)
 	if collected then
@@ -232,9 +248,9 @@ local function sendWall(player)
 	msg:sendToPlayer(player)
 end
 
--- opens the reward wall, at a reward shrine collecting is free
-function DailyReward.open(player, fromShrine)
-	atShrine[player:getId()] = fromShrine or nil
+-- opens the reward wall, at a reward shrine (the position of the shrine) collecting is free
+function DailyReward.open(player, shrine)
+	atShrine[player:getId()] = shrine and Position(shrine.x, shrine.y, shrine.z) or nil
 	DailyReward.settle(player)
 	sendResources(player)
 	sendRewards(player)
@@ -317,7 +333,7 @@ function DailyReward.collect(player, msg)
 	end
 
 	local useAccess = msg:getByte() ~= 0
-	if not useAccess and not atShrine[player:getId()] then
+	if not useAccess and not shrineOf(player) then
 		sendError(player, "You can collect your daily reward for free only at a reward shrine.")
 		return false
 	elseif useAccess and DailyReward.getInstantAccess(player) < 1 then
@@ -367,7 +383,7 @@ function DailyReward.collect(player, msg)
 
 	player:getPosition():sendMagicEffect(CONST_ME_FIREWORK_YELLOW)
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("You collected your daily reward: %s.", description))
-	DailyReward.open(player, atShrine[player:getId()])
+	DailyReward.open(player, shrineOf(player))
 	DailyReward.updateResting(player, true)
 	return true
 end

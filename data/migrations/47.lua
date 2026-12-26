@@ -5,7 +5,7 @@ function onUpdateDatabase()
 			`id` int NOT NULL AUTO_INCREMENT,
 			`player_id` int NOT NULL,
 			`streak` smallint unsigned NOT NULL DEFAULT '0',
-			`description` varchar(255) NOT NULL,
+			`description` text NOT NULL,
 			`time` bigint unsigned NOT NULL,
 			PRIMARY KEY (`id`),
 			KEY `player_id` (`player_id`),

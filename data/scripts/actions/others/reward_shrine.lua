@@ -2,7 +2,7 @@
 local shrine = Action()
 
 function shrine.onUse(player, item, fromPosition, target, toPosition, isHotkey)
-	DailyReward.open(player, true)
+	DailyReward.open(player, item:getPosition())
 	return true
 end
 
