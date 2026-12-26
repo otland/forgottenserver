@@ -9,6 +9,8 @@
 #include "protocol.h"
 #include "tasks.h"
 
+class Party;
+
 class Container;
 class Game;
 class NetworkMessage;
@@ -121,6 +123,7 @@ private:
 
 	void parseInviteToParty(NetworkMessage& msg);
 	void parseJoinParty(NetworkMessage& msg);
+	void parsePartyAnalyzerAction(NetworkMessage& msg);
 	void parseRevokePartyInvite(NetworkMessage& msg);
 	void parsePassPartyLeadership(NetworkMessage& msg);
 	void parseEnableSharedPartyExperience(NetworkMessage& msg);
@@ -245,6 +248,8 @@ private:
 	void sendSpellGroupCooldown(SpellGroup_t groupId, uint32_t time);
 	void sendUseItemCooldown(uint32_t time);
 	void sendSupplyUsed(const uint16_t clientId);
+	void sendLootStats(uint16_t itemId, uint32_t count);
+	void sendPartyAnalyzer(const Party& party);
 
 	// tiles
 	void sendMapDescription(const Position& pos);
