@@ -77,10 +77,14 @@ local function storage(player, key) return math.max(0, player:getStorageValue(Pl
 
 local function setStorage(player, key, value) player:setStorageValue(PlayerStorageKeys[key], value) end
 
--- days counted from the reset hour, the same number for the whole day
+-- days since 1970-01-01 by the local calendar date, counted from the reset hour, the same number for the whole day
 function DailyReward.getDay(time)
 	local t = os.date("*t", time or os.time())
-	local day = math.floor(os.time({year = t.year, month = t.month, day = t.day, hour = 12}) / 86400)
+	local year = t.month <= 2 and t.year - 1 or t.year
+	local era = year // 400
+	local yearOfEra = year - era * 400
+	local dayOfYear = (153 * ((t.month + 9) % 12) + 2) // 5 + t.day - 1
+	local day = era * 146097 + yearOfEra * 365 + yearOfEra // 4 - yearOfEra // 100 + dayOfYear - 719468
 	return t.hour < DailyReward.resetHour and day - 1 or day
 end
 
