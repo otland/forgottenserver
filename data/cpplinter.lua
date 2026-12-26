@@ -361,6 +361,7 @@ Creature = {}
 ---@field setAccountType fun(self: Player, accountType: number)
 ---@field getCapacity fun(self: Player): number
 ---@field setCapacity fun(self: Player, capacity: number)
+---@field getBaseCapacity fun(self: Player): number
 ---@field getCapacityBonus fun(self: Player): number
 ---@field setCapacityBonus fun(self: Player, percent: number): boolean
 ---@field getWeaponConversion fun(self: Player): number, number

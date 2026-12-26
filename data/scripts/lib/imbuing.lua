@@ -385,11 +385,12 @@ end
 
 -- Whether the item is worn where it works: in its own equipment slot, or in a hand for weapons and shields.
 local function isWorn(item, slot)
-	local position = item:getType():getSlotPosition()
+	local itemType = item:getType()
 	if slot == CONST_SLOT_LEFT or slot == CONST_SLOT_RIGHT then
-		return bit.band(position, SLOTP_LEFT + SLOTP_RIGHT + SLOTP_TWO_HAND) ~= 0
+		-- every item type has the hand slot bits, so only weapons and shields count here
+		return itemType:getWeaponType() ~= WEAPON_NONE
 	end
-	return bit.band(position, bit.lshift(1, slot - 1)) ~= 0
+	return bit.band(itemType:getSlotPosition(), bit.lshift(1, slot - 1)) ~= 0
 end
 
 -- the player's worn items with imbuements: {item, slot} for each

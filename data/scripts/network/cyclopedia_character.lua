@@ -120,7 +120,7 @@ local function sendGeneralStats(self, msg)
 
 	local infiniteCapacity = self:hasFlag(PlayerFlag_HasInfiniteCapacity) and 1000000
 	msg:addU32(infiniteCapacity or self:getCapacity()) -- base + bonus capacity
-	msg:addU32(infiniteCapacity or self:getCapacity())
+	msg:addU32(infiniteCapacity or self:getBaseCapacity())
 	msg:addU32(infiniteCapacity or self:getFreeCapacity())
 
 	msg:addByte(CYCLOPEDIA_SKILL_AMOUNT)

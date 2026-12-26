@@ -2850,6 +2850,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getCapacity", LuaScriptInterface::luaPlayerGetCapacity);
 	registerMethod(L, "Player", "setCapacity", LuaScriptInterface::luaPlayerSetCapacity);
+	registerMethod(L, "Player", "getBaseCapacity", LuaScriptInterface::luaPlayerGetBaseCapacity);
 	registerMethod(L, "Player", "getCapacityBonus", LuaScriptInterface::luaPlayerGetCapacityBonus);
 	registerMethod(L, "Player", "setCapacityBonus", LuaScriptInterface::luaPlayerSetCapacityBonus);
 	registerMethod(L, "Player", "getWeaponConversion", LuaScriptInterface::luaPlayerGetWeaponConversion);
@@ -9499,6 +9500,17 @@ int LuaScriptInterface::luaPlayerSetCapacity(lua_State* L)
 		player->capacity = tfs::lua::getNumber<uint32_t>(L, 2);
 		player->sendStats();
 		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetBaseCapacity(lua_State* L)
+{
+	// player:getBaseCapacity()
+	if (const Player* player = tfs::lua::getUserdata<const Player>(L, 1)) {
+		tfs::lua::pushNumber(L, player->getBaseCapacity());
 	} else {
 		lua_pushnil(L);
 	}
