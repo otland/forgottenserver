@@ -281,6 +281,27 @@ local function close(player, message)
 	msg:sendToPlayer(player)
 end
 
+-- by player id, the position of the forge object a player used; requests are only taken from a player next to it
+Forge.users = {}
+
+function Forge.use(player, position)
+	Forge.users[player:getId()] = position
+	Forge.open(player)
+end
+
+function Forge.isAtForge(player)
+	local position = Forge.users[player:getId()]
+	if position then
+		local here = player:getPosition()
+		if here.z == position.z and math.abs(here.x - position.x) <= 1 and math.abs(here.y - position.y) <= 1 then
+			return true
+		end
+		Forge.users[player:getId()] = nil
+	end
+	close(player)
+	return false
+end
+
 local function sendResult(player, action, success, left, leftTier, right, rightTier, bonus, extra)
 	local msg = NetworkMessage()
 	msg:addByte(0x8A)

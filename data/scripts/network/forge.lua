@@ -13,7 +13,7 @@ end
 local enter = PacketHandler(0xBF)
 
 function enter.onReceive(player, msg)
-	if isExhausted(player) then
+	if isExhausted(player) or not Forge.isAtForge(player) then
 		return
 	end
 
@@ -47,7 +47,7 @@ enter:register()
 local history = PacketHandler(0xC0)
 
 function history.onReceive(player, msg)
-	if isExhausted(player) then
+	if isExhausted(player) or not Forge.isAtForge(player) then
 		return
 	end
 	Forge.sendHistory(player, msg:getByte())

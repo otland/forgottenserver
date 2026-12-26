@@ -1,7 +1,7 @@
 local forge = Action()
 
 function forge.onUse(player, item, fromPosition, target, toPosition, isHotkey)
-	Forge.open(player)
+	Forge.use(player, item:getPosition())
 	return true
 end
 
