@@ -56,6 +56,9 @@ end
 function Prey.unlockThirdSlot(player)
 	player:setStorageValue(PlayerStorageKeys.preyThirdSlot, 1)
 	Prey.refresh(player, 3)
+	if Prey.isEnabled() then
+		PreyTasks.sendSlot(player, 3)
+	end
 end
 
 -- The bonus for a rarity from 1 to 10 stars.

@@ -300,6 +300,8 @@ function PreyTasks.onAction(player, slot, action, upgrade, raceId)
 	elseif action == PreyTasks.ACTION_RARITY_REROLL then
 		if data.state == PreyTasks.STATE_COMPLETED or data.state == PreyTasks.STATE_INACTIVE then
 			return fail(player, "Please reopen the prey window and try again.")
+		elseif data.rarity >= PreyTasks.maxRarity then
+			return fail(player, "This hunting task already has the highest rarity.")
 		elseif not Prey.useWildcards(player, PreyTasks.rarityRerollPrice) then
 			return fail(player, "You do not have enough prey wildcards.")
 		end
