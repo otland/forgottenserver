@@ -54,5 +54,5 @@ PlayerStorageKeys = {
 	preyBase = 600000,
 
 	-- Bosstiary: the kills of a boss race in bosstiaryKillsBase + race id
-	bosstiaryKillsBase = 700000,
+	bosstiaryKillsBase = 800000,
 }
