@@ -650,6 +650,7 @@ Town = {}
 ---@field __eq fun(self: House, other: House): boolean
 ---@field getId fun(self: House): number
 ---@field getName fun(self: House): string
+---@field getClientId fun(self: House): number
 ---@field getTown fun(self: House): Town
 ---@field getExitPosition fun(self: House): Position
 ---@field getRent fun(self: House): number

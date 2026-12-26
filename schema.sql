@@ -240,6 +240,11 @@ CREATE TABLE IF NOT EXISTS `houses` (
   `highest_bidder` int NOT NULL DEFAULT '0',
   `size` int NOT NULL DEFAULT '0',
   `beds` int NOT NULL DEFAULT '0',
+  `move_out` int unsigned NOT NULL DEFAULT '0',
+  `transfer_to` int NOT NULL DEFAULT '0',
+  `transfer_price` int unsigned NOT NULL DEFAULT '0',
+  `transfer_end` int unsigned NOT NULL DEFAULT '0',
+  `transfer_accepted` tinyint NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `owner` (`owner`),
   KEY `town_id` (`town_id`)
@@ -469,7 +474,7 @@ CREATE TABLE IF NOT EXISTS `towns` (
   UNIQUE KEY `name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8;
 
-INSERT INTO `server_config` (`config`, `value`) VALUES ('db_version', '44'), ('players_record', '0');
+INSERT INTO `server_config` (`config`, `value`) VALUES ('db_version', '45'), ('players_record', '0');
 
 DROP TRIGGER IF EXISTS `ondelete_players`;
 DROP TRIGGER IF EXISTS `oncreate_guilds`;
