@@ -401,6 +401,16 @@ void Weapon::internalUseWeapon(Player* player, Item* item, Creature* target, int
 		damage.primary.value = (getWeaponDamage(player, target, item) * damageModifier) / 100;
 		damage.secondary.type = getElementType();
 		damage.secondary.value = getElementDamage(player, target, item);
+
+		// a part of a physical hit can become an element (imbuements); it is then blocked as that element
+		const auto& [conversionType, conversionPercent] = player->getWeaponConversion();
+		if (conversionPercent > 0 && damage.origin != ORIGIN_WAND && damage.primary.type == COMBAT_PHYSICALDAMAGE &&
+		    damage.secondary.type == COMBAT_NONE) {
+			int32_t converted = damage.primary.value * conversionPercent / 100;
+			damage.primary.value -= converted;
+			damage.secondary.type = conversionType;
+			damage.secondary.value = converted;
+		}
 		Combat::doTargetCombat(player, target, damage, params);
 	}
 

@@ -7,7 +7,7 @@ function shrine.onUse(player, item, fromPosition, target, toPosition, isHotkey)
 		return true
 	end
 
-	Imbuing.open(player, target)
+	Imbuing.open(player, target, item)
 	return true
 end
 

@@ -363,6 +363,8 @@ Creature = {}
 ---@field setCapacity fun(self: Player, capacity: number)
 ---@field getCapacityBonus fun(self: Player): number
 ---@field setCapacityBonus fun(self: Player, percent: number): boolean
+---@field getWeaponConversion fun(self: Player): number, number
+---@field setWeaponConversion fun(self: Player, combatType: number, percent: number): boolean
 ---@field getFreeCapacity fun(self: Player): number
 ---@field getDepotChest fun(self: Player, depotId: number, autoCreate?: boolean): Item
 ---@field getInbox fun(self: Player): Item

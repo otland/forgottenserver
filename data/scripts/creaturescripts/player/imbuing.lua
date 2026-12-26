@@ -1,13 +1,19 @@
--- The imbuements' effects: on every creature's health changes, while the player is logged in, and each second.
+-- The imbuements' effects: on the players' health and mana changes, while the player is logged in, and each second.
 local health = CreatureEvent("ImbuingHealth")
 health.onHealthChange = Imbuing.onHealthChange
 health:register()
+
+local mana = CreatureEvent("ImbuingMana")
+mana.onManaChange = Imbuing.onManaChange
+mana:register()
 
 local login = CreatureEvent("ImbuingLogin")
 
 function login.onLogin(player)
 	player:registerEvent("ImbuingHealth")
+	player:registerEvent("ImbuingMana")
 	player:registerEvent("ImbuingLogout")
+	Imbuing.forget(player)
 	Imbuing.update(player)
 	return true
 end
@@ -45,23 +51,3 @@ moved.onItemMoved = function(self, item, count, fromPosition, toPosition, fromCy
 end
 
 moved:register()
-
--- The monster types are loaded after the scripts at startup, and again before them on a reload.
-local function registerMonsters()
-	for _, monsterType in pairs(Game.getMonsterTypes()) do
-		monsterType:registerEvent("ImbuingHealth")
-	end
-end
-
-local startup = GlobalEvent("ImbuingMonsters")
-
-function startup.onStartup()
-	registerMonsters()
-	return true
-end
-
-startup:register()
-
-if next(Game.getMonsterTypes()) then
-	registerMonsters()
-end

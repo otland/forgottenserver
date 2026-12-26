@@ -2852,6 +2852,8 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "setCapacity", LuaScriptInterface::luaPlayerSetCapacity);
 	registerMethod(L, "Player", "getCapacityBonus", LuaScriptInterface::luaPlayerGetCapacityBonus);
 	registerMethod(L, "Player", "setCapacityBonus", LuaScriptInterface::luaPlayerSetCapacityBonus);
+	registerMethod(L, "Player", "getWeaponConversion", LuaScriptInterface::luaPlayerGetWeaponConversion);
+	registerMethod(L, "Player", "setWeaponConversion", LuaScriptInterface::luaPlayerSetWeaponConversion);
 
 	registerMethod(L, "Player", "getFreeCapacity", LuaScriptInterface::luaPlayerGetFreeCapacity);
 
@@ -9520,6 +9522,34 @@ int LuaScriptInterface::luaPlayerSetCapacityBonus(lua_State* L)
 	if (Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
 		player->setCapacityBonus(tfs::lua::getNumber<uint16_t>(L, 2));
 		player->sendStats();
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetWeaponConversion(lua_State* L)
+{
+	// player:getWeaponConversion()
+	const Player* player = tfs::lua::getUserdata<const Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto& [combatType, percent] = player->getWeaponConversion();
+	tfs::lua::pushNumber(L, combatType);
+	tfs::lua::pushNumber(L, percent);
+	return 2;
+}
+
+int LuaScriptInterface::luaPlayerSetWeaponConversion(lua_State* L)
+{
+	// player:setWeaponConversion(combatType, percent)
+	if (Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
+		player->setWeaponConversion(tfs::lua::getNumber<CombatType_t>(L, 2),
+		                            std::min<uint8_t>(100, tfs::lua::getNumber<uint8_t>(L, 3)));
 		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);

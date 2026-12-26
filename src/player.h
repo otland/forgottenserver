@@ -405,6 +405,14 @@ public:
 	uint16_t getCapacityBonus() const { return capacityBonus; }
 	void setCapacityBonus(uint16_t percent) { capacityBonus = percent; }
 
+	// the part of the player's physical weapon hits that becomes an element
+	std::pair<CombatType_t, uint8_t> getWeaponConversion() const { return {conversionType, conversionPercent}; }
+	void setWeaponConversion(CombatType_t combatType, uint8_t percent)
+	{
+		conversionType = combatType;
+		conversionPercent = percent;
+	}
+
 	uint32_t getFreeCapacity() const
 	{
 		if (hasFlag(PlayerFlag_CannotPickupItem)) {
@@ -1409,6 +1417,8 @@ private:
 	uint32_t inventoryWeight = 0;
 	uint32_t capacity = 40000;
 	uint16_t capacityBonus = 0;
+	CombatType_t conversionType = COMBAT_NONE;
+	uint8_t conversionPercent = 0;
 	uint32_t damageImmunities = 0;
 	uint32_t conditionImmunities = 0;
 	uint32_t conditionSuppressions = 0;

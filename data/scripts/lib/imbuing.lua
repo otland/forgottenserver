@@ -160,9 +160,18 @@ local function getWindowItem(player)
 		return nil
 	end
 
+	-- the player stays next to the shrine
+	local shrine = window.shrine
+	if shrine then
+		local tile = Tile(shrine.position)
+		if not tile or not tile:getItemById(shrine.id) or player:getPosition():getDistance(shrine.position) > 1 then
+			return nil, "You are not at the shrine."
+		end
+	end
+
 	local item = followPath(player, window.path)
 	if not item or item:getId() ~= window.itemId then
-		return nil
+		return nil, "The item is not where it was."
 	end
 	return item
 end
@@ -234,7 +243,8 @@ function Imbuing.sendWindow(player, item)
 	msg:delete()
 end
 
-function Imbuing.open(player, item)
+-- Opens the window for the item; with a shrine, its requests are only taken while the player is next to the shrine.
+function Imbuing.open(player, item, shrine)
 	if item:getType():getImbuementSlots() == 0 then
 		player:sendCancelMessage("This item is not imbuable.")
 		return false
@@ -246,7 +256,11 @@ function Imbuing.open(player, item)
 		return false
 	end
 
-	windows[player:getId()] = {path = path, itemId = item:getId()}
+	windows[player:getId()] = {
+		path = path,
+		itemId = item:getId(),
+		shrine = shrine and {position = shrine:getPosition(), id = shrine:getId()},
+	}
 	Imbuing.sendWindow(player, item)
 	return true
 end
@@ -267,9 +281,9 @@ local function closeWindow(player, message)
 end
 
 function Imbuing.apply(player, slot, id, protection)
-	local item = getWindowItem(player)
+	local item, reason = getWindowItem(player)
 	if not item then
-		closeWindow(player, "The item is not where it was.")
+		closeWindow(player, reason)
 		return false
 	end
 
@@ -329,9 +343,9 @@ function Imbuing.apply(player, slot, id, protection)
 end
 
 function Imbuing.remove(player, slot)
-	local item = getWindowItem(player)
+	local item, reason = getWindowItem(player)
 	if not item then
-		closeWindow(player, "The item is not where it was.")
+		closeWindow(player, reason)
 		return false
 	end
 
@@ -446,69 +460,88 @@ function Imbuing.update(player)
 	if player:getCapacityBonus() ~= effects.capacity then
 		player:setCapacityBonus(effects.capacity)
 	end
-end
 
-function Imbuing.forget(player)
-	active[player:getId()] = nil
-	windows[player:getId()] = nil
-end
-
-local weaponOrigins = {[ORIGIN_MELEE] = true, [ORIGIN_RANGED] = true}
-
--- Changes a hit by the imbuements: the attacker's elemental damage, then the target's protection.
-function Imbuing.onHealthChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin)
-	if primaryType == COMBAT_HEALING then
-		return primaryDamage, primaryType, secondaryDamage, secondaryType
-	end
-
-	local attacking = attacker and attacker:isPlayer() and active[attacker:getId()]
-	if attacking and attacking.damage and weaponOrigins[origin] and primaryType == COMBAT_PHYSICALDAMAGE and
-			secondaryType == COMBAT_NONE then
-		local damage = attacking.damage
-		local converted = math.floor(primaryDamage * damage.value / 100)
-		primaryDamage = primaryDamage - converted
-
-		-- the converted damage meets the creature's immunity or resistance to the element
-		if creature:isMonster() then
-			local monsterType = creature:getType()
-			if bit.band(monsterType:combatImmunities(), damage.combat) ~= 0 then
-				converted = 0
-			else
-				local resistance = monsterType:getElementList()[damage.combat] or 0
-				converted = math.floor(converted * (100 - resistance) / 100)
-			end
-		end
-		secondaryDamage, secondaryType = converted, damage.combat
-	end
-
-	local defending = creature:isPlayer() and active[creature:getId()]
-	if defending then
-		local protection = defending.protection
-		if protection[primaryType] then
-			primaryDamage = math.floor(primaryDamage * math.max(0, 100 - protection[primaryType]) / 100)
-		end
-		if protection[secondaryType] then
-			secondaryDamage = math.floor(secondaryDamage * math.max(0, 100 - protection[secondaryType]) / 100)
-		end
-	end
-	return primaryDamage, primaryType, secondaryDamage, secondaryType
+	-- the elemental damage is split from the weapon hit before it is blocked, so each part meets its own defences
+	local damage = effects.damage
+	player:setWeaponConversion(damage and damage.combat or COMBAT_NONE, damage and damage.value or 0)
 end
 
 -- paralysis already rolled for each player, by its end time
 local deflected = {}
 
--- Runs every second: the time of the worn imbuements outside protection zones, and paralysis deflection.
+-- Drops what is kept for the player; on login too, as a player who died or was kicked has not logged out and gets
+-- the same id again.
+function Imbuing.forget(player)
+	local playerId = player:getId()
+	active[playerId] = nil
+	windows[playerId] = nil
+	deflected[playerId] = nil
+end
+
+-- the time a hit taken by magic shield was reduced, so the rest of it that reaches the health is not reduced again
+local shielded = {}
+
+local function protect(creature, primaryDamage, primaryType, secondaryDamage, secondaryType)
+	local defending = active[creature:getId()]
+	if not defending then
+		return false, primaryDamage, secondaryDamage
+	end
+
+	local protection = defending.protection
+	local changed = false
+	if protection[primaryType] then
+		primaryDamage = math.floor(primaryDamage * math.max(0, 100 - protection[primaryType]) / 100)
+		changed = true
+	end
+	if protection[secondaryType] then
+		secondaryDamage = math.floor(secondaryDamage * math.max(0, 100 - protection[secondaryType]) / 100)
+		changed = true
+	end
+	return changed, primaryDamage, secondaryDamage
+end
+
+-- The target's elemental protection on a hit to its health.
+function Imbuing.onHealthChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin)
+	if primaryType == COMBAT_HEALING or not creature:isPlayer() then
+		return primaryDamage, primaryType, secondaryDamage, secondaryType
+	end
+
+	local playerId = creature:getId()
+	local time = shielded[playerId]
+	shielded[playerId] = nil
+	if time and os.mtime() - time <= 1 then
+		return primaryDamage, primaryType, secondaryDamage, secondaryType
+	end
+
+	local _
+	_, primaryDamage, secondaryDamage = protect(creature, primaryDamage, primaryType, secondaryDamage, secondaryType)
+	return primaryDamage, primaryType, secondaryDamage, secondaryType
+end
+
+-- The same on a hit taken by magic shield, which comes before the health change of what is left of it.
+function Imbuing.onManaChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin)
+	if primaryType == COMBAT_HEALING or primaryType == COMBAT_MANADRAIN or not creature:isPlayer() or
+			not (creature:getCondition(CONDITION_MANASHIELD) or creature:getCondition(CONDITION_MANASHIELD_BREAKABLE)) then
+		return primaryDamage, primaryType, secondaryDamage, secondaryType
+	end
+
+	local changed
+	changed, primaryDamage, secondaryDamage = protect(creature, primaryDamage, primaryType, secondaryDamage, secondaryType)
+	shielded[creature:getId()] = changed and os.mtime() or nil
+	return primaryDamage, primaryType, secondaryDamage, secondaryType
+end
+
+-- Runs every second: the time of the worn imbuements outside protection zones, the effects (an item can come or go
+-- without being moved by the player, such as in a trade or by a script) and paralysis deflection.
 function Imbuing.onThink(player)
 	local tile = player:getTile()
 	if tile and not tile:hasFlag(TILESTATE_PROTECTIONZONE) then
-		local changed = false
 		for _, item in ipairs(getWorn(player)) do
 			for slot = 1, item:getType():getImbuementSlots() do
 				local id, seconds = Imbuing.get(item, slot)
 				if id then
 					if seconds <= 1 then
 						Imbuing.clear(item, slot)
-						changed = true
 						player:sendTextMessage(MESSAGE_STATUS_SMALL, string.format("Your %s imbuement on your %s has run out.", Imbuing.getName(id), item:getName()))
 					else
 						item:setCustomAttribute("imbuementTime" .. slot, seconds - 1)
@@ -516,10 +549,8 @@ function Imbuing.onThink(player)
 				end
 			end
 		end
-		if changed then
-			Imbuing.update(player)
-		end
 	end
+	Imbuing.update(player)
 
 	local effects = active[player:getId()]
 	local paralysis = player:getCondition(CONDITION_PARALYZE)

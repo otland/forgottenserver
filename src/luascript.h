@@ -654,6 +654,8 @@ private:
 	static int luaPlayerSetCapacity(lua_State* L);
 	static int luaPlayerGetCapacityBonus(lua_State* L);
 	static int luaPlayerSetCapacityBonus(lua_State* L);
+	static int luaPlayerGetWeaponConversion(lua_State* L);
+	static int luaPlayerSetWeaponConversion(lua_State* L);
 
 	static int luaPlayerGetFreeCapacity(lua_State* L);
 
