@@ -213,12 +213,18 @@ function DepotSearch.retrieve(player, itemType, tier, fromDepot)
 	local depot, inbox = findItems(player, itemType, tier)
 	local problem
 	for _, item in ipairs(fromDepot and depot or inbox) do
-		local ret = carry(player, item)
-		if ret then
-			problem = ret
-			-- a lighter item of the kind, such as an emptier container, may still fit
-			if ret == RETURNVALUE_NOTENOUGHROOM or itemType:isStackable() then
-				break
+		if item:isStoreItem() then
+			-- store items may be kept in the depot but not carried, so they are passed over rather than taken for a
+			-- lack of room
+			problem = problem or RETURNVALUE_ITEMCANNOTBEMOVEDTHERE
+		else
+			local ret = carry(player, item)
+			if ret then
+				problem = ret
+				-- a lighter item of the kind, such as an emptier container, may still fit
+				if ret == RETURNVALUE_NOTENOUGHROOM or itemType:isStackable() then
+					break
+				end
 			end
 		end
 	end
