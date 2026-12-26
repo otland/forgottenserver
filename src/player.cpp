@@ -4823,13 +4823,10 @@ bool Player::toggleMount(bool mount)
 
 bool Player::tameMount(uint16_t mountId)
 {
-	Mount* mount = g_game.mounts.getMountByID(mountId);
-	if (!mount || hasMount(mount)) {
+	if (!g_game.mounts.getMountByID(mountId)) {
 		return false;
 	}
-
-	mounts.insert(mountId);
-	return true;
+	return mounts.insert(mountId).second;
 }
 
 bool Player::untameMount(uint16_t mountId)

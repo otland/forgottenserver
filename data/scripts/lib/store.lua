@@ -125,7 +125,7 @@ local function buildIndex()
 	end
 
 	for _, mount in ipairs(Game.getMounts()) do
-		index.mounts[mount.id] = mount.clientId
+		index.mounts[mount.id] = mount
 	end
 end
 
@@ -193,7 +193,14 @@ end
 function Store.getDisabledReason(player, offer)
 	local t = offer.type
 	if t == "mount" then
-		if player:hasMount(offer.mount) then
+		if not index then
+			buildIndex()
+		end
+		-- a premium mount is never owned without premium time, so it can't be told apart from one not bought yet
+		local mount = index.mounts[offer.mount]
+		if mount and mount.premium and not player:isPremium() then
+			return "You need a premium account to buy this mount."
+		elseif player:hasMount(offer.mount) then
 			return "You already have this mount."
 		end
 	elseif t == "outfit" then
@@ -387,7 +394,8 @@ local function addDisplay(msg, player, offer)
 	local t = offer.type
 	if t == "mount" then
 		msg:addByte(DISPLAY_MOUNT)
-		msg:addU16(index.mounts[offer.mount] or 0)
+		local mount = index.mounts[offer.mount]
+		msg:addU16(mount and mount.clientId or 0)
 	elseif t == "outfit" then
 		local outfit = player:getOutfit()
 		msg:addByte(DISPLAY_OUTFIT)
