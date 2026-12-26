@@ -3,7 +3,12 @@
 --
 -- An item keeps each slot's imbuement and its time left (in seconds) in custom attributes. The time runs while
 -- the item is worn outside protection zones.
+
+-- what is kept for each player survives a reload of this file, as the players keep the effects already applied
+local state = Imbuing and Imbuing.state or {active = {}, windows = {}, deflected = {}, shielded = {}}
+
 Imbuing = {
+	state = state,
 	-- the attributes condition that holds the skills, critical hit and leech of the worn imbuements
 	conditionSubId = 0x494D,
 	-- the shrine's item ids
@@ -110,7 +115,7 @@ end
 -- The shrine window. It remembers where the item is (its equipment slot and the places in the containers it is
 -- in), so the item can be found again when the player picks an imbuement.
 
-local windows = {}
+local windows = state.windows
 
 local function findPath(container, item, path)
 	for index = 0, container:getSize() - 1 do
@@ -280,6 +285,17 @@ local function closeWindow(player, message)
 	end
 end
 
+-- After the money and materials are taken: they may have been before the item in its container, so its place changed.
+local function resendWindow(player, item)
+	local path = getPath(player, item)
+	if not path then
+		closeWindow(player)
+		return
+	end
+	windows[player:getId()].path = path
+	Imbuing.sendWindow(player, item)
+end
+
 function Imbuing.apply(player, slot, id, protection)
 	local item, reason = getWindowItem(player)
 	if not item then
@@ -338,7 +354,7 @@ function Imbuing.apply(player, slot, id, protection)
 	Imbuing.set(item, slot, id, tier.duration)
 	Imbuing.update(player)
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("You imbued your %s with %s.", item:getName(), Imbuing.getName(id)))
-	Imbuing.sendWindow(player, item)
+	resendWindow(player, item)
 	return true
 end
 
@@ -361,7 +377,7 @@ function Imbuing.remove(player, slot)
 
 	Imbuing.clear(item, slot)
 	Imbuing.update(player)
-	Imbuing.sendWindow(player, item)
+	resendWindow(player, item)
 	return true
 end
 
@@ -389,7 +405,7 @@ local function getWorn(player)
 end
 
 -- each player's worn imbuement effects
-local active = {}
+local active = state.active
 
 function Imbuing.getActive(player)
 	return active[player:getId()]
@@ -467,19 +483,23 @@ function Imbuing.update(player)
 end
 
 -- paralysis already rolled for each player, by its end time
-local deflected = {}
+local deflected = state.deflected
 
 -- Drops what is kept for the player; on login too, as a player who died or was kicked has not logged out and gets
--- the same id again.
-function Imbuing.forget(player)
+-- the same id again. On logout it also takes the speed away, in case the player stays (a script cancels the logout).
+function Imbuing.forget(player, loggingOut)
 	local playerId = player:getId()
+	local effects = active[playerId]
+	if loggingOut and effects and effects.speed ~= 0 then
+		player:changeSpeed(-effects.speed * 2)
+	end
 	active[playerId] = nil
 	windows[playerId] = nil
 	deflected[playerId] = nil
 end
 
 -- the time a hit taken by magic shield was reduced, so the rest of it that reaches the health is not reduced again
-local shielded = {}
+local shielded = state.shielded
 
 local function protect(creature, primaryDamage, primaryType, secondaryDamage, secondaryType)
 	local defending = active[creature:getId()]

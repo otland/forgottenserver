@@ -23,7 +23,7 @@ login:register()
 local logout = CreatureEvent("ImbuingLogout")
 
 function logout.onLogout(player)
-	Imbuing.forget(player)
+	Imbuing.forget(player, true)
 	return true
 end
 
