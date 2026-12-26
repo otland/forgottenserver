@@ -191,11 +191,19 @@ local function carry(player, item)
 
 	local fits = ItemType(item:getId()):isStackable() and math.floor(free / (weight / count)) or 0
 	if fits > 0 then
-		local part = item:split(fits)
-		if not part:moveTo(player, 0) then
-			item:transform(item:getId(), item:getCount() + fits)
+		-- the part that fits stays where it is, so that as much of it moves as there is room for
+		local parent = item:getParent()
+		local rest = item:split(count - fits)
+		if not item:moveTo(player, 0) then
+			local moved = item:getCount() < fits
+			item:transform(item:getId(), item:getCount() + rest:getCount())
+			-- part of it may have gone onto a stack the player has, the rest may go onto another one
+			if moved then
+				return carry(player, item)
+			end
 			return RETURNVALUE_NOTENOUGHROOM
 		end
+		rest:moveTo(parent)
 	end
 	return RETURNVALUE_NOTENOUGHCAPACITY
 end
