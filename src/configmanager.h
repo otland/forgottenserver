@@ -53,6 +53,7 @@ enum boolean_config_t
 	EXIVA_RESTRICTIONS,
 	REWARD_CHEST,
 	PREY_SYSTEM,
+	ALLOW_LUA_SHELL_ACCESS,
 
 	LAST_BOOLEAN_CONFIG /* this must be the last one */
 };

@@ -1469,6 +1469,9 @@ namespace tfs::lua {
 
 void removeTempItem(Item* item);
 
+// Removes the ways to start programs and load native code; scripts keep io.open.
+void closeShellAccess(lua_State* L);
+
 ScriptEnvironment* getScriptEnv();
 bool reserveScriptEnv();
 void resetScriptEnv();
