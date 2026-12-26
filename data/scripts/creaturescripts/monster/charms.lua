@@ -23,12 +23,20 @@ end
 
 death:register()
 
--- The monster types are loaded after the scripts at startup, and again before them on a reload.
+-- The monster types are loaded after the scripts at startup, and again before them on a reload. A monster gets its
+-- type's events when it is created, and the map's spawns create theirs before onStartup, so the monsters that are
+-- already there get the events too.
 local function registerMonsters()
 	for _, monsterType in pairs(Game.getMonsterTypes()) do
 		if monsterType:getBestiaryInfo().raceId ~= 0 then
 			monsterType:registerEvent("CharmsMonsterHealth")
 			monsterType:registerEvent("CharmsMonsterDeath")
+		end
+	end
+	for _, monster in ipairs(Game.getMonsters()) do
+		if monster:getType():getBestiaryInfo().raceId ~= 0 then
+			monster:registerEvent("CharmsMonsterHealth")
+			monster:registerEvent("CharmsMonsterDeath")
 		end
 	end
 end

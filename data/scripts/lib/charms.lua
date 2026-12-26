@@ -215,7 +215,7 @@ function Charms.assign(player, id, raceId)
 end
 
 function Charms.remove(player, id)
-	if Charms.getRace(player, id) == 0 then
+	if not Charms.list[id] or Charms.getRace(player, id) == 0 then
 		return false, "This charm is not on a creature."
 	end
 
@@ -278,6 +278,10 @@ end
 
 -- 0xE4 from the charm window: unlock (0), put on a creature (1) or take off (2)
 function Charms.onAction(player, id, action, raceId)
+	if not Charms.list[id] then
+		return
+	end
+
 	local done, reason
 	if action == 0 then
 		done, reason = Charms.upgrade(player, id)
@@ -438,12 +442,13 @@ function Charms.onKill(player, monster)
 	end
 end
 
--- Bless: the player is about to die to a creature; they lose less experience, skills and magic level
-function Charms.onKilledBy(player, monster)
-	local value = Charms.getValueOn(player, monster:getType():getBestiaryInfo().raceId, CHARM_BLESS)
-	if value > 0 then
-		player:setDeathLossReduction(math.floor(value))
+-- Bless: the player is about to die; they lose less experience, skills and magic level to a charmed creature
+function Charms.onKilledBy(player, killer)
+	local value = 0
+	if killer and killer:isMonster() then
+		value = Charms.getValueOn(player, killer:getType():getBestiaryInfo().raceId, CHARM_BLESS)
 	end
+	player:setDeathLossReduction(math.floor(value))
 end
 
 -- Gut: an item the creature drops that is a creature product, not equipment, a weapon, a tool or money; the server
