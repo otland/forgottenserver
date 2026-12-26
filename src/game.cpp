@@ -1081,7 +1081,8 @@ bool isInCorpse(const Thing* thing)
 		topItem = thing->getItem();
 		thing = thing->getParent();
 	}
-	return topItem && thing && thing->getTile() && Item::items[topItem->getID()].corpseType != RACE_NONE;
+	return topItem && thing && !thing->getCreature() && thing->getTile() &&
+	       Item::items[topItem->getID()].corpseType != RACE_NONE;
 }
 
 // whether a thing is the player, or an item the player carries
@@ -1230,7 +1231,7 @@ ReturnValue Game::internalMoveItem(Thing* fromThing, Thing* toThing, int32_t ind
 	// loot the player takes from a corpse, for the hunt analysers
 	const bool looted = actorPlayer && isInCorpse(fromThing) && isCarriedBy(toThing, actorPlayer);
 	const uint16_t lootId = item->getID();
-	const uint32_t lootCount = moveCount;
+	const uint32_t lootCount = item->isStackable() ? moveCount : 1;
 
 	if (item->isStackable()) {
 		// lets find out how much we need to move
