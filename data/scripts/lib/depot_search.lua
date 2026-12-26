@@ -1,59 +1,80 @@
 -- The depot search of the depot locker: what the player keeps in their depot, inbox and supply stash, where it is,
 -- and taking it out.
 --
--- It can be used while the player has their depot locker open. Items are found in the depot chest and the inbox of
--- that locker, also inside containers there, and in the supply stash.
+-- It can be used while the player has their depot locker, or a container in it, open. Items are found in the depot boxes
+-- and the inbox of that locker, also inside containers there, and in the supply stash.
 
 DepotSearch = {
 	LOCATION_DEPOT = 0x20,
 	LOCATION_INBOX = 0x21,
 
-	inboxId = 14404,
 	depotChestId = 2594,
 	lockerId = 2589,
 	maxListed = 255, -- items of one kind listed for each place
 }
 
--- the depot locker the player has open
-local function getLocker(player)
-	for id = 0, 15 do
-		local container = player:getContainerById(id)
-		if container and container:getId() == DepotSearch.lockerId then
-			return container
+-- the depot boxes in the depot chest of the player's locker
+local function getDepotBoxes(player)
+	local boxes = {}
+	for depotId = 0, ItemType(DepotSearch.depotChestId):getCapacity() do
+		local box = player:getDepotChest(depotId)
+		if box then
+			boxes[#boxes + 1] = box
 		end
 	end
-	return nil
+	return boxes
 end
 
+-- whether a container is the player's depot locker or in it
+local function isInLocker(player, container)
+	-- the parent of the inbox, the depot chest and the depot boxes is the tile of the locker
+	while true do
+		local id = container:getId()
+		if id == DepotSearch.lockerId or id == DepotSearch.depotChestId or container == player:getInbox() then
+			return true
+		end
+		local parent = container:getParent()
+		if not parent or not parent:isContainer() then
+			break
+		end
+		container = parent
+	end
+
+	for _, box in ipairs(getDepotBoxes(player)) do
+		if container == box then
+			return true
+		end
+	end
+	return false
+end
+
+-- whether the player has their depot locker, or a container in it, open
 function DepotSearch.isAvailable(player)
-	return getLocker(player) ~= nil
+	for id = 0, 15 do
+		local container = player:getContainerById(id)
+		if container and isInLocker(player, container) then
+			return true
+		end
+	end
+	return false
 end
 
 local function isClassified(itemType)
 	return itemType:getClassification() > 0
 end
 
--- Calls callback(item, inInbox) for the items in the depot chest and inbox of the open locker.
+-- Calls callback(item, inInbox) for the items in the depot boxes and the inbox, when the player has their locker open.
 local function forEachItem(player, callback)
-	local locker = getLocker(player)
-	if not locker then
+	if not DepotSearch.isAvailable(player) then
 		return false
 	end
 
-	for _, part in ipairs(locker:getItems()) do
-		if part:getId() == DepotSearch.inboxId then
-			for _, item in ipairs(part:getItems(true)) do
-				callback(item, true)
-			end
-		elseif part:getId() == DepotSearch.depotChestId then
-			-- the depot chest holds the depot boxes, which hold the items
-			for _, box in ipairs(part:getItems()) do
-				if box:isContainer() then
-					for _, item in ipairs(box:getItems(true)) do
-						callback(item, false)
-					end
-				end
-			end
+	for _, item in ipairs(player:getInbox():getItems(true)) do
+		callback(item, true)
+	end
+	for _, box in ipairs(getDepotBoxes(player)) do
+		for _, item in ipairs(box:getItems(true)) do
+			callback(item, false)
 		end
 	end
 	return true
@@ -83,9 +104,7 @@ function DepotSearch.sendItems(player)
 	end
 
 	local found = forEachItem(player, function(item)
-		if not item:isContainer() or #item:getItems() == 0 then
-			add(ItemType(item:getId()), item:getTier(), item:getCount())
-		end
+		add(ItemType(item:getId()), item:getTier(), item:getCount())
 	end)
 	if not found then
 		return

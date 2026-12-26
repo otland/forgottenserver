@@ -145,6 +145,24 @@ ClientDamageType getClientDamageType(CombatType_t combatType)
 	}
 }
 
+// the depot locker and the containers in it offer the depot search
+bool isInDepotLocker(const Container* container)
+{
+	for (const Thing* thing = container; thing;) {
+		const Item* item = thing->getItem();
+		const Container* current = item ? item->getContainer() : nullptr;
+		if (!current) {
+			return false;
+		}
+		if (current->getDepotLocker()) {
+			return true;
+		}
+		// the inbox and the depot chest skip the locker in getParent
+		thing = thing->getRealParent();
+	}
+	return false;
+}
+
 } // namespace
 
 void ProtocolGame::release()
@@ -2024,7 +2042,7 @@ void ProtocolGame::sendContainer(uint8_t cid, const Container* container, uint16
 
 	msg.addByte(container->capacity());
 	msg.addByte(container->hasContainerParent() ? 0x01 : 0x00);
-	msg.addByte(0x00);                                     // show search icon (boolean)
+	msg.addByte(isInDepotLocker(container) ? 0x01 : 0x00); // show search icon (boolean)
 	msg.addByte(canAddItems ? 0x01 : 0x00);                // Drag and drop
 	msg.addByte(container->hasPagination() ? 0x01 : 0x00); // Pagination
 
