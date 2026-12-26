@@ -129,7 +129,7 @@ void NetworkMessage::addItem(const Item* item)
 	} else if (it.isSplash() || it.isFluidContainer()) {
 		addByte(fluidMap[item->getFluidType() & 7]);
 	} else if (it.classification > 0) {
-		addByte(0x00); // item tier (0-10)
+		addByte(item->getTier());
 	}
 
 	if (it.showClientCharges) {

@@ -3656,10 +3656,12 @@ void ProtocolGame::AddPlayerSkills(NetworkMessage& msg)
 	// u8 client element id
 	// u16 bonus element ml
 
-	// fatal, dodge, momentum
-	for (int i = 0; i < 3; ++i) {
-		msg.add<uint16_t>(0);
-		msg.add<uint16_t>(0);
+	// fatal, dodge, momentum: the chances of onslaught, ruse and momentum in hundredths of a percent
+	for (auto effect : {TIER_EFFECT_ONSLAUGHT, TIER_EFFECT_RUSE, TIER_EFFECT_MOMENTUM}) {
+		const auto chance =
+		    static_cast<uint16_t>(std::min<double>(10000, std::round(player->getTierChance(effect) * 100)));
+		msg.add<uint16_t>(chance);
+		msg.add<uint16_t>(chance);
 	}
 
 	// to do: bonus cap

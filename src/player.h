@@ -561,6 +561,12 @@ public:
 
 	Item* getWeapon(slots_t slot, bool ignoreAmmo) const;
 	Item* getWeapon(bool ignoreAmmo = false) const;
+
+	// the chance in percent of the effect of the tier of an equipped item, raised by tiered boots
+	double getTierChance(TierEffect_t effect) const;
+	bool rollTierEffect(TierEffect_t effect) const;
+	// shortens the cooldowns of spells, from the tier of a helmet
+	bool triggerMomentum();
 	WeaponType_t getWeaponType() const;
 	int32_t getWeaponSkill(const Item* item) const;
 	void getShieldAndWeapon(const Item*& shield, const Item*& weapon) const;
@@ -1403,6 +1409,7 @@ private:
 	uint32_t walkTaskEvent = 0;
 	uint32_t classicAttackEvent = 0;
 	uint32_t MessageBufferTicks = 0;
+	uint32_t momentumTicks = 0;
 	uint32_t accountNumber = 0;
 	uint32_t guid = 0;
 	uint32_t windowTextId = 0;

@@ -469,6 +469,9 @@ private:
 
 	static int luaItemGetCount(lua_State* L);
 	static int luaItemGetCharges(lua_State* L);
+	static int luaItemGetTier(lua_State* L);
+	static int luaItemSetTier(lua_State* L);
+	static int luaItemGetTierEffect(lua_State* L);
 	static int luaItemGetFluidType(lua_State* L);
 	static int luaItemGetWeight(lua_State* L);
 	static int luaItemGetWorth(lua_State* L);

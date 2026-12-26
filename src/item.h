@@ -48,6 +48,22 @@ enum ItemDecayState_t : uint8_t
 	DECAYING_PENDING,
 };
 
+inline constexpr uint8_t MAX_ITEM_TIER = 10;
+inline constexpr double ONSLAUGHT_EXTRA_DAMAGE = 0.6;
+// how often momentum can happen in a fight, and by how much it shortens cooldowns
+inline constexpr uint32_t MOMENTUM_INTERVAL = 2000;
+
+// the effect that a tier gives an item, by the kind of item
+enum TierEffect_t : uint8_t
+{
+	TIER_EFFECT_NONE,
+	TIER_EFFECT_ONSLAUGHT,     // weapons: a chance of 60% more damage
+	TIER_EFFECT_RUSE,          // armors: a chance to dodge an attack
+	TIER_EFFECT_MOMENTUM,      // helmets: a chance to shorten spell cooldowns in a fight
+	TIER_EFFECT_TRANSCENDENCE, // legs
+	TIER_EFFECT_AMPLIFICATION, // boots: raises the chances of the other effects
+};
+
 enum AttrTypes_t
 {
 	// ATTR_DESCRIPTION = 1,
@@ -90,7 +106,7 @@ enum AttrTypes_t
 	ATTR_ATTACK_SPEED = 38,
 	ATTR_OPENCONTAINER = 39,
 	ATTR_PODIUMOUTFIT = 40,
-	// ATTR_TIER = 41, // mapeditor
+	ATTR_TIER = 41,
 	ATTR_REFLECT = 42,
 	ATTR_BOOST = 43,
 };
@@ -474,7 +490,7 @@ private:
 	    ITEM_ATTRIBUTE_HITCHANCE | ITEM_ATTRIBUTE_SHOOTRANGE | ITEM_ATTRIBUTE_OWNER | ITEM_ATTRIBUTE_DURATION |
 	    ITEM_ATTRIBUTE_DECAYSTATE | ITEM_ATTRIBUTE_CORPSEOWNER | ITEM_ATTRIBUTE_CHARGES | ITEM_ATTRIBUTE_FLUIDTYPE |
 	    ITEM_ATTRIBUTE_DOORID | ITEM_ATTRIBUTE_DECAYTO | ITEM_ATTRIBUTE_WRAPID | ITEM_ATTRIBUTE_STOREITEM |
-	    ITEM_ATTRIBUTE_ATTACK_SPEED | ITEM_ATTRIBUTE_OPENCONTAINER;
+	    ITEM_ATTRIBUTE_ATTACK_SPEED | ITEM_ATTRIBUTE_OPENCONTAINER | ITEM_ATTRIBUTE_TIER;
 	const static uint32_t stringAttributeTypes = ITEM_ATTRIBUTE_DESCRIPTION | ITEM_ATTRIBUTE_TEXT |
 	                                             ITEM_ATTRIBUTE_WRITER | ITEM_ATTRIBUTE_NAME | ITEM_ATTRIBUTE_ARTICLE |
 	                                             ITEM_ATTRIBUTE_PLURALNAME;
@@ -840,6 +856,26 @@ public:
 	bool isPodium() const { return items[id].isPodium(); }
 	bool hasWalkStack() const { return items[id].walkStack; }
 	bool isSupply() const { return items[id].isSupply(); }
+
+	uint8_t getTier() const
+	{
+		if (!hasAttribute(ITEM_ATTRIBUTE_TIER)) {
+			return 0;
+		}
+		return static_cast<uint8_t>(getIntAttr(ITEM_ATTRIBUTE_TIER));
+	}
+	void setTier(uint8_t tier)
+	{
+		if (tier == 0 || items[id].classification == 0) {
+			removeAttribute(ITEM_ATTRIBUTE_TIER);
+			return;
+		}
+		setIntAttr(ITEM_ATTRIBUTE_TIER, std::min<uint8_t>(tier, MAX_ITEM_TIER));
+	}
+
+	static TierEffect_t getTierEffect(const ItemType& it);
+	// the chance in percent that the effect of a tier happens
+	static double getTierChance(TierEffect_t effect, uint8_t tier);
 
 	void setStoreItem(bool storeItem) { setIntAttr(ITEM_ATTRIBUTE_STOREITEM, static_cast<int64_t>(storeItem)); }
 	bool isStoreItem() const

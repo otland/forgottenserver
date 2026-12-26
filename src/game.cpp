@@ -4039,6 +4039,15 @@ bool Game::combatBlockHit(CombatDamage& damage, Creature* attacker, Creature* ta
 		return true;
 	}
 
+	// ruse, from the tier of an armor
+	if (Player* targetPlayer = target->getPlayer();
+	    targetPlayer && attacker && attacker != target && damage.origin != ORIGIN_CONDITION &&
+	    damage.primary.type != COMBAT_HEALING && targetPlayer->rollTierEffect(TIER_EFFECT_RUSE)) {
+		addMagicEffect(target->getPosition(), CONST_ME_DODGE);
+		targetPlayer->sendTextMessage(MESSAGE_STATUS_SMALL, "You dodged an attack.");
+		return true;
+	}
+
 	static const auto sendBlockEffect = [this](BlockType_t blockType, CombatType_t combatType,
 	                                           const Position& targetPos) {
 		if (blockType == BLOCK_DEFENSE) {
