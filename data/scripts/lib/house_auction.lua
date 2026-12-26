@@ -53,24 +53,30 @@ HouseAuction = {
 	ACCEPT_INTERNAL = 19,
 }
 
-local COLUMNS = "`id`, `owner`, `paid`, `bid`, `bid_end`, `last_bid`, `highest_bidder`, `move_out`, `transfer_to`, " ..
-	"`transfer_price`, `transfer_end`, `transfer_accepted`"
+local COLUMNS = {"id", "owner", "paid", "bid", "bid_end", "last_bid", "highest_bidder", "move_out", "transfer_to",
+	"transfer_price", "transfer_end", "transfer_accepted"}
+local SELECT = "SELECT `h`.`" .. table.concat(COLUMNS, "`, `h`.`") .. "` FROM `houses` `h`"
+-- the same with the names of the owner, the highest bidder and the new owner of a transfer
+local SELECT_NAMES = "SELECT `h`.`" .. table.concat(COLUMNS, "`, `h`.`") .. "`, `o`.`name` AS `owner_name`, " ..
+	"`b`.`name` AS `bidder_name`, `t`.`name` AS `transfer_name` FROM `houses` `h` " ..
+	"LEFT JOIN `players` `o` ON `o`.`id` = `h`.`owner` LEFT JOIN `players` `b` ON `b`.`id` = `h`.`highest_bidder` " ..
+	"LEFT JOIN `players` `t` ON `t`.`id` = `h`.`transfer_to`"
 
-local function readRow(resultId)
-	local row = {}
-	for _, column in ipairs({"id", "owner", "paid", "bid", "bid_end", "last_bid", "highest_bidder", "move_out",
-			"transfer_to", "transfer_price", "transfer_end", "transfer_accepted"}) do
-		row[column] = result.getNumber(resultId, column)
-	end
-	return row
-end
-
-local function queryRows(where)
+local function queryRows(where, withNames)
 	local rows = {}
-	local resultId = db.storeQuery("SELECT " .. COLUMNS .. " FROM `houses` WHERE " .. where)
+	local resultId = db.storeQuery((withNames and SELECT_NAMES or SELECT) .. " WHERE " .. where)
 	if resultId then
 		repeat
-			rows[#rows + 1] = readRow(resultId)
+			local row = {}
+			for _, column in ipairs(COLUMNS) do
+				row[column] = result.getNumber(resultId, column)
+			end
+			if withNames then
+				row.owner_name = result.getString(resultId, "owner_name")
+				row.bidder_name = result.getString(resultId, "bidder_name")
+				row.transfer_name = result.getString(resultId, "transfer_name")
+			end
+			rows[#rows + 1] = row
 		until not result.next(resultId)
 		result.free(resultId)
 	end
@@ -78,22 +84,7 @@ local function queryRows(where)
 end
 
 local function getRow(houseId)
-	return queryRows("`id` = " .. houseId)[1]
-end
-
-local function nameOf(guid)
-	if guid == 0 then
-		return ""
-	end
-
-	local resultId = db.storeQuery("SELECT `name` FROM `players` WHERE `id` = " .. guid)
-	if not resultId then
-		return ""
-	end
-
-	local name = result.getString(resultId, "name")
-	result.free(resultId)
-	return name
+	return queryRows("`h`.`id` = " .. houseId)[1]
 end
 
 local function getHouseByClientId(clientId)
@@ -116,25 +107,38 @@ function HouseAuction.getState(row)
 	return HouseAuction.STATE_RENTED
 end
 
--- whether a character may own one more house: with a vocation, premium, and no house, highest bid or accepted transfer
-local function checkNewOwner(guid, hasVocation, isPremium, houseId)
+local function holds(row, guid)
+	return row.owner == guid or row.highest_bidder == guid or (row.transfer_to == guid and row.transfer_accepted ~= 0)
+end
+
+-- whether a character may own one more house: with a vocation, premium, and no house, highest bid or accepted transfer;
+-- held, if given, are the ids of the houses the character holds
+local function checkNewOwner(guid, hasVocation, isPremium, houseId, held)
 	if not hasVocation then
 		return "vocation"
 	elseif not isPremium then
 		return "premium"
 	end
 
-	local other = queryRows(string.format(
-		"`id` != %d AND (`owner` = %d OR `highest_bidder` = %d OR (`transfer_to` = %d AND `transfer_accepted` = 1))",
-		houseId, guid, guid, guid))
-	if #other > 0 then
-		return "house"
+	if not held then
+		held = {}
+		for _, row in ipairs(queryRows(string.format(
+				"`owner` = %d OR `highest_bidder` = %d OR (`transfer_to` = %d AND `transfer_accepted` = 1)", guid, guid,
+				guid))) do
+			held[#held + 1] = row.id
+		end
+	end
+	for _, id in ipairs(held) do
+		if id ~= houseId then
+			return "house"
+		end
 	end
 	return nil
 end
 
-local function playerCheck(player, houseId)
-	return checkNewOwner(player:getGuid(), player:getVocation():getId() ~= VOCATION_NONE, player:isPremium(), houseId)
+local function playerCheck(player, houseId, held)
+	return checkNewOwner(player:getGuid(), player:getVocation():getId() ~= VOCATION_NONE, player:isPremium(), houseId,
+		held)
 end
 
 local function offlineCheck(guid, houseId)
@@ -157,12 +161,12 @@ local bidErrors = {
 	house = HouseAuction.BID_ONLY_ONE,
 }
 
-local function bidError(player, row)
+local function bidError(player, row, held)
 	if row.highest_bidder == player:getGuid() then
 		return HouseAuction.BID_SUCCESS
 	end
 
-	local problem = playerCheck(player, row.id)
+	local problem = playerCheck(player, row.id, held)
 	return problem and bidErrors[problem] or HouseAuction.BID_SUCCESS
 end
 
@@ -180,7 +184,7 @@ local function sendResult(player, house, action, code)
 	msg:sendToPlayer(player)
 end
 
-local function addHouse(msg, player, house, row)
+local function addHouse(msg, player, house, row, held)
 	local guid = player:getGuid()
 	local state = HouseAuction.getState(row)
 	msg:addU32(house:getClientId())
@@ -189,10 +193,10 @@ local function addHouse(msg, player, house, row)
 
 	if state == HouseAuction.STATE_AVAILABLE then
 		local isBidder = row.highest_bidder == guid and row.highest_bidder ~= 0
-		local bidderName = nameOf(row.highest_bidder)
+		local bidderName = row.highest_bidder ~= 0 and row.bidder_name or ""
 		msg:addString(bidderName)
 		msg:addByte(isBidder and 0x01 or 0x00)
-		msg:addByte(bidError(player, row))
+		msg:addByte(bidError(player, row, held))
 		if bidderName ~= "" then
 			msg:addU32(row.bid_end)
 			msg:addU64(row.last_bid)
@@ -204,7 +208,7 @@ local function addHouse(msg, player, house, row)
 	end
 
 	local isOwner = row.owner == guid
-	msg:addString(nameOf(row.owner))
+	msg:addString(row.owner_name)
 	msg:addU32(row.paid)
 	msg:addByte(isOwner and 0x01 or 0x00)
 
@@ -220,7 +224,7 @@ local function addHouse(msg, player, house, row)
 		end
 		local isNewOwner = row.transfer_to == guid
 		msg:addU32(row.transfer_end)
-		msg:addString(nameOf(row.transfer_to))
+		msg:addString(row.transfer_name)
 		msg:addByte(0x00)
 		msg:addU64(row.transfer_price)
 		msg:addByte(isNewOwner and 0x01 or 0x00)
@@ -243,28 +247,40 @@ local function addHouse(msg, player, house, row)
 	end
 end
 
--- The houses of a town, or with an empty town name the houses the player owns, bids on or is to take over.
+-- The houses of a town, or with an empty town name the houses the player owns, bids on or is to take over. Both
+-- come from one query, whose rows also tell which houses the player holds.
 function HouseAuction.sendList(player, townName)
+	local guid = player:getGuid()
 	local houses = {}
+	local rows
 	if townName == "" then
-		local guid = player:getGuid()
-		for _, row in ipairs(queryRows(string.format("`owner` = %d OR `highest_bidder` = %d OR `transfer_to` = %d",
-				guid, guid, guid))) do
+		rows = queryRows(string.format("`h`.`owner` = %d OR `h`.`highest_bidder` = %d OR `h`.`transfer_to` = %d", guid,
+			guid, guid), true)
+		for _, row in ipairs(rows) do
 			local house = House(row.id)
 			if house then
 				houses[#houses + 1] = {house, row}
 			end
 		end
 	else
-		local rows = {}
-		for _, row in ipairs(queryRows("1")) do
-			rows[row.id] = row
+		rows = queryRows("1", true)
+		local byId = {}
+		for _, row in ipairs(rows) do
+			byId[row.id] = row
 		end
 		for _, house in ipairs(Game.getHouses()) do
-			local row = rows[house:getId()]
-			if row and house:getTown():getName() == townName then
+			local row = byId[house:getId()]
+			local town = house:getTown()
+			if row and town and town:getName() == townName then
 				houses[#houses + 1] = {house, row}
 			end
+		end
+	end
+
+	local held = {}
+	for _, row in ipairs(rows) do
+		if holds(row, guid) then
+			held[#held + 1] = row.id
 		end
 	end
 
@@ -272,7 +288,7 @@ function HouseAuction.sendList(player, townName)
 	msg:addByte(0xC7)
 	msg:addU16(#houses)
 	for _, entry in ipairs(houses) do
-		addHouse(msg, player, entry[1], entry[2])
+		addHouse(msg, player, entry[1], entry[2], held)
 	end
 	msg:sendToPlayer(player)
 end
@@ -471,9 +487,10 @@ function HouseAuction.addMissingHouses()
 
 	for _, house in ipairs(Game.getHouses()) do
 		if not known[house:getId()] then
+			local town = house:getTown()
 			db.query(string.format(
 				"INSERT INTO `houses` (`id`, `owner`, `name`, `town_id`, `rent`, `size`, `beds`) VALUES (%d, %d, %s, %d, %d, %d, %d)",
-				house:getId(), house:getOwnerGuid(), db.escapeString(house:getName()), house:getTown():getId(),
+				house:getId(), house:getOwnerGuid(), db.escapeString(house:getName()), town and town:getId() or 0,
 				house:getRent(), house:getTileCount(), house:getBedCount()))
 		end
 	end
@@ -543,7 +560,8 @@ function HouseAuction.onRequest(player, msg)
 	if action == HouseAuction.ACTION_BID then
 		local code = HouseAuction.bid(player, house, msg:getU64())
 		sendResult(player, house, action, code)
-		HouseAuction.sendList(player, house:getTown():getName())
+		local town = house:getTown()
+		HouseAuction.sendList(player, town and town:getName() or "")
 		return
 	end
 
