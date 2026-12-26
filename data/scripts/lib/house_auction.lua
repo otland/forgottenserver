@@ -53,7 +53,7 @@ HouseAuction = {
 	ACCEPT_INTERNAL = 19,
 }
 
-local COLUMNS = {"id", "owner", "paid", "bid", "bid_end", "last_bid", "highest_bidder", "move_out", "transfer_to",
+local COLUMNS = {"id", "owner", "bid", "bid_end", "last_bid", "highest_bidder", "move_out", "transfer_to",
 	"transfer_price", "transfer_end", "transfer_accepted"}
 local SELECT = "SELECT `h`.`" .. table.concat(COLUMNS, "`, `h`.`") .. "` FROM `houses` `h`"
 -- the same with the names of the owner, the highest bidder and the new owner of a transfer
@@ -209,7 +209,7 @@ local function addHouse(msg, player, house, row, held)
 
 	local isOwner = row.owner == guid
 	msg:addString(row.owner_name)
-	msg:addU32(row.paid)
+	msg:addU32(house:getPaidUntil())
 	msg:addByte(isOwner and 0x01 or 0x00)
 
 	if state == HouseAuction.STATE_RENTED then
@@ -297,7 +297,7 @@ end
 
 function HouseAuction.bid(player, house, amount)
 	local row = getRow(house:getId())
-	if not row or row.owner ~= 0 then
+	if not row or row.owner ~= 0 or (row.highest_bidder ~= 0 and row.bid_end ~= 0 and row.bid_end <= os.time()) then
 		return HouseAuction.BID_INTERNAL
 	end
 
@@ -503,7 +503,8 @@ function HouseAuction.process()
 	for _, row in ipairs(queryRows("`owner` = 0 AND `highest_bidder` != 0 AND `bid_end` != 0 AND `bid_end` <= " .. now)) do
 		local house = House(row.id)
 		if house then
-			if pay(row.highest_bidder, row.last_bid) then
+			-- the bidder may have got another house since, or lost premium
+			if not offlineCheck(row.highest_bidder, row.id) and pay(row.highest_bidder, row.last_bid) then
 				house:setOwnerGuid(row.highest_bidder)
 			end
 			db.query("UPDATE `houses` SET `last_bid` = 0, `bid_end` = 0, `highest_bidder` = 0, `bid` = 0 WHERE `id` = " .. row.id)
@@ -521,7 +522,8 @@ function HouseAuction.process()
 	for _, row in ipairs(queryRows("`owner` != 0 AND `transfer_to` != 0 AND `transfer_end` <= " .. now)) do
 		local house = House(row.id)
 		if house then
-			if row.transfer_accepted ~= 0 and pay(row.transfer_to, row.transfer_price) then
+			if row.transfer_accepted ~= 0 and not offlineCheck(row.transfer_to, row.id) and
+					pay(row.transfer_to, row.transfer_price) then
 				receive(row.owner, row.transfer_price)
 				house:setOwnerGuid(row.transfer_to)
 			end
