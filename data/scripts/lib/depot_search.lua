@@ -154,14 +154,49 @@ function DepotSearch.close(player)
 	msg:sendToPlayer(player)
 end
 
+-- Moves an item into the player's inventory, or of a stack as much as their capacity allows. Returns nothing when all
+-- of it was moved, otherwise why not.
+local function carry(player, item)
+	local weight, free = item:getWeight(), player:getFreeCapacity()
+	local count = item:getCount()
+	if weight <= free then
+		if item:moveTo(player, 0) then
+			return nil
+		end
+		-- part of a stack may have gone onto a stack the player has, the rest onto another one
+		if item:getCount() < count then
+			return carry(player, item)
+		end
+		return RETURNVALUE_NOTENOUGHROOM
+	end
+
+	local fits = ItemType(item:getId()):isStackable() and math.floor(free / (weight / count)) or 0
+	if fits > 0 then
+		local part = item:split(fits)
+		if not part:moveTo(player, 0) then
+			item:transform(item:getId(), item:getCount() + fits)
+			return RETURNVALUE_NOTENOUGHROOM
+		end
+	end
+	return RETURNVALUE_NOTENOUGHCAPACITY
+end
+
 -- Moves the items of a kind from the depot or the inbox into the player's inventory, as far as they can carry them.
 function DepotSearch.retrieve(player, itemType, tier, fromDepot)
 	local depot, inbox = findItems(player, itemType, tier)
+	local problem
 	for _, item in ipairs(fromDepot and depot or inbox) do
-		if not item:moveTo(player) then
-			player:sendCancelMessage("You cannot carry more of these.")
-			break
+		local ret = carry(player, item)
+		if ret then
+			problem = ret
+			-- a lighter item of the kind, such as an emptier container, may still fit
+			if ret == RETURNVALUE_NOTENOUGHROOM or itemType:isStackable() then
+				break
+			end
 		end
+	end
+	if problem then
+		player:sendCancelMessage(problem)
 	end
 	DepotSearch.sendItem(player, itemType, tier)
 end
