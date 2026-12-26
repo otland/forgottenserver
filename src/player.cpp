@@ -1686,6 +1686,38 @@ void Player::onThink(uint32_t interval)
 	if (lastStatsTrainingTime != getOfflineTrainingTime() / 60 / 1000) {
 		sendStats();
 	}
+
+	momentumTicks += interval;
+	if (momentumTicks >= MOMENTUM_INTERVAL) {
+		momentumTicks = 0;
+		if (hasCondition(CONDITION_INFIGHT) && !getTile()->hasFlag(TILESTATE_PROTECTIONZONE) &&
+		    rollTierEffect(TIER_EFFECT_MOMENTUM)) {
+			triggerMomentum();
+		}
+	}
+}
+
+bool Player::triggerMomentum()
+{
+	const int64_t now = OTSYS_TIME();
+	bool shortened = false;
+	for (const auto& condition : conditions) {
+		if (condition->getType() != CONDITION_SPELLCOOLDOWN || condition->getEndTime() <= now) {
+			continue;
+		}
+
+		const auto remaining =
+		    static_cast<int32_t>(std::max<int64_t>(0, condition->getEndTime() - now - MOMENTUM_INTERVAL));
+		condition->setTicks(remaining);
+		sendSpellCooldown(static_cast<uint8_t>(condition->getSubId()), remaining);
+		shortened = true;
+	}
+
+	if (shortened) {
+		g_game.addMagicEffect(getPosition(), CONST_ME_HOURGLASS);
+		sendTextMessage(MESSAGE_STATUS_SMALL, "Momentum was triggered.");
+	}
+	return shortened;
 }
 
 uint32_t Player::isMuted() const
@@ -3361,6 +3393,46 @@ Thing* Player::getThing(size_t index) const
 	return nullptr;
 }
 
+double Player::getTierChance(TierEffect_t effect) const
+{
+	Item* item = nullptr;
+	switch (effect) {
+		case TIER_EFFECT_ONSLAUGHT:
+			item = getWeapon(true);
+			break;
+		case TIER_EFFECT_RUSE:
+			item = getInventoryItem(CONST_SLOT_ARMOR);
+			break;
+		case TIER_EFFECT_MOMENTUM:
+			item = getInventoryItem(CONST_SLOT_HEAD);
+			break;
+		case TIER_EFFECT_TRANSCENDENCE:
+			item = getInventoryItem(CONST_SLOT_LEGS);
+			break;
+		case TIER_EFFECT_AMPLIFICATION:
+			item = getInventoryItem(CONST_SLOT_FEET);
+			break;
+		default:
+			return 0;
+	}
+
+	if (!item || item->getTier() == 0 || Item::getTierEffect(Item::items[item->getID()]) != effect) {
+		return 0;
+	}
+
+	double chance = Item::getTierChance(effect, item->getTier());
+	if (effect != TIER_EFFECT_AMPLIFICATION) {
+		chance *= 1 + getTierChance(TIER_EFFECT_AMPLIFICATION) / 100;
+	}
+	return chance;
+}
+
+bool Player::rollTierEffect(TierEffect_t effect) const
+{
+	const double chance = getTierChance(effect);
+	return chance > 0 && uniform_random(1, 10000) <= std::round(chance * 100);
+}
+
 void Player::postAddNotification(Thing* thing, const Thing* oldParent, int32_t index,
                                  ReceiverLink_t link /*= LINK_OWNER*/)
 {
@@ -3368,6 +3440,9 @@ void Player::postAddNotification(Thing* thing, const Thing* oldParent, int32_t i
 		// calling movement scripts
 		g_moveEvents->onPlayerEquip(this, thing->getItem(), static_cast<slots_t>(index), false);
 		tfs::events::player::onInventoryUpdate(this, thing->getItem(), static_cast<slots_t>(index), true);
+		if (const Item* item = thing->getItem(); item && item->getTier() > 0) {
+			sendSkills();
+		}
 	}
 
 	bool requireListUpdate = false;
@@ -3425,6 +3500,9 @@ void Player::postRemoveNotification(Thing* thing, const Thing* newParent, int32_
 		// calling movement scripts
 		g_moveEvents->onPlayerDeEquip(this, thing->getItem(), static_cast<slots_t>(index));
 		tfs::events::player::onInventoryUpdate(this, thing->getItem(), static_cast<slots_t>(index), false);
+		if (const Item* item = thing->getItem(); item && item->getTier() > 0) {
+			sendSkills();
+		}
 	}
 
 	bool requireListUpdate = false;

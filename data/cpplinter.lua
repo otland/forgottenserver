@@ -215,6 +215,9 @@ ModalWindow = {}
 ---@field setActionId fun(self: Item, actionId: number)
 ---@field getCount fun(self: Item): number
 ---@field getCharges fun(self: Item): number
+---@field getTier fun(self: Item): number
+---@field setTier fun(self: Item, tier: number): boolean
+---@field getTierEffect fun(self: Item): number, number
 ---@field getFluidType fun(self: Item): number
 ---@field getWeight fun(self: Item): number
 ---@field getWorth fun(self: Item): number
@@ -729,7 +732,7 @@ House = {}
 ---@field getRequiredLevel fun(self: ItemType): number
 ---@field getAmmoType fun(self: ItemType): string
 ---@field getCorpseType fun(self: ItemType): string
----@field getClassification fun(self: ItemType): string
+---@field getClassification fun(self: ItemType): number
 ---@field getAbilities fun(self: ItemType): table
 ---@field hasShowAttributes fun(self: ItemType): boolean
 ---@field hasShowCount fun(self: ItemType): boolean
@@ -2069,7 +2072,16 @@ ITEM_ATTRIBUTE_ATTACK_SPEED = 1 * 2 ^ 26
 ITEM_ATTRIBUTE_OPENCONTAINER = 1 * 2 ^ 27
 ITEM_ATTRIBUTE_DURATION_MIN = ITEM_ATTRIBUTE_DURATION
 ITEM_ATTRIBUTE_DURATION_MAX = 1 * 2 ^ 27
+ITEM_ATTRIBUTE_TIER = 1 * 2 ^ 29
 ITEM_ATTRIBUTE_CUSTOM = 1 * 2 ^ 31
+
+---@enum TierEffect
+TIER_EFFECT_NONE = 0
+TIER_EFFECT_ONSLAUGHT = 1
+TIER_EFFECT_RUSE = 2
+TIER_EFFECT_MOMENTUM = 3
+TIER_EFFECT_TRANSCENDENCE = 4
+TIER_EFFECT_AMPLIFICATION = 5
 
 ITEM_BROWSEFIELD = 460
 ITEM_DECORATION_KIT = 26054

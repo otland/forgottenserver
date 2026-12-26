@@ -814,6 +814,13 @@ void Combat::doTargetCombat(Creature* caster, Creature* target, CombatDamage& da
 					damage.critical = true;
 				}
 			}
+
+			if (!damage.fatal && damage.primary.type != COMBAT_HEALING && damage.origin != ORIGIN_CONDITION &&
+			    casterPlayer->rollTierEffect(TIER_EFFECT_ONSLAUGHT)) {
+				damage.primary.value += std::round(damage.primary.value * ONSLAUGHT_EXTRA_DAMAGE);
+				damage.secondary.value += std::round(damage.secondary.value * ONSLAUGHT_EXTRA_DAMAGE);
+				damage.fatal = true;
+			}
 		}
 
 		success = g_game.combatChangeHealth(caster, target, damage);
@@ -836,7 +843,9 @@ void Combat::doTargetCombat(Creature* caster, Creature* target, CombatDamage& da
 			}
 		}
 
-		if (damage.critical) {
+		if (damage.fatal) {
+			g_game.addMagicEffect(target->getPosition(), CONST_ME_FATAL);
+		} else if (damage.critical) {
 			g_game.addMagicEffect(target->getPosition(), CONST_ME_CRITICAL_DAMAGE);
 		}
 
@@ -899,6 +908,15 @@ void Combat::doAreaCombat(Creature* caster, const Position& position, const Area
 			criticalSecondary = std::round(damage.secondary.value * (skill / 100.));
 			damage.critical = true;
 		}
+	}
+
+	int32_t fatalPrimary = 0;
+	int32_t fatalSecondary = 0;
+	if (!damage.fatal && damage.primary.type != COMBAT_HEALING && casterPlayer && damage.origin != ORIGIN_CONDITION &&
+	    casterPlayer->rollTierEffect(TIER_EFFECT_ONSLAUGHT)) {
+		fatalPrimary = std::round(damage.primary.value * ONSLAUGHT_EXTRA_DAMAGE);
+		fatalSecondary = std::round(damage.secondary.value * ONSLAUGHT_EXTRA_DAMAGE);
+		damage.fatal = true;
 	}
 
 	int32_t maxX = 0;
@@ -975,6 +993,13 @@ void Combat::doAreaCombat(Creature* caster, const Position& position, const Area
 		if (damageCopy.critical) {
 			damageCopy.primary.value += playerCombatReduced ? criticalPrimary / 2 : criticalPrimary;
 			damageCopy.secondary.value += playerCombatReduced ? criticalSecondary / 2 : criticalSecondary;
+		}
+
+		if (damageCopy.fatal) {
+			damageCopy.primary.value += playerCombatReduced ? fatalPrimary / 2 : fatalPrimary;
+			damageCopy.secondary.value += playerCombatReduced ? fatalSecondary / 2 : fatalSecondary;
+			g_game.addMagicEffect(creature->getPosition(), CONST_ME_FATAL);
+		} else if (damageCopy.critical) {
 			g_game.addMagicEffect(creature->getPosition(), CONST_ME_CRITICAL_DAMAGE);
 		}
 

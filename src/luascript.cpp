@@ -1831,6 +1831,14 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, ITEM_ATTRIBUTE_STOREITEM);
 	registerEnum(L, ITEM_ATTRIBUTE_ATTACK_SPEED);
 	registerEnum(L, ITEM_ATTRIBUTE_OPENCONTAINER);
+	registerEnum(L, ITEM_ATTRIBUTE_TIER);
+
+	registerEnum(L, TIER_EFFECT_NONE);
+	registerEnum(L, TIER_EFFECT_ONSLAUGHT);
+	registerEnum(L, TIER_EFFECT_RUSE);
+	registerEnum(L, TIER_EFFECT_MOMENTUM);
+	registerEnum(L, TIER_EFFECT_TRANSCENDENCE);
+	registerEnum(L, TIER_EFFECT_AMPLIFICATION);
 	registerEnum(L, ITEM_ATTRIBUTE_DURATION_MIN);
 	registerEnum(L, ITEM_ATTRIBUTE_DURATION_MAX);
 
@@ -2654,6 +2662,9 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Item", "getCount", LuaScriptInterface::luaItemGetCount);
 	registerMethod(L, "Item", "getCharges", LuaScriptInterface::luaItemGetCharges);
+	registerMethod(L, "Item", "getTier", LuaScriptInterface::luaItemGetTier);
+	registerMethod(L, "Item", "setTier", LuaScriptInterface::luaItemSetTier);
+	registerMethod(L, "Item", "getTierEffect", LuaScriptInterface::luaItemGetTierEffect);
 	registerMethod(L, "Item", "getFluidType", LuaScriptInterface::luaItemGetFluidType);
 	registerMethod(L, "Item", "getWeight", LuaScriptInterface::luaItemGetWeight);
 	registerMethod(L, "Item", "getWorth", LuaScriptInterface::luaItemGetWorth);
@@ -7091,6 +7102,60 @@ int LuaScriptInterface::luaItemGetCharges(lua_State* L)
 		lua_pushnil(L);
 	}
 	return 1;
+}
+
+int LuaScriptInterface::luaItemGetTier(lua_State* L)
+{
+	// item:getTier()
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (item) {
+		tfs::lua::pushNumber(L, item->getTier());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemSetTier(lua_State* L)
+{
+	// item:setTier(tier)
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (!item) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto tier = tfs::lua::getNumber<int64_t>(L, 2);
+	if (tier < 0 || tier > MAX_ITEM_TIER || (tier > 0 && Item::items[item->getID()].classification == 0)) {
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	item->setTier(static_cast<uint8_t>(tier));
+	if (Thing* parent = item->getParent()) {
+		parent->updateThing(item, item->getID(), item->getSubType());
+		if (Player* player = parent->getCreature() ? parent->getCreature()->getPlayer() : nullptr) {
+			player->sendSkills();
+		}
+	}
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaItemGetTierEffect(lua_State* L)
+{
+	// item:getTierEffect()
+	// returns the effect of the item's tier and its chance in percent, before tiered boots raise it
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (!item) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const TierEffect_t effect = Item::getTierEffect(Item::items[item->getID()]);
+	tfs::lua::pushNumber(L, effect);
+	tfs::lua::pushNumber(L, Item::getTierChance(effect, item->getTier()));
+	return 2;
 }
 
 int LuaScriptInterface::luaItemGetFluidType(lua_State* L)

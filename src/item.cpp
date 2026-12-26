@@ -660,6 +660,16 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 			break;
 		}
 
+		case ATTR_TIER: {
+			uint8_t tier;
+			if (!propStream.read<uint8_t>(tier)) {
+				return ATTR_READ_ERROR;
+			}
+
+			setTier(tier);
+			break;
+		}
+
 		case ATTR_REFLECT: {
 			uint16_t size;
 			if (!propStream.read<uint16_t>(size)) {
@@ -934,6 +944,11 @@ void Item::serializeAttr(PropWriteStream& propWriteStream) const
 	if (hasAttribute(ITEM_ATTRIBUTE_OPENCONTAINER)) {
 		propWriteStream.write<uint8_t>(ATTR_OPENCONTAINER);
 		propWriteStream.write<uint8_t>(getIntAttr(ITEM_ATTRIBUTE_OPENCONTAINER));
+	}
+
+	if (hasAttribute(ITEM_ATTRIBUTE_TIER)) {
+		propWriteStream.write<uint8_t>(ATTR_TIER);
+		propWriteStream.write<uint8_t>(getTier());
 	}
 
 	if (hasAttribute(ITEM_ATTRIBUTE_CUSTOM)) {
@@ -1289,6 +1304,49 @@ ItemAttributes::Attribute& ItemAttributes::getAttr(itemAttrTypes type)
 }
 
 void Item::startDecaying() { g_game.startDecay(this); }
+
+TierEffect_t Item::getTierEffect(const ItemType& it)
+{
+	if (it.classification == 0) {
+		return TIER_EFFECT_NONE;
+	}
+
+	if (it.weaponType != WEAPON_NONE && it.weaponType != WEAPON_SHIELD && it.weaponType != WEAPON_AMMO &&
+	    it.weaponType != WEAPON_QUIVER) {
+		return TIER_EFFECT_ONSLAUGHT;
+	}
+
+	if (it.slotPosition & SLOTP_ARMOR) {
+		return TIER_EFFECT_RUSE;
+	} else if (it.slotPosition & SLOTP_HEAD) {
+		return TIER_EFFECT_MOMENTUM;
+	} else if (it.slotPosition & SLOTP_LEGS) {
+		return TIER_EFFECT_TRANSCENDENCE;
+	} else if (it.slotPosition & SLOTP_FEET) {
+		return TIER_EFFECT_AMPLIFICATION;
+	}
+	return TIER_EFFECT_NONE;
+}
+
+double Item::getTierChance(TierEffect_t effect, uint8_t tier)
+{
+	if (tier == 0) {
+		return 0;
+	}
+
+	// a * tier^2 + b * tier + c
+	static constexpr std::array<std::array<double, 3>, 6> factors = {{
+	    {0, 0, 0},
+	    {0.05, 0.4, 0.05},
+	    {0.0307576, 0.440697, 0.026},
+	    {0.05, 1.9, 0.05},
+	    {0.0127, 0.107, 0.0073},
+	    {0.4, 1.7, 0.4},
+	}};
+
+	const auto& [a, b, c] = factors[effect];
+	return a * tier * tier + b * tier + c;
+}
 
 bool Item::hasMarketAttributes() const
 {
