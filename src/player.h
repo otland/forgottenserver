@@ -817,10 +817,13 @@ public:
 			client->sendUseItemCooldown(time);
 		}
 	}
-	void sendSupplyUsed(const uint16_t clientId) const
+	// for the hunt analysers: a supply (by item id) used up, and loot taken from a corpse
+	void sendSupplyUsed(uint16_t itemId) const;
+	void sendLootStats(uint16_t itemId, uint32_t count) const;
+	void sendPartyAnalyzer(const Party& party) const
 	{
 		if (client) {
-			client->sendSupplyUsed(clientId);
+			client->sendPartyAnalyzer(party);
 		}
 	}
 	void sendModalWindow(const ModalWindow& modalWindow);

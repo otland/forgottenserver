@@ -18,6 +18,7 @@
 #include "npc.h"
 #include "outfit.h"
 #include "outputmessage.h"
+#include "party.h"
 #include "player.h"
 #include "podium.h"
 #include "scheduler.h"
@@ -539,6 +540,9 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 			break;
 		case 0x1E:
 			g_dispatcher.addTask([playerID = player->getID()]() { g_game.playerReceivePing(playerID); });
+			break;
+		case 0x2B:
+			parsePartyAnalyzerAction(msg);
 			break;
 		// case 0x2C: break; // team finder (leader)
 		// case 0x2D: break; // team finder (member)
@@ -1520,6 +1524,27 @@ void ProtocolGame::parseJoinParty(NetworkMessage& msg)
 {
 	uint32_t targetID = msg.get<uint32_t>();
 	g_dispatcher.addTask([=, playerID = player->getID()]() { g_game.playerJoinParty(playerID, targetID); });
+}
+
+void ProtocolGame::parsePartyAnalyzerAction(NetworkMessage& msg)
+{
+	auto action = static_cast<PartyAnalyzerAction_t>(msg.getByte());
+	std::map<uint16_t, uint64_t> prices;
+	if (action == PARTYANALYZER_ACTION_PRICEVALUE) {
+		uint16_t count = msg.get<uint16_t>();
+		for (uint16_t i = 0; i < count; ++i) {
+			uint16_t clientId = msg.get<uint16_t>();
+			uint64_t price = msg.get<uint64_t>();
+			if (msg.isOverrun()) {
+				break;
+			}
+			prices[clientId] = price;
+		}
+	}
+
+	g_dispatcher.addTask([=, playerID = player->getID(), prices = std::move(prices)]() {
+		g_game.playerPartyAnalyzerAction(playerID, action, prices);
+	});
 }
 
 void ProtocolGame::parseRevokePartyInvite(NetworkMessage& msg)
@@ -3437,6 +3462,58 @@ void ProtocolGame::sendSupplyUsed(const uint16_t clientId)
 	msg.addByte(0xCE);
 	msg.add<uint16_t>(clientId);
 
+	writeToOutputBuffer(msg);
+}
+
+void ProtocolGame::sendLootStats(uint16_t itemId, uint32_t count)
+{
+	const ItemType& it = Item::items[itemId];
+	NetworkMessage msg;
+	msg.addByte(0xCF);
+	msg.addItem(itemId, static_cast<uint8_t>(std::min<uint32_t>(count, std::numeric_limits<uint8_t>::max())));
+	msg.addString(count > 1 && it.stackable ? it.getPluralName() : it.name);
+	writeToOutputBuffer(msg);
+}
+
+void ProtocolGame::sendPartyAnalyzer(const Party& party)
+{
+	Player* leader = party.getLeader();
+	if (!leader) {
+		return;
+	}
+
+	std::vector<const Player*> players{leader};
+	for (const Player* member : party.getMembers()) {
+		players.push_back(member);
+	}
+	if (players.size() > std::numeric_limits<uint8_t>::max()) {
+		players.resize(std::numeric_limits<uint8_t>::max());
+	}
+
+	NetworkMessage msg;
+	msg.addByte(0x2B);
+	msg.add<uint32_t>(static_cast<uint32_t>(std::max<time_t>(0, time(nullptr) - party.getAnalyzerStart())));
+	msg.add<uint32_t>(leader->getID());
+	msg.addByte(party.getAnalyzerPriceType());
+
+	msg.addByte(players.size());
+	for (const Player* member : players) {
+		const PartyAnalyzerMember& data = party.getAnalyzerMember(member);
+		msg.add<uint32_t>(member->getID());
+		msg.addByte(party.getMemberSharedExperienceStatus(member) == SHAREDEXP_OK ? 0x01 : 0x00);
+		msg.add<uint64_t>(party.getAnalyzerValue(data.loot));
+		msg.add<uint64_t>(party.getAnalyzerValue(data.supplies));
+		msg.add<uint64_t>(data.damage);
+		msg.add<uint64_t>(data.healing);
+	}
+
+	// the names, in the same order
+	msg.addByte(0x01);
+	msg.addByte(players.size());
+	for (const Player* member : players) {
+		msg.add<uint32_t>(member->getID());
+		msg.addString(member->getName());
+	}
 	writeToOutputBuffer(msg);
 }
 

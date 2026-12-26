@@ -3449,7 +3449,7 @@ void Player::postRemoveNotification(Thing* thing, const Thing* newParent, int32_
 	if (const Item* item = thing->getItem()) {
 		if (item->isSupply()) {
 			if (const Player* player = item->getHoldingPlayer()) {
-				player->sendSupplyUsed(item->getClientID());
+				player->sendSupplyUsed(item->getID());
 			}
 		}
 
@@ -5090,5 +5090,25 @@ void Player::updateRegeneration()
 		condition->setParam(CONDITION_PARAM_HEALTHTICKS, vocation->getHealthGainTicks() * 1000);
 		condition->setParam(CONDITION_PARAM_MANAGAIN, vocation->getManaGainAmount());
 		condition->setParam(CONDITION_PARAM_MANATICKS, vocation->getManaGainTicks() * 1000);
+	}
+}
+
+void Player::sendSupplyUsed(uint16_t itemId) const
+{
+	if (client) {
+		client->sendSupplyUsed(Item::items[itemId].clientId);
+	}
+	if (party) {
+		party->addAnalyzerSupply(this, itemId);
+	}
+}
+
+void Player::sendLootStats(uint16_t itemId, uint32_t count) const
+{
+	if (client) {
+		client->sendLootStats(itemId, count);
+	}
+	if (party) {
+		party->addAnalyzerLoot(this, itemId, count);
 	}
 }

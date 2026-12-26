@@ -161,8 +161,11 @@ function QuickLoot.lootItems(player, items)
 			total = total + 1
 			local category = ItemType(item:getId()):getLootCategory()
 			local destination = containers[category] or containers[LOOT_CATEGORY_UNASSIGNED]
+			-- the item may be merged into a stack when it's moved
+			local itemId, count = item:getId(), item:getCount()
 			if (destination and item:moveTo(destination, 0)) or (fallback and item:moveTo(fallback, 0)) then
 				looted = looted + 1
+				player:sendLootStats(itemId, count)
 			end
 		end
 	end

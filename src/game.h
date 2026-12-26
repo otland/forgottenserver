@@ -7,6 +7,7 @@
 #include "groups.h"
 #include "map.h"
 #include "mounts.h"
+#include "party.h"
 #include "player.h"
 #include "position.h"
 #include "wildcardtree.h"
@@ -382,6 +383,8 @@ public:
 	void playerChangeOutfit(uint32_t playerId, Outfit_t outfit, bool randomizeMount = false);
 	void playerInviteToParty(uint32_t playerId, uint32_t invitedId);
 	void playerJoinParty(uint32_t playerId, uint32_t leaderId);
+	void playerPartyAnalyzerAction(uint32_t playerId, PartyAnalyzerAction_t action,
+	                               const std::map<uint16_t, uint64_t>& prices);
 	void playerRevokePartyInvitation(uint32_t playerId, uint32_t invitedId);
 	void playerPassPartyLeadership(uint32_t playerId, uint32_t newLeaderId);
 	void playerLeaveParty(uint32_t playerId);

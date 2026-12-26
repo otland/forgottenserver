@@ -9,6 +9,8 @@
 #include "configmanager.h"
 #include "events.h"
 #include "game.h"
+#include "iomarket.h"
+#include "scheduler.h"
 
 extern Chat* g_chat;
 extern Game g_game;
@@ -138,8 +140,10 @@ bool Party::leaveParty(Player* player, bool forceRemove /* = false */)
 	updateSharedExperience();
 
 	clearPlayerPoints(player);
+	analyzerMembers.erase(player->getGUID());
 
 	broadcastPartyMessage(MESSAGE_INFO_DESCR, fmt::format("{:s} has left the party.", player->getName()));
+	updateAnalyzer();
 
 	if (missingLeader) {
 		// the leader is gone, scripts cannot keep the party
@@ -197,6 +201,10 @@ bool Party::passPartyLeadership(Player* player, bool forceRemove /* = false*/)
 	leader->sendCreatureShield(leader);
 
 	player->sendTextMessage(MESSAGE_INFO_DESCR, "You are now the leader of the party.");
+
+	// prices of the old leader
+	analyzerPrices.clear();
+	updateAnalyzer();
 	return true;
 }
 
@@ -257,6 +265,11 @@ bool Party::joinParty(Player& player)
 
 	// check the party eligibility for shared experience
 	updateSharedExperience();
+	if (!leader || player.getParty() != this) {
+		return true; // changed by the script
+	}
+
+	updateAnalyzer();
 
 	const std::string& leaderName = leader->getName();
 	player.sendTextMessage(
@@ -538,4 +551,142 @@ bool Party::canOpenCorpse(uint32_t ownerId) const
 		return (leader && leader->getID() == ownerId) || player->getParty() == this;
 	}
 	return false;
+}
+
+PartyAnalyzerMember* Party::getAnalyzerData(const Player* player)
+{
+	if (!player || (player != leader && std::find(memberList.begin(), memberList.end(), player) == memberList.end())) {
+		return nullptr;
+	}
+	return &analyzerMembers[player->getGUID()];
+}
+
+const PartyAnalyzerMember& Party::getAnalyzerMember(const Player* player) const
+{
+	static const PartyAnalyzerMember none;
+	auto it = analyzerMembers.find(player->getGUID());
+	return it != analyzerMembers.end() ? it->second : none;
+}
+
+void Party::addAnalyzerLoot(const Player* player, uint16_t itemId, uint32_t count)
+{
+	if (auto data = getAnalyzerData(player)) {
+		data->loot[itemId] += count;
+		updateAnalyzer();
+	}
+}
+
+void Party::addAnalyzerSupply(const Player* player, uint16_t itemId)
+{
+	if (auto data = getAnalyzerData(player)) {
+		data->supplies[itemId]++;
+		updateAnalyzer();
+	}
+}
+
+void Party::addAnalyzerDamage(const Player* player, uint64_t damage)
+{
+	if (auto data = getAnalyzerData(player)) {
+		data->damage += damage;
+		updateAnalyzer();
+	}
+}
+
+void Party::addAnalyzerHealing(const Player* player, uint64_t healing)
+{
+	if (auto data = getAnalyzerData(player)) {
+		data->healing += healing;
+		updateAnalyzer();
+	}
+}
+
+void Party::resetAnalyzer()
+{
+	analyzerMembers.clear();
+	analyzerStart = time(nullptr);
+	updateAnalyzer();
+}
+
+void Party::switchAnalyzerPriceType()
+{
+	analyzerPriceType =
+	    analyzerPriceType == PARTYANALYZER_PRICE_MARKET ? PARTYANALYZER_PRICE_LEADER : PARTYANALYZER_PRICE_MARKET;
+	updateAnalyzer();
+}
+
+void Party::setAnalyzerPrices(const std::map<uint16_t, uint64_t>& prices)
+{
+	analyzerPrices = prices;
+	updateAnalyzer();
+}
+
+uint64_t Party::getAnalyzerPrice(uint16_t itemId) const
+{
+	const ItemType& it = Item::items[itemId];
+	if (it.worth != 0) {
+		return it.worth;
+	}
+
+	if (analyzerPriceType == PARTYANALYZER_PRICE_LEADER) {
+		auto price = analyzerPrices.find(it.clientId);
+		if (price != analyzerPrices.end()) {
+			return price->second;
+		}
+	}
+
+	// the average of the market's sales and purchases
+	uint64_t total = 0;
+	uint64_t transactions = 0;
+	for (const MarketStatistics* statistics :
+	     {tfs::iomarket::getSaleStatistics(itemId), tfs::iomarket::getPurchaseStatistics(itemId)}) {
+		if (statistics) {
+			total += statistics->totalPrice;
+			transactions += statistics->numTransactions;
+		}
+	}
+	return transactions != 0 ? total / transactions : 0;
+}
+
+uint64_t Party::getAnalyzerValue(const std::map<uint16_t, uint64_t>& items) const
+{
+	uint64_t value = 0;
+	for (const auto& [itemId, count] : items) {
+		value += getAnalyzerPrice(itemId) * count;
+	}
+	return value;
+}
+
+void Party::sendAnalyzer()
+{
+	if (!leader) {
+		return;
+	}
+
+	lastAnalyzerSend = OTSYS_TIME();
+	leader->sendPartyAnalyzer(*this);
+	for (Player* member : memberList) {
+		member->sendPartyAnalyzer(*this);
+	}
+}
+
+void Party::updateAnalyzer()
+{
+	if (analyzerPending || !leader) {
+		return;
+	}
+
+	// the client ignores updates that come too soon after another
+	int64_t delay = lastAnalyzerSend + PARTY_ANALYZER_INTERVAL - OTSYS_TIME();
+	if (delay <= 0) {
+		sendAnalyzer();
+		return;
+	}
+
+	analyzerPending = true;
+	g_scheduler.addEvent(createSchedulerTask(static_cast<uint32_t>(delay), [party = weak_from_this()]() {
+		if (auto self = party.lock()) {
+			self->analyzerPending = false;
+			self->sendAnalyzer();
+		}
+	}));
 }
