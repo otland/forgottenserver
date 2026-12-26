@@ -148,7 +148,6 @@ Bosstiary.bosses = {
 	["The Last Lore Keeper"] = {raceId = 1304, class = "nemesis"},
 	["The Lily of Night"] = {raceId = 1602, class = "archfoe"},
 	["The Lord of the Lice"] = {raceId = 1179, class = "bane"},
-	["The Mutated Pumpkin"] = {raceId = 466, class = "nemesis"},
 	["The Pale Count"] = {raceId = 972, class = "nemesis"},
 	["The Plasmother"] = {raceId = 300, class = "nemesis"},
 	["The Ravager"] = {raceId = 1035, class = "bane"},

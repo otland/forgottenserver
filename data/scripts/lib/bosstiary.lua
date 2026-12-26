@@ -1,6 +1,6 @@
 -- The bosstiary: the kills of the bosses (bosstiary_bosses.lua) by every player who fought them, boss points for the
--- prowess, expertise and mastery of a boss, and boss slots, which give a loot bonus in the reward chest for their
--- boss. One boss of the archfoe class is boosted each day, with more kills and loot.
+-- prowess, expertise and mastery of a boss, and boss slots, which give a loot bonus for their boss. One boss of the
+-- archfoe class is boosted each day, with more kills and loot.
 Bosstiary = Bosstiary or {}
 
 -- the kills for prowess, expertise and mastery and the points they give, by class
@@ -22,12 +22,12 @@ local SERVER_INFO = 0x73
 
 local SLOT_KEYS = {"bosstiarySlotOne", "bosstiarySlotTwo"}
 
-local races
+local races, byName
 
 -- [race id] = {raceId, class, name}, the first boss of each race
 function Bosstiary.getRaces()
 	if not races then
-		races = {}
+		races, byName = {}, {}
 		local names = {}
 		for name in pairs(Bosstiary.bosses) do
 			names[#names + 1] = name
@@ -35,8 +35,13 @@ function Bosstiary.getRaces()
 		table.sort(names)
 		for _, name in ipairs(names) do
 			local boss = Bosstiary.bosses[name]
-			if not races[boss.raceId] and MonsterType(name) then
-				races[boss.raceId] = {raceId = boss.raceId, class = boss.class, name = name}
+			local monsterType = MonsterType(name)
+			if monsterType then
+				-- monster names are case-insensitive, the lookup by name too
+				byName[monsterType:getName():lower()] = boss
+				if not races[boss.raceId] then
+					races[boss.raceId] = {raceId = boss.raceId, class = boss.class, name = name}
+				end
 			end
 		end
 	end
@@ -44,8 +49,9 @@ function Bosstiary.getRaces()
 end
 
 function Bosstiary.getBoss(monsterType)
-	local boss = Bosstiary.bosses[monsterType:getName()]
-	return boss and Bosstiary.getRaces()[boss.raceId]
+	local all = Bosstiary.getRaces()
+	local boss = byName[monsterType:getName():lower()]
+	return boss and all[boss.raceId]
 end
 
 -- days counted from the reset hour, the same number for the whole day
@@ -185,7 +191,8 @@ function Bosstiary.getSlotLootBonus(player, raceId)
 	return bonus
 end
 
--- the loot rolls of the player in the reward chest of a boss: more for the bosses in their slots and the boosted boss
+-- the loot rolls of the player for a boss, in the reward chest or in the corpse: more for the bosses in their slots
+-- and the boosted boss
 function Bosstiary.getLootRolls(player, monsterType)
 	local race = player and Bosstiary.getBoss(monsterType)
 	if not race then
