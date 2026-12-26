@@ -78,7 +78,7 @@ def test_stow_and_withdraw(player, server, arena):
     stow(client, potion, STOW_STACK)
     client.message("Stowed 40 objects.", mark)
     assert stash(someone, "health potion") == 50 and carried(someone, "health potion") == 0
-    # kept with the player, and saved with it into player_stash as Canary keeps it
+    # kept with the player, and saved with it into player_stash
     assert someone.lua("""
         assert(player:save())
         local r = db.storeQuery(('SELECT `item_count` FROM `player_stash` WHERE `player_id` = %d AND `item_id` = %d')

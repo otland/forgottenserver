@@ -1,7 +1,18 @@
 """Unjustified kills: the red skull by day, week and month, the unjustified points window, and revenge."""
+import pytest
+
 from harness.server import quote
 
 SKULL_WHITE, SKULL_RED, SKULL_ORANGE = 3, 4, 6
+
+
+@pytest.fixture(autouse=True)
+def kick_killers(server):
+    """A killer stays in the game while its fight lasts, after its client has left: kick it, so later tests find
+    nobody online."""
+    yield
+    server.lua("for _, player in ipairs(Game.getPlayers()) do player:remove() end")
+    server.wait("return Game.getPlayerCount() == 0")
 
 
 def add_old_kills(server, killer, target, count, seconds_ago=3600):

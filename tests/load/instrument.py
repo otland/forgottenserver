@@ -211,6 +211,7 @@ leakprobe::Census Game::loadtestCensus()
 			walker.visit(censusPtr(chest));
 		}
 		walker.visit(censusPtr(player->depotLocker));
+		walker.visit(censusPtr(player->rewardChest));
 		walker.visit(censusPtr(player->inbox));
 		walker.visit(censusPtr(player->storeInbox));
 		walker.visit(censusPtr(player->tradeItem));
