@@ -914,8 +914,8 @@ void Combat::doAreaCombat(Creature* caster, const Position& position, const Area
 	int32_t fatalSecondary = 0;
 	if (!damage.fatal && damage.primary.type != COMBAT_HEALING && casterPlayer && damage.origin != ORIGIN_CONDITION &&
 	    casterPlayer->rollTierEffect(TIER_EFFECT_ONSLAUGHT)) {
-		fatalPrimary = std::round(damage.primary.value * ONSLAUGHT_EXTRA_DAMAGE);
-		fatalSecondary = std::round(damage.secondary.value * ONSLAUGHT_EXTRA_DAMAGE);
+		fatalPrimary = std::round((damage.primary.value + criticalPrimary) * ONSLAUGHT_EXTRA_DAMAGE);
+		fatalSecondary = std::round((damage.secondary.value + criticalSecondary) * ONSLAUGHT_EXTRA_DAMAGE);
 		damage.fatal = true;
 	}
 
