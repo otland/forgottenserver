@@ -440,7 +440,7 @@ local function sendStoreSummary(self, msg)
 	msg:addByte(0) -- blessings
 	msg:addByte(0) -- prey slots
 	msg:addByte(0) -- prey wildcards
-	msg:addByte(0) -- instant reward accesses
+	msg:addByte(math.min(DailyReward.getInstantAccess(self), 0xFF)) -- instant reward accesses
 	msg:addByte(0) -- charm expansion
 	msg:addByte(0) -- hirelings
 	msg:addByte(0) -- hireling jobs
