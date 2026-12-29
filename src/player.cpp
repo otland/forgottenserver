@@ -1287,7 +1287,6 @@ void Player::onCreatureAppear(Creature* creature, bool isLogin, MagicEffectClass
 	sendLight();
 	sendVIPGroups();
 	sendVIPEntries();
-	sendItemClasses();
 	sendClientFeatures();
 	sendBasicData();
 	sendBlessStatus();

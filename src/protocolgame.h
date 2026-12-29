@@ -233,8 +233,6 @@ private:
 	void sendVIPEntries();
 	void sendVIPGroups();
 
-	void sendItemClasses();
-
 	void sendPendingStateEntered();
 	void sendEnterWorld();
 

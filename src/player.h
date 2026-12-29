@@ -925,12 +925,6 @@ public:
 			client->sendVIPGroups();
 		}
 	}
-	void sendItemClasses() const
-	{
-		if (client) {
-			client->sendItemClasses();
-		}
-	}
 	void sendClientFeatures() const
 	{
 		if (client) {
