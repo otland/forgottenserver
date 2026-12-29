@@ -4684,6 +4684,10 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 		if (realDamage >= targetHealth) {
 			for (CreatureEvent* creatureEvent : target->getCreatureEvents(CREATURE_EVENT_PREPAREDEATH)) {
 				if (!creatureEvent->executeOnPrepareDeath(target, attacker)) {
+					// the death is called off: what the events set up for it does not carry over
+					if (targetPlayer) {
+						targetPlayer->setDeathLossReduction(0);
+					}
 					return false;
 				}
 			}

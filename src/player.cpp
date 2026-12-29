@@ -2210,6 +2210,10 @@ void Player::death(Creature* lastHitCreature)
 {
 	loginPosition = town->templePosition;
 
+	// only for this death
+	uint8_t lossReduction = deathLossReduction;
+	deathLossReduction = 0;
+
 	if (skillLoss) {
 		uint8_t unfairFightReduction = 100;
 		bool lastHitPlayer = Player::lastHitIsPlayer(lastHitCreature);
@@ -2241,7 +2245,7 @@ void Player::death(Creature* lastHitCreature)
 			sumMana += vocation->getReqMana(i);
 		}
 
-		double deathLossPercent = getLostPercent() * (unfairFightReduction / 100.);
+		double deathLossPercent = getLostPercent() * (unfairFightReduction / 100.) * ((100 - lossReduction) / 100.);
 		removeManaSpent(static_cast<uint64_t>((sumMana + manaSpent) * deathLossPercent), false);
 
 		// Skill loss
