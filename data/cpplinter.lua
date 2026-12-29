@@ -429,6 +429,7 @@ Creature = {}
 ---@field addItemEx fun(self: Player, item: Item, copyItem?: boolean): boolean
 ---@field removeItem fun(self: Player, itemId: number, count?: number, subtype?: number): boolean
 ---@field sendSupplyUsed fun(self: Player, item: Item)
+---@field sendLootStats fun(self: Player, item: Item|number, count?: number): boolean
 ---@field getMoney fun(self: Player): number
 ---@field addMoney fun(self: Player, amount: number)
 ---@field removeMoney fun(self: Player, amount: number)

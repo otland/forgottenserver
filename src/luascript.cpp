@@ -2932,6 +2932,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "addItemEx", LuaScriptInterface::luaPlayerAddItemEx);
 	registerMethod(L, "Player", "removeItem", LuaScriptInterface::luaPlayerRemoveItem);
 	registerMethod(L, "Player", "sendSupplyUsed", LuaScriptInterface::luaPlayerSendSupplyUsed);
+	registerMethod(L, "Player", "sendLootStats", LuaScriptInterface::luaPlayerSendLootStats);
 
 	registerMethod(L, "Player", "getMoney", LuaScriptInterface::luaPlayerGetMoney);
 	registerMethod(L, "Player", "addMoney", LuaScriptInterface::luaPlayerAddMoney);
@@ -10594,6 +10595,36 @@ int LuaScriptInterface::luaPlayerRemoveItem(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerSendLootStats(lua_State* L)
+{
+	// player:sendLootStats(item or itemId[, count = item count or 1])
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	uint16_t itemId = 0;
+	uint32_t count = 1;
+	if (isNumber(L, 2)) {
+		itemId = tfs::lua::getNumber<uint16_t>(L, 2);
+	} else if (Item* item = tfs::lua::getUserdata<Item>(L, 2)) {
+		itemId = item->getID();
+		count = item->getItemCount();
+	}
+
+	if (itemId == 0 || Item::items[itemId].id == 0) {
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_ITEM_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	player->sendLootStats(itemId, tfs::lua::getNumber<uint32_t>(L, 3, count));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerSendSupplyUsed(lua_State* L)
 {
 	// player:sendSupplyUsed(item)
@@ -10611,7 +10642,7 @@ int LuaScriptInterface::luaPlayerSendSupplyUsed(lua_State* L)
 		return 1;
 	}
 
-	player->sendSupplyUsed(item->getClientID());
+	player->sendSupplyUsed(item->getID());
 	tfs::lua::pushBoolean(L, true);
 	return 1;
 }

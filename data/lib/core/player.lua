@@ -304,12 +304,17 @@ function Player.updateKillTracker(self, monster, corpse)
 	msg:addString(monster:getName())
 
 	local monsterOutfit = monsterType:getOutfit()
-	msg:addU16(monsterOutfit.lookType or 19)
-	msg:addByte(monsterOutfit.lookHead)
-	msg:addByte(monsterOutfit.lookBody)
-	msg:addByte(monsterOutfit.lookLegs)
-	msg:addByte(monsterOutfit.lookFeet)
-	msg:addByte(monsterOutfit.lookAddons)
+	msg:addU16(monsterOutfit.lookType)
+	if monsterOutfit.lookType == 0 then
+		-- shown as an item
+		msg:addU16(ItemType(monsterOutfit.lookTypeEx):getClientId())
+	else
+		msg:addByte(monsterOutfit.lookHead)
+		msg:addByte(monsterOutfit.lookBody)
+		msg:addByte(monsterOutfit.lookLegs)
+		msg:addByte(monsterOutfit.lookFeet)
+		msg:addByte(monsterOutfit.lookAddons)
+	end
 
 	local corpseSize = corpse:getSize()
 	msg:addByte(corpseSize)
