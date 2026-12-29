@@ -48,6 +48,16 @@ AccountType_t IOLoginData::getAccountType(uint32_t accountId)
 	return static_cast<AccountType_t>(result->getNumber<uint16_t>("type"));
 }
 
+uint32_t IOLoginData::getCoins(uint32_t accountId)
+{
+	DBResult_ptr result =
+	    Database::getInstance().storeQuery(fmt::format("SELECT `coins` FROM `accounts` WHERE `id` = {:d}", accountId));
+	if (!result) {
+		return 0;
+	}
+	return result->getNumber<uint32_t>("coins");
+}
+
 void IOLoginData::setAccountType(uint32_t accountId, AccountType_t accountType)
 {
 	Database::getInstance().executeQuery(fmt::format("UPDATE `accounts` SET `type` = {:d} WHERE `id` = {:d}",

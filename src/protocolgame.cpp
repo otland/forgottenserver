@@ -792,7 +792,6 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0xE8:
 			parseDebugAssert(msg);
 			break;
-		// case 0xEF: break; // request store coins transfer
 		case 0xF2:
 			parseRuleViolationReport(msg);
 			break;
@@ -816,12 +815,6 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0xF9:
 			parseModalWindowAnswer(msg);
 			break;
-			// case 0xFA: break; // store window open
-			// case 0xFB: break; // store window click
-			// case 0xFC: break; // store window buy
-			// case 0xFD: break; // store window history 1
-			// case 0xFE: break; // store window history 2
-
 		default:
 			parseScriptedPacket(recvbyte, msg);
 			break;
@@ -1830,8 +1823,8 @@ void ProtocolGame::sendClientFeatures()
 	msg.addByte(0x00); // can change pvp framing option
 	msg.addByte(0x00); // expert mode button enabled
 
-	msg.add<uint16_t>(0x00); // store images url (string or u16 0x00)
-	msg.add<uint16_t>(25);   // premium coin package size
+	msg.addString(getString(ConfigManager::STORE_IMAGES_URL)); // store images url
+	msg.add<uint16_t>(25);                                     // premium coin package size
 
 	msg.addByte(getBoolean(ConfigManager::EXIVA_RESTRICTIONS) ? 0x01 : 0x00); // exiva button enabled
 	msg.addByte(0x00);                                                        // Tournament button (bool)
@@ -2182,11 +2175,11 @@ void ProtocolGame::sendStoreBalance()
 	msg.addByte(0xDF);
 	msg.addByte(0x01);
 
-	// placeholder packet / to do
-	msg.add<uint32_t>(0); // total store coins (transferable + non-t)
-	msg.add<uint32_t>(0); // transferable store coins
-	msg.add<uint32_t>(0); // reserved auction coins
-	msg.add<uint32_t>(0); // tournament coins
+	const uint32_t coins = IOLoginData::getCoins(player->getAccount());
+	msg.add<uint32_t>(coins); // total store coins (transferable + non-t)
+	msg.add<uint32_t>(coins); // transferable store coins
+	msg.add<uint32_t>(0);     // reserved auction coins
+	msg.add<uint32_t>(0);     // tournament coins
 	writeToOutputBuffer(msg);
 }
 
@@ -3669,7 +3662,7 @@ void ProtocolGame::AddPlayerStats(NetworkMessage& msg)
 
 	msg.add<uint16_t>(player->getClientExpDisplay());
 	msg.add<uint16_t>(player->getClientLowLevelBonusDisplay());
-	msg.add<uint16_t>(0); // store exp bonus
+	msg.add<uint16_t>(player->getXpBoostTime() > 0 ? player->getXpBoostPercent() : 0); // store exp bonus
 	msg.add<uint16_t>(player->getClientStaminaBonusDisplay());
 
 	msg.add<uint32_t>(static_cast<uint32_t>(player->getMana()));
@@ -3684,8 +3677,8 @@ void ProtocolGame::AddPlayerStats(NetworkMessage& msg)
 
 	msg.add<uint16_t>(player->getOfflineTrainingTime() / 60 / 1000);
 
-	msg.add<uint16_t>(0); // xp boost time (seconds)
-	msg.addByte(0x00);    // enables exp boost in the store
+	msg.add<uint16_t>(player->getXpBoostTime());             // xp boost time (seconds)
+	msg.addByte(player->getXpBoostTime() > 0 ? 0x00 : 0x01); // enables exp boost in the store
 
 	if (ConditionManaShield* conditionManaShield =
 	        dynamic_cast<ConditionManaShield*>(player->getCondition(CONDITION_MANASHIELD_BREAKABLE))) {
