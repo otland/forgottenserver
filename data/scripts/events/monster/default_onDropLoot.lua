@@ -19,10 +19,10 @@ event.onDropLoot = function(self, corpse)
 	end
 
 	if doCreateLoot then
-		-- a prey loot bonus is the chance of a second loot roll
-		local rolls = 1
+		-- the bosstiary's loot bonus gives more rolls, and a prey loot bonus is the chance of one more
+		local rolls = Bosstiary.getLootRolls(player, mType)
 		if player and Prey.isEnabled() and math.random(100) <= Prey.getBonus(player, self, PREY_BONUS_LOOT) then
-			rolls = 2
+			rolls = rolls + 1
 		end
 
 		local monsterLoot = mType:getLoot()
