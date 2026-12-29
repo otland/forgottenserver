@@ -18,6 +18,9 @@ has the logs, and a screenshot and widget list of every client for each failed t
 
 ## How it works
 
+- `client/patches/*.patch` add what the tests need and the pinned client lacks, such as reading the depot search
+  results. They go on a copy of the checkout (`~/.cache/tfs-e2e/client-patched`), which is built instead; `--client`
+  uses its tree as it is.
 - `client/testctl` is a client module, copied into the test copy of the client. It connects to the test over a local
   WebSocket, runs the Lua it is sent, waits for conditions inside the client, and reports game events.
 - Mouse and keyboard input is real X11 input on the virtual screen (`harness/x11.py`), so the client's own input and

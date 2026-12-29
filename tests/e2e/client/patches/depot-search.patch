@@ -1,0 +1,117 @@
+diff --git a/src/client/protocolcodes.h b/src/client/protocolcodes.h
+index 4155eab..4610b0b 100644
+--- a/src/client/protocolcodes.h
++++ b/src/client/protocolcodes.h
+@@ -151,7 +151,7 @@ namespace Proto
+         GameServerEditText = 150,
+         GameServerEditList = 151,
+         GameServerSendGameNews = 152,
+-        GameServerDepotSearchDetailList = 153, /* Unused */
++        GameServerDepotSearchDetailList = 153,
+         GameServerCloseDepotSearch = 154,
+         GameServerSendBlessDialog = 155,
+         GameServerBlessings = 156,
+diff --git a/src/client/protocolgame.h b/src/client/protocolgame.h
+index 1e7d882..b5c7d42 100644
+--- a/src/client/protocolgame.h
++++ b/src/client/protocolgame.h
+@@ -394,6 +394,8 @@ private:
+     void parseClientCheck(const InputMessagePtr& msg);
+     void parseGameNews(const InputMessagePtr& msg);
+     void parseCloseDepotSearch(const InputMessagePtr& /*msg*/);
++    void parseDepotSearchResults(const InputMessagePtr& msg);
++    void parseDepotSearchDetail(const InputMessagePtr& msg);
+     void parseBlessDialog(const InputMessagePtr& msg);
+     void parseRestingAreaState(const InputMessagePtr& msg);
+     void parseUpdateImpactTracker(const InputMessagePtr& msg);
+diff --git a/src/client/protocolgameparse.cpp b/src/client/protocolgameparse.cpp
+index 307de60..700d410 100644
+--- a/src/client/protocolgameparse.cpp
++++ b/src/client/protocolgameparse.cpp
+@@ -349,7 +349,15 @@ void ProtocolGame::parseMessage(const InputMessagePtr& msg)
+                     parseCreaturesMark(msg);
+                     break;
+                 case Proto::GameServerPlayerHelpers:
+-                    parsePlayerHelpers(msg);
++                    // the results of a depot search since 12.00
++                    if (g_game.getProtocolVersion() >= 1200) {
++                        parseDepotSearchResults(msg);
++                    } else {
++                        parsePlayerHelpers(msg);
++                    }
++                    break;
++                case Proto::GameServerDepotSearchDetailList:
++                    parseDepotSearchDetail(msg);
+                     break;
+                 case Proto::GameServerCreatureType:
+                     parseCreatureType(msg);
+@@ -1597,7 +1605,8 @@ void ProtocolGame::parseOpenContainer(const InputMessagePtr& msg)
+     uint16_t firstIndex = 0;
+ 
+     if (g_game.getClientVersion() >= 1281) {
+-        msg->getU8(); // (bool) show search icon
++        // whether the container offers the depot search
++        g_lua.callGlobalField("g_game", "onContainerSearchIcon", containerId, static_cast<bool>(msg->getU8()));
+     }
+ 
+     if (g_game.getFeature(Otc::GameContainerPagination)) {
+@@ -5430,7 +5439,58 @@ void ProtocolGame::parseGameNews(const InputMessagePtr& msg)
+ 
+ void ProtocolGame::parseCloseDepotSearch(const InputMessagePtr& /*msg*/)
+ {
+-    // TODO:
++    g_lua.callGlobalField("g_game", "onCloseDepotSearch");
++}
++
++namespace {
++uint8_t getDepotSearchTier(const InputMessagePtr& msg, const uint16_t itemId)
++{
++    const auto& thingType = g_things.getThingType(itemId, ThingCategoryItem);
++    return thingType && thingType->getClassification() > 0 ? msg->getU8() : 0;
++}
++}
++
++void ProtocolGame::parseDepotSearchResults(const InputMessagePtr& msg)
++{
++    const uint16_t count = msg->getU16();
++    std::vector<std::vector<uint32_t>> items; // item id, tier, count
++    for (auto i = 0; i < count; ++i) {
++        const uint16_t itemId = msg->getU16();
++        const uint8_t tier = getDepotSearchTier(msg, itemId);
++        items.push_back({ itemId, tier, msg->getU16() });
++    }
++
++    g_lua.callGlobalField("g_game", "onDepotSearchResults", items);
++}
++
++void ProtocolGame::parseDepotSearchDetail(const InputMessagePtr& msg)
++{
++    const uint16_t itemId = msg->getU16();
++    const uint8_t tier = getDepotSearchTier(msg, itemId);
++
++    const auto readItems = [&] {
++        std::vector<std::vector<uint32_t>> items; // item id, count, tier
++        const uint8_t size = msg->getU8();
++        for (auto i = 0; i < size; ++i) {
++            const auto& item = getItem(msg);
++            items.push_back({ item->getId(), item->getCount(), item->getTier() });
++        }
++        return items;
++    };
++
++    const uint32_t depotCount = msg->getU32();
++    const auto depotItems = readItems();
++    const uint32_t inboxCount = msg->getU32();
++    const auto inboxItems = readItems();
++
++    uint32_t stashCount = 0;
++    if (msg->getU8() != 0) {
++        msg->getU16(); // item id
++        stashCount = msg->getU32();
++    }
++
++    g_lua.callGlobalField("g_game", "onDepotSearchDetail", itemId, tier, depotCount, depotItems, inboxCount, inboxItems,
++                          stashCount);
+ }
+ 
+ void ProtocolGame::parseBlessDialog(const InputMessagePtr& msg)

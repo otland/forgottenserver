@@ -34,6 +34,19 @@ if [ -z "$client" ]; then
   if [ "$(git -C "$client" rev-parse HEAD)" != $client_commit ]; then
     git -C "$client" fetch -q origin && git -C "$client" checkout -q $client_commit
   fi
+  # client/patches/*.patch add what the tests need and the client lacks; they go on a copy of the checkout
+  patched=$cache/client-patched
+  [ -d "$patched/.git" ] || git clone -q --shared "$client" "$patched"
+  stamp="$client_commit $(cat "$here"/client/patches/*.patch 2>/dev/null | sha1sum | cut -d' ' -f1)"
+  if [ "$(cat "$patched/.patches" 2>/dev/null)" != "$stamp" ]; then
+    git -C "$patched" fetch -q "$client" $client_commit
+    git -C "$patched" checkout -q -f $client_commit
+    for patch in "$here"/client/patches/*.patch; do
+      [ -e "$patch" ] && git -C "$patched" apply "$patch"
+    done
+    echo "$stamp" > "$patched/.patches"
+  fi
+  client=$patched
 fi
 docker run --rm --user "$user" -v "$cache":/cache -v "$client":/client -v "$here/client/build.sh":/build.sh:ro \
   tfs-e2e /build.sh > "$out/client-build.log" 2>&1 || { tail -30 "$out/client-build.log"; exit 1; }
