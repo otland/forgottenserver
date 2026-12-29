@@ -149,6 +149,10 @@ public:
 
 	uint32_t getId() const { return id; }
 
+	// the id of the house in the client's static data
+	void setClientId(uint32_t clientId) { this->clientId = clientId; }
+	uint32_t getClientId() const { return clientId; }
+
 	void addDoor(Door* door);
 	void removeDoor(Door* door);
 	Door* getDoorByNumber(uint32_t doorId) const;
@@ -191,6 +195,7 @@ private:
 	time_t paidUntil = 0;
 
 	uint32_t id;
+	uint32_t clientId = 0;
 	uint32_t owner = 0;
 	uint32_t ownerAccountId = 0;
 	uint32_t rentWarnings = 0;

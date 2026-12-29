@@ -3211,6 +3211,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "House", "getId", LuaScriptInterface::luaHouseGetId);
 	registerMethod(L, "House", "getName", LuaScriptInterface::luaHouseGetName);
+	registerMethod(L, "House", "getClientId", LuaScriptInterface::luaHouseGetClientId);
 	registerMethod(L, "House", "getTown", LuaScriptInterface::luaHouseGetTown);
 	registerMethod(L, "House", "getExitPosition", LuaScriptInterface::luaHouseGetExitPosition);
 
@@ -13311,6 +13312,18 @@ int LuaScriptInterface::luaHouseGetName(lua_State* L)
 	House* house = tfs::lua::getUserdata<House>(L, 1);
 	if (house) {
 		tfs::lua::pushString(L, house->getName());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaHouseGetClientId(lua_State* L)
+{
+	// house:getClientId()
+	House* house = tfs::lua::getUserdata<House>(L, 1);
+	if (house) {
+		tfs::lua::pushNumber(L, house->getClientId());
 	} else {
 		lua_pushnil(L);
 	}

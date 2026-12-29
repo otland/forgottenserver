@@ -976,6 +976,7 @@ private:
 
 	static int luaHouseGetId(lua_State* L);
 	static int luaHouseGetName(lua_State* L);
+	static int luaHouseGetClientId(lua_State* L);
 	static int luaHouseGetTown(lua_State* L);
 	static int luaHouseGetExitPosition(lua_State* L);
 
