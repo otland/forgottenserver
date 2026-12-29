@@ -1255,7 +1255,9 @@ public:
 	uint32_t getNextActionTime() const;
 
 	Item* getWriteItem(uint32_t& windowTextId, uint16_t& maxWriteLen);
-	void setWriteItem(Item* item, uint16_t maxWriteLen = 0);
+	// canWrite false: the text window only shows the item, and edits from the client are ignored
+	void setWriteItem(Item* item, uint16_t maxWriteLen = 0, bool canWrite = true);
+	bool canEditWriteItem() const { return writeItemEditable; }
 
 	House* getEditHouse(uint32_t& windowTextId, uint32_t& listId);
 	void setEditHouse(House* house, uint32_t listId = 0);
@@ -1427,6 +1429,7 @@ private:
 	uint16_t lastStatsTrainingTime = 0;
 	uint16_t staminaMinutes = 2520;
 	uint16_t maxWriteLen = 0;
+	bool writeItemEditable = false;
 	uint16_t clientExpDisplay = 100;
 	uint16_t clientStaminaBonusDisplay = 100;
 	uint16_t clientLowLevelBonusDisplay = 0;

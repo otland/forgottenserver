@@ -1011,7 +1011,7 @@ Item* Player::getWriteItem(uint32_t& windowTextId, uint16_t& maxWriteLen)
 	return writeItem.get();
 }
 
-void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/)
+void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/, bool canWrite /*= true*/)
 {
 	windowTextId++;
 
@@ -1023,9 +1023,11 @@ void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/)
 	if (item) {
 		writeItem = item->shared_from_this();
 		this->maxWriteLen = maxWriteLen;
+		writeItemEditable = canWrite;
 	} else {
 		writeItem = nullptr;
 		this->maxWriteLen = 0;
+		writeItemEditable = false;
 	}
 }
 

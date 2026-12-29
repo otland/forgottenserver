@@ -10704,7 +10704,7 @@ int LuaScriptInterface::luaPlayerShowTextDialog(lua_State* L)
 		length = std::max<int32_t>(text.size(), length);
 	}
 
-	player->setWriteItem(item, length);
+	player->setWriteItem(item, length, canWrite);
 	// An item that lies somewhere keeps its parent. A new one gets the player, so that it is not removed and is in
 	// reach when the player writes; setWriteItem takes that parent back.
 	if (!item->hasParent()) {
