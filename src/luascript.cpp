@@ -2854,6 +2854,11 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getCapacity", LuaScriptInterface::luaPlayerGetCapacity);
 	registerMethod(L, "Player", "setCapacity", LuaScriptInterface::luaPlayerSetCapacity);
+	registerMethod(L, "Player", "getBaseCapacity", LuaScriptInterface::luaPlayerGetBaseCapacity);
+	registerMethod(L, "Player", "getCapacityBonus", LuaScriptInterface::luaPlayerGetCapacityBonus);
+	registerMethod(L, "Player", "setCapacityBonus", LuaScriptInterface::luaPlayerSetCapacityBonus);
+	registerMethod(L, "Player", "getWeaponConversion", LuaScriptInterface::luaPlayerGetWeaponConversion);
+	registerMethod(L, "Player", "setWeaponConversion", LuaScriptInterface::luaPlayerSetWeaponConversion);
 
 	registerMethod(L, "Player", "getFreeCapacity", LuaScriptInterface::luaPlayerGetFreeCapacity);
 
@@ -3286,6 +3291,8 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "ItemType", "getArticle", LuaScriptInterface::luaItemTypeGetArticle);
 	registerMethod(L, "ItemType", "getDescription", LuaScriptInterface::luaItemTypeGetDescription);
 	registerMethod(L, "ItemType", "getSlotPosition", LuaScriptInterface::luaItemTypeGetSlotPosition);
+	registerMethod(L, "ItemType", "getImbuementSlots", LuaScriptInterface::luaItemTypeGetImbuementSlots);
+	registerMethod(L, "ItemType", "getImbuementTypes", LuaScriptInterface::luaItemTypeGetImbuementTypes);
 
 	registerMethod(L, "ItemType", "getCharges", LuaScriptInterface::luaItemTypeGetCharges);
 	registerMethod(L, "ItemType", "getFluidSource", LuaScriptInterface::luaItemTypeGetFluidSource);
@@ -9506,6 +9513,69 @@ int LuaScriptInterface::luaPlayerSetCapacity(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerGetBaseCapacity(lua_State* L)
+{
+	// player:getBaseCapacity()
+	if (const Player* player = tfs::lua::getUserdata<const Player>(L, 1)) {
+		tfs::lua::pushNumber(L, player->getBaseCapacity());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetCapacityBonus(lua_State* L)
+{
+	// player:getCapacityBonus()
+	if (const Player* player = tfs::lua::getUserdata<const Player>(L, 1)) {
+		tfs::lua::pushNumber(L, player->getCapacityBonus());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetCapacityBonus(lua_State* L)
+{
+	// player:setCapacityBonus(percent)
+	if (Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
+		player->setCapacityBonus(tfs::lua::getNumber<uint16_t>(L, 2));
+		player->sendStats();
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetWeaponConversion(lua_State* L)
+{
+	// player:getWeaponConversion()
+	const Player* player = tfs::lua::getUserdata<const Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto& [combatType, percent] = player->getWeaponConversion();
+	tfs::lua::pushNumber(L, combatType);
+	tfs::lua::pushNumber(L, percent);
+	return 2;
+}
+
+int LuaScriptInterface::luaPlayerSetWeaponConversion(lua_State* L)
+{
+	// player:setWeaponConversion(combatType, percent)
+	if (Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
+		player->setWeaponConversion(tfs::lua::getNumber<CombatType_t>(L, 2),
+		                            std::min<uint8_t>(100, tfs::lua::getNumber<uint8_t>(L, 3)));
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerGetFreeCapacity(lua_State* L)
 {
 	// player:getFreeCapacity()
@@ -14119,6 +14189,33 @@ int LuaScriptInterface::luaItemTypeGetSlotPosition(lua_State* L)
 		tfs::lua::pushNumber(L, itemType->slotPosition);
 	} else {
 		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemTypeGetImbuementSlots(lua_State* L)
+{
+	// itemType:getImbuementSlots()
+	if (const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1)) {
+		tfs::lua::pushNumber(L, itemType->imbuementSlots);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemTypeGetImbuementTypes(lua_State* L)
+{
+	// itemType:getImbuementTypes()
+	const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1);
+	if (!itemType) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	lua_createtable(L, 0, itemType->imbuementTypes.size());
+	for (const auto& [name, tier] : itemType->imbuementTypes) {
+		setField(L, name.c_str(), tier);
 	}
 	return 1;
 }

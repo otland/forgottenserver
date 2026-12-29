@@ -583,8 +583,13 @@ do
 			end
 		end
 
-		-- imbuements (to do)
-		-- \nImbuements: (Basic Strike 2:30h, Basic Void 2:30h, Empty Slot).
+		-- imbuements
+		if not isVirtual and Imbuing then
+			local imbuements = Imbuing.getDescription(item)
+			if imbuements then
+				response[#response + 1] = "\n" .. imbuements
+			end
+		end
 
 		-- item class and tier
 		do
