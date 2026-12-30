@@ -147,6 +147,13 @@ questTrackerPremiumLimit = 15
 vipGroupFreeLimit = 3
 vipGroupPremiumLimit = 8
 
+-- Store
+-- NOTE: the in-game store sells the offers in data/scripts/lib/store_catalogue.lua for the coins in the coins column
+-- of the accounts table; storeImagesUrl is where the client downloads the images of the categories and offers from,
+-- host the images on your website (named like the icons in the catalogue, e.g. Category_PremiumTime.png) and set
+-- its address, e.g. "https://example.com/images/store/"
+storeImagesUrl = ""
+
 -- Server Save
 -- NOTE: serverSaveNotifyDuration in minutes
 serverSaveNotifyMessage = true

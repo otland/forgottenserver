@@ -215,6 +215,9 @@ ModalWindow = {}
 ---@field setActionId fun(self: Item, actionId: number)
 ---@field getCount fun(self: Item): number
 ---@field getCharges fun(self: Item): number
+---@field getTier fun(self: Item): number
+---@field setTier fun(self: Item, tier: number): boolean
+---@field getTierEffect fun(self: Item): number, number
 ---@field getFluidType fun(self: Item): number
 ---@field getWeight fun(self: Item): number
 ---@field getWorth fun(self: Item): number
@@ -358,6 +361,11 @@ Creature = {}
 ---@field setAccountType fun(self: Player, accountType: number)
 ---@field getCapacity fun(self: Player): number
 ---@field setCapacity fun(self: Player, capacity: number)
+---@field getBaseCapacity fun(self: Player): number
+---@field getCapacityBonus fun(self: Player): number
+---@field setCapacityBonus fun(self: Player, percent: number): boolean
+---@field getWeaponConversion fun(self: Player): number, number
+---@field setWeaponConversion fun(self: Player, combatType: number, percent: number): boolean
 ---@field getFreeCapacity fun(self: Player): number
 ---@field getDepotChest fun(self: Player, depotId: number, autoCreate?: boolean): Item
 ---@field getInbox fun(self: Player): Item
@@ -424,11 +432,14 @@ Creature = {}
 ---@field addSoul fun(self: Player, amount: number)
 ---@field getMaxSoul fun(self: Player): number
 ---@field getBankBalance fun(self: Player): number
+---@field getDeathLossReduction fun(self: Player): number
+---@field setDeathLossReduction fun(self: Player, percent: number): boolean
 ---@field setBankBalance fun(self: Player, balance: number)
 ---@field addItem fun(self: Player, itemId: number, count?: number): Item
 ---@field addItemEx fun(self: Player, item: Item, copyItem?: boolean): boolean
 ---@field removeItem fun(self: Player, itemId: number, count?: number, subtype?: number): boolean
 ---@field sendSupplyUsed fun(self: Player, item: Item)
+---@field sendLootStats fun(self: Player, item: Item|number, count?: number): boolean
 ---@field getMoney fun(self: Player): number
 ---@field addMoney fun(self: Player, amount: number)
 ---@field removeMoney fun(self: Player, amount: number)
@@ -512,6 +523,12 @@ Creature = {}
 ---@field setClientStaminaBonusDisplay fun(self: Player, display: number)
 ---@field getClientLowLevelBonusDisplay fun(self: Player): number
 ---@field setClientLowLevelBonusDisplay fun(self: Player, display: number)
+---@field getXpBoostPercent fun(self: Player): number
+---@field setXpBoostPercent fun(self: Player, percent: number): boolean
+---@field getXpBoostTime fun(self: Player): number
+---@field setXpBoostTime fun(self: Player, seconds: number): boolean
+---@field getRestingRegeneration fun(self: Player): number, number
+---@field setRestingRegeneration fun(self: Player, health: number, mana: number): boolean
 Player = {}
 
 ---@class OfflinePlayer
@@ -565,6 +582,7 @@ OfflinePlayer = {}
 ---@field selectTarget fun(self: Monster, creature: Creature): boolean
 ---@field searchTarget fun(self: Monster): boolean
 ---@field isWalkingToSpawn fun(self: Monster): boolean
+---@field preventFleeing fun(self: Monster, duration: number): boolean
 ---@field walkToSpawn fun(self: Monster)
 ---@field hasSpecialIcon fun(self: Monster): boolean
 ---@field setSpecialIcon fun(self: Monster, iconId: number)
@@ -650,6 +668,7 @@ Town = {}
 ---@field __eq fun(self: House, other: House): boolean
 ---@field getId fun(self: House): number
 ---@field getName fun(self: House): string
+---@field getClientId fun(self: House): number
 ---@field getTown fun(self: House): Town
 ---@field getExitPosition fun(self: House): Position
 ---@field getRent fun(self: House): number
@@ -706,6 +725,8 @@ House = {}
 ---@field getArticle fun(self: ItemType): string
 ---@field getDescription fun(self: ItemType): string
 ---@field getSlotPosition fun(self: ItemType): number
+---@field getImbuementSlots fun(self: ItemType): number
+---@field getImbuementTypes fun(self: ItemType): table<string, number>
 ---@field getCharges fun(self: ItemType): number
 ---@field getFluidSource fun(self: ItemType): number
 ---@field getCapacity fun(self: ItemType): number
@@ -728,7 +749,7 @@ House = {}
 ---@field getRequiredLevel fun(self: ItemType): number
 ---@field getAmmoType fun(self: ItemType): string
 ---@field getCorpseType fun(self: ItemType): string
----@field getClassification fun(self: ItemType): string
+---@field getClassification fun(self: ItemType): number
 ---@field getAbilities fun(self: ItemType): table
 ---@field hasShowAttributes fun(self: ItemType): boolean
 ---@field hasShowCount fun(self: ItemType): boolean
@@ -1012,7 +1033,7 @@ TalkAction = {}
 ---@field onAdvance fun(player:Player, skill:integer, oldLevel:integer, newLevel:integer):boolean
 ---@field onKill fun(player:Player, target:Creature):boolean
 ---@field onTextEdit fun(player:Player, item:Item, text:string, windowTextId:integer):boolean
----@field onHealthChange fun(creature:Creature, attacker:Creature, primaryDamage:integer, primaryType:integer, secondaryDamage:integer, secondaryType:integer, origin:integer):integer, integer, integer, integer
+---@field onHealthChange fun(creature:Creature, attacker:Creature, primaryDamage:integer, primaryType:integer, secondaryDamage:integer, secondaryType:integer, origin:integer, critical:boolean):integer, integer, integer, integer
 ---@field onManaChange fun(creature:Creature, attacker:Creature, primaryDamage:integer, primaryType:integer, secondaryDamage:integer, secondaryType:integer, origin:integer):integer, integer, integer, integer
 ---@field onModalWindow fun(player:Player, modalWindowId:integer, buttonId:integer, choiceId:integer):nil
 ---@field onExtendedOpcode fun(player:Player, opcode:integer, buffer:string):boolean
@@ -2068,7 +2089,16 @@ ITEM_ATTRIBUTE_ATTACK_SPEED = 1 * 2 ^ 26
 ITEM_ATTRIBUTE_OPENCONTAINER = 1 * 2 ^ 27
 ITEM_ATTRIBUTE_DURATION_MIN = ITEM_ATTRIBUTE_DURATION
 ITEM_ATTRIBUTE_DURATION_MAX = 1 * 2 ^ 27
+ITEM_ATTRIBUTE_TIER = 1 * 2 ^ 29
 ITEM_ATTRIBUTE_CUSTOM = 1 * 2 ^ 31
+
+---@enum TierEffect
+TIER_EFFECT_NONE = 0
+TIER_EFFECT_ONSLAUGHT = 1
+TIER_EFFECT_RUSE = 2
+TIER_EFFECT_MOMENTUM = 3
+TIER_EFFECT_TRANSCENDENCE = 4
+TIER_EFFECT_AMPLIFICATION = 5
 
 ITEM_BROWSEFIELD = 460
 ITEM_DECORATION_KIT = 26054
@@ -2146,6 +2176,10 @@ RESOURCE_GOLD_EQUIPPED = 1
 RESOURCE_PREY_WILDCARDS = 10
 RESOURCE_DAILYREWARD_STREAK = 20
 RESOURCE_DAILYREWARD_JOKERS = 21
+RESOURCE_TASK_HUNTING = 50
+RESOURCE_FORGE_DUST = 70
+RESOURCE_FORGE_SLIVERS = 71
+RESOURCE_FORGE_CORES = 72
 
 CLIENTOS_NONE = 0
 CLIENTOS_LINUX = 1

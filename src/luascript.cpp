@@ -1831,6 +1831,14 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, ITEM_ATTRIBUTE_STOREITEM);
 	registerEnum(L, ITEM_ATTRIBUTE_ATTACK_SPEED);
 	registerEnum(L, ITEM_ATTRIBUTE_OPENCONTAINER);
+	registerEnum(L, ITEM_ATTRIBUTE_TIER);
+
+	registerEnum(L, TIER_EFFECT_NONE);
+	registerEnum(L, TIER_EFFECT_ONSLAUGHT);
+	registerEnum(L, TIER_EFFECT_RUSE);
+	registerEnum(L, TIER_EFFECT_MOMENTUM);
+	registerEnum(L, TIER_EFFECT_TRANSCENDENCE);
+	registerEnum(L, TIER_EFFECT_AMPLIFICATION);
 	registerEnum(L, ITEM_ATTRIBUTE_DURATION_MIN);
 	registerEnum(L, ITEM_ATTRIBUTE_DURATION_MAX);
 
@@ -2242,6 +2250,7 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, RETURNVALUE_YOUCANNOTTRADETHISHOUSE);
 	registerEnum(L, RETURNVALUE_YOUDONTHAVEREQUIREDPROFESSION);
 	registerEnum(L, RETURNVALUE_YOUCANNOTUSETHISBED);
+	registerEnum(L, RETURNVALUE_ITEMCANNOTBEMOVEDTHERE);
 
 	registerEnum(L, RELOAD_TYPE_ALL);
 	registerEnum(L, RELOAD_TYPE_ACTIONS);
@@ -2303,6 +2312,10 @@ void LuaScriptInterface::registerFunctions()
 	registerEnum(L, PREY_BONUS_NONE);
 	registerEnum(L, RESOURCE_DAILYREWARD_STREAK);
 	registerEnum(L, RESOURCE_DAILYREWARD_JOKERS);
+	registerEnum(L, RESOURCE_TASK_HUNTING);
+	registerEnum(L, RESOURCE_FORGE_DUST);
+	registerEnum(L, RESOURCE_FORGE_SLIVERS);
+	registerEnum(L, RESOURCE_FORGE_CORES);
 
 	registerEnum(L, CREATURE_ICON_CROSS_WHITE);
 	registerEnum(L, CREATURE_ICON_CROSS_WHITE_RED);
@@ -2654,6 +2667,9 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Item", "getCount", LuaScriptInterface::luaItemGetCount);
 	registerMethod(L, "Item", "getCharges", LuaScriptInterface::luaItemGetCharges);
+	registerMethod(L, "Item", "getTier", LuaScriptInterface::luaItemGetTier);
+	registerMethod(L, "Item", "setTier", LuaScriptInterface::luaItemSetTier);
+	registerMethod(L, "Item", "getTierEffect", LuaScriptInterface::luaItemGetTierEffect);
 	registerMethod(L, "Item", "getFluidType", LuaScriptInterface::luaItemGetFluidType);
 	registerMethod(L, "Item", "getWeight", LuaScriptInterface::luaItemGetWeight);
 	registerMethod(L, "Item", "getWorth", LuaScriptInterface::luaItemGetWorth);
@@ -2839,6 +2855,11 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "Player", "getCapacity", LuaScriptInterface::luaPlayerGetCapacity);
 	registerMethod(L, "Player", "setCapacity", LuaScriptInterface::luaPlayerSetCapacity);
+	registerMethod(L, "Player", "getBaseCapacity", LuaScriptInterface::luaPlayerGetBaseCapacity);
+	registerMethod(L, "Player", "getCapacityBonus", LuaScriptInterface::luaPlayerGetCapacityBonus);
+	registerMethod(L, "Player", "setCapacityBonus", LuaScriptInterface::luaPlayerSetCapacityBonus);
+	registerMethod(L, "Player", "getWeaponConversion", LuaScriptInterface::luaPlayerGetWeaponConversion);
+	registerMethod(L, "Player", "setWeaponConversion", LuaScriptInterface::luaPlayerSetWeaponConversion);
 
 	registerMethod(L, "Player", "getFreeCapacity", LuaScriptInterface::luaPlayerGetFreeCapacity);
 
@@ -2926,12 +2947,15 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "getMaxSoul", LuaScriptInterface::luaPlayerGetMaxSoul);
 
 	registerMethod(L, "Player", "getBankBalance", LuaScriptInterface::luaPlayerGetBankBalance);
+	registerMethod(L, "Player", "getDeathLossReduction", LuaScriptInterface::luaPlayerGetDeathLossReduction);
+	registerMethod(L, "Player", "setDeathLossReduction", LuaScriptInterface::luaPlayerSetDeathLossReduction);
 	registerMethod(L, "Player", "setBankBalance", LuaScriptInterface::luaPlayerSetBankBalance);
 
 	registerMethod(L, "Player", "addItem", LuaScriptInterface::luaPlayerAddItem);
 	registerMethod(L, "Player", "addItemEx", LuaScriptInterface::luaPlayerAddItemEx);
 	registerMethod(L, "Player", "removeItem", LuaScriptInterface::luaPlayerRemoveItem);
 	registerMethod(L, "Player", "sendSupplyUsed", LuaScriptInterface::luaPlayerSendSupplyUsed);
+	registerMethod(L, "Player", "sendLootStats", LuaScriptInterface::luaPlayerSendLootStats);
 
 	registerMethod(L, "Player", "getMoney", LuaScriptInterface::luaPlayerGetMoney);
 	registerMethod(L, "Player", "addMoney", LuaScriptInterface::luaPlayerAddMoney);
@@ -3072,6 +3096,15 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Player", "setClientLowLevelBonusDisplay",
 	               LuaScriptInterface::luaPlayerSetClientLowLevelBonusDisplay);
 
+	registerMethod(L, "Player", "getXpBoostPercent", LuaScriptInterface::luaPlayerGetXpBoostPercent);
+	registerMethod(L, "Player", "setXpBoostPercent", LuaScriptInterface::luaPlayerSetXpBoostPercent);
+
+	registerMethod(L, "Player", "getXpBoostTime", LuaScriptInterface::luaPlayerGetXpBoostTime);
+	registerMethod(L, "Player", "setXpBoostTime", LuaScriptInterface::luaPlayerSetXpBoostTime);
+
+	registerMethod(L, "Player", "getRestingRegeneration", LuaScriptInterface::luaPlayerGetRestingRegeneration);
+	registerMethod(L, "Player", "setRestingRegeneration", LuaScriptInterface::luaPlayerSetRestingRegeneration);
+
 	registerMethod(L, "Player", "sendResourceBalance", LuaScriptInterface::luaPlayerSendResourceBalance);
 
 	registerMethod(L, "Player", "sendEnterMarket", LuaScriptInterface::luaPlayerSendEnterMarket);
@@ -3111,6 +3144,7 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "Monster", "searchTarget", LuaScriptInterface::luaMonsterSearchTarget);
 
 	registerMethod(L, "Monster", "isWalkingToSpawn", LuaScriptInterface::luaMonsterIsWalkingToSpawn);
+	registerMethod(L, "Monster", "preventFleeing", LuaScriptInterface::luaMonsterPreventFleeing);
 	registerMethod(L, "Monster", "walkToSpawn", LuaScriptInterface::luaMonsterWalkToSpawn);
 
 	registerMethod(L, "Monster", "hasSpecialIcon", LuaScriptInterface::luaMonsterHasIcon);
@@ -3199,6 +3233,7 @@ void LuaScriptInterface::registerFunctions()
 
 	registerMethod(L, "House", "getId", LuaScriptInterface::luaHouseGetId);
 	registerMethod(L, "House", "getName", LuaScriptInterface::luaHouseGetName);
+	registerMethod(L, "House", "getClientId", LuaScriptInterface::luaHouseGetClientId);
 	registerMethod(L, "House", "getTown", LuaScriptInterface::luaHouseGetTown);
 	registerMethod(L, "House", "getExitPosition", LuaScriptInterface::luaHouseGetExitPosition);
 
@@ -3266,6 +3301,8 @@ void LuaScriptInterface::registerFunctions()
 	registerMethod(L, "ItemType", "getArticle", LuaScriptInterface::luaItemTypeGetArticle);
 	registerMethod(L, "ItemType", "getDescription", LuaScriptInterface::luaItemTypeGetDescription);
 	registerMethod(L, "ItemType", "getSlotPosition", LuaScriptInterface::luaItemTypeGetSlotPosition);
+	registerMethod(L, "ItemType", "getImbuementSlots", LuaScriptInterface::luaItemTypeGetImbuementSlots);
+	registerMethod(L, "ItemType", "getImbuementTypes", LuaScriptInterface::luaItemTypeGetImbuementTypes);
 
 	registerMethod(L, "ItemType", "getCharges", LuaScriptInterface::luaItemTypeGetCharges);
 	registerMethod(L, "ItemType", "getFluidSource", LuaScriptInterface::luaItemTypeGetFluidSource);
@@ -7092,6 +7129,60 @@ int LuaScriptInterface::luaItemGetCharges(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaItemGetTier(lua_State* L)
+{
+	// item:getTier()
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (item) {
+		tfs::lua::pushNumber(L, item->getTier());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemSetTier(lua_State* L)
+{
+	// item:setTier(tier)
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (!item) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto tier = tfs::lua::getNumber<int64_t>(L, 2);
+	if (tier < 0 || tier > MAX_ITEM_TIER || (tier > 0 && Item::items[item->getID()].classification == 0)) {
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	item->setTier(static_cast<uint8_t>(tier));
+	if (Thing* parent = item->getParent()) {
+		parent->updateThing(item, item->getID(), item->getSubType());
+		if (Player* player = parent->getCreature() ? parent->getCreature()->getPlayer() : nullptr) {
+			player->sendSkills();
+		}
+	}
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
+int LuaScriptInterface::luaItemGetTierEffect(lua_State* L)
+{
+	// item:getTierEffect()
+	// returns the effect of the item's tier and its chance in percent, before tiered boots raise it
+	Item* item = tfs::lua::getUserdata<Item>(L, 1);
+	if (!item) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const TierEffect_t effect = Item::getTierEffect(Item::items[item->getID()]);
+	tfs::lua::pushNumber(L, effect);
+	tfs::lua::pushNumber(L, Item::getTierChance(effect, item->getTier()));
+	return 2;
+}
+
 int LuaScriptInterface::luaItemGetFluidType(lua_State* L)
 {
 	// item:getFluidType()
@@ -9432,6 +9523,69 @@ int LuaScriptInterface::luaPlayerSetCapacity(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerGetBaseCapacity(lua_State* L)
+{
+	// player:getBaseCapacity()
+	if (const Player* player = tfs::lua::getUserdata<const Player>(L, 1)) {
+		tfs::lua::pushNumber(L, player->getBaseCapacity());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetCapacityBonus(lua_State* L)
+{
+	// player:getCapacityBonus()
+	if (const Player* player = tfs::lua::getUserdata<const Player>(L, 1)) {
+		tfs::lua::pushNumber(L, player->getCapacityBonus());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetCapacityBonus(lua_State* L)
+{
+	// player:setCapacityBonus(percent)
+	if (Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
+		player->setCapacityBonus(tfs::lua::getNumber<uint16_t>(L, 2));
+		player->sendStats();
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetWeaponConversion(lua_State* L)
+{
+	// player:getWeaponConversion()
+	const Player* player = tfs::lua::getUserdata<const Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	const auto& [combatType, percent] = player->getWeaponConversion();
+	tfs::lua::pushNumber(L, combatType);
+	tfs::lua::pushNumber(L, percent);
+	return 2;
+}
+
+int LuaScriptInterface::luaPlayerSetWeaponConversion(lua_State* L)
+{
+	// player:setWeaponConversion(combatType, percent)
+	if (Player* player = tfs::lua::getUserdata<Player>(L, 1)) {
+		player->setWeaponConversion(tfs::lua::getNumber<CombatType_t>(L, 2),
+		                            std::min<uint8_t>(100, tfs::lua::getNumber<uint8_t>(L, 3)));
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerGetFreeCapacity(lua_State* L)
 {
 	// player:getFreeCapacity()
@@ -10420,6 +10574,31 @@ int LuaScriptInterface::luaPlayerGetBankBalance(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerGetDeathLossReduction(lua_State* L)
+{
+	// player:getDeathLossReduction()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getDeathLossReduction());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetDeathLossReduction(lua_State* L)
+{
+	// player:setDeathLossReduction(percent)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setDeathLossReduction(tfs::lua::getNumber<uint8_t>(L, 2));
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerSetBankBalance(lua_State* L)
 {
 	// player:setBankBalance(bankBalance)
@@ -10594,6 +10773,36 @@ int LuaScriptInterface::luaPlayerRemoveItem(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerSendLootStats(lua_State* L)
+{
+	// player:sendLootStats(item or itemId[, count = item count or 1])
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	uint16_t itemId = 0;
+	uint32_t count = 1;
+	if (isNumber(L, 2)) {
+		itemId = tfs::lua::getNumber<uint16_t>(L, 2);
+	} else if (Item* item = tfs::lua::getUserdata<Item>(L, 2)) {
+		itemId = item->getID();
+		count = item->getItemCount();
+	}
+
+	if (itemId == 0 || Item::items[itemId].id == 0) {
+		reportErrorFunc(L, tfs::lua::getErrorDesc(LUA_ERROR_ITEM_NOT_FOUND));
+		tfs::lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	player->sendLootStats(itemId, tfs::lua::getNumber<uint32_t>(L, 3, count));
+	tfs::lua::pushBoolean(L, true);
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerSendSupplyUsed(lua_State* L)
 {
 	// player:sendSupplyUsed(item)
@@ -10611,7 +10820,7 @@ int LuaScriptInterface::luaPlayerSendSupplyUsed(lua_State* L)
 		return 1;
 	}
 
-	player->sendSupplyUsed(item->getClientID());
+	player->sendSupplyUsed(item->getID());
 	tfs::lua::pushBoolean(L, true);
 	return 1;
 }
@@ -10704,7 +10913,7 @@ int LuaScriptInterface::luaPlayerShowTextDialog(lua_State* L)
 		length = std::max<int32_t>(text.size(), length);
 	}
 
-	player->setWriteItem(item, length);
+	player->setWriteItem(item, length, canWrite);
 	// An item that lies somewhere keeps its parent. A new one gets the player, so that it is not removed and is in
 	// reach when the player writes; setWriteItem takes that parent back.
 	if (!item->hasParent()) {
@@ -12020,6 +12229,85 @@ int LuaScriptInterface::luaPlayerSetClientLowLevelBonusDisplay(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaPlayerGetXpBoostPercent(lua_State* L)
+{
+	// player:getXpBoostPercent()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getXpBoostPercent());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetXpBoostPercent(lua_State* L)
+{
+	// player:setXpBoostPercent(percent)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setXpBoostPercent(tfs::lua::getNumber<uint16_t>(L, 2));
+		player->sendStats();
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetXpBoostTime(lua_State* L)
+{
+	// player:getXpBoostTime()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		tfs::lua::pushNumber(L, player->getXpBoostTime());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerSetXpBoostTime(lua_State* L)
+{
+	// player:setXpBoostTime(seconds)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setXpBoostTime(tfs::lua::getNumber<uint16_t>(L, 2));
+		player->sendStats();
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaPlayerGetRestingRegeneration(lua_State* L)
+{
+	// player:getRestingRegeneration()
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	tfs::lua::pushNumber(L, player->getRestingHealthRegeneration());
+	tfs::lua::pushNumber(L, player->getRestingManaRegeneration());
+	return 2;
+}
+
+int LuaScriptInterface::luaPlayerSetRestingRegeneration(lua_State* L)
+{
+	// player:setRestingRegeneration(health, mana)
+	Player* player = tfs::lua::getUserdata<Player>(L, 1);
+	if (player) {
+		player->setRestingRegeneration(tfs::lua::getNumber<uint8_t>(L, 2), tfs::lua::getNumber<uint8_t>(L, 3));
+		tfs::lua::pushBoolean(L, true);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaPlayerSendResourceBalance(lua_State* L)
 {
 	// player:sendResourceBalance(resource, amount)
@@ -12424,6 +12712,19 @@ int LuaScriptInterface::luaMonsterIsWalkingToSpawn(lua_State* L)
 	Monster* monster = tfs::lua::getUserdata<Monster>(L, 1);
 	if (monster) {
 		tfs::lua::pushBoolean(L, monster->isWalkingToSpawn());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaMonsterPreventFleeing(lua_State* L)
+{
+	// monster:preventFleeing(duration)
+	Monster* monster = tfs::lua::getUserdata<Monster>(L, 1);
+	if (monster) {
+		monster->preventFleeing(tfs::lua::getNumber<int64_t>(L, 2));
+		tfs::lua::pushBoolean(L, true);
 	} else {
 		lua_pushnil(L);
 	}
@@ -13221,6 +13522,18 @@ int LuaScriptInterface::luaHouseGetName(lua_State* L)
 	return 1;
 }
 
+int LuaScriptInterface::luaHouseGetClientId(lua_State* L)
+{
+	// house:getClientId()
+	House* house = tfs::lua::getUserdata<House>(L, 1);
+	if (house) {
+		tfs::lua::pushNumber(L, house->getClientId());
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
 int LuaScriptInterface::luaHouseGetTown(lua_State* L)
 {
 	// house:getTown()
@@ -13965,6 +14278,33 @@ int LuaScriptInterface::luaItemTypeGetSlotPosition(lua_State* L)
 		tfs::lua::pushNumber(L, itemType->slotPosition);
 	} else {
 		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemTypeGetImbuementSlots(lua_State* L)
+{
+	// itemType:getImbuementSlots()
+	if (const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1)) {
+		tfs::lua::pushNumber(L, itemType->imbuementSlots);
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+int LuaScriptInterface::luaItemTypeGetImbuementTypes(lua_State* L)
+{
+	// itemType:getImbuementTypes()
+	const ItemType* itemType = tfs::lua::getUserdata<const ItemType>(L, 1);
+	if (!itemType) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	lua_createtable(L, 0, itemType->imbuementTypes.size());
+	for (const auto& [name, tier] : itemType->imbuementTypes) {
+		setField(L, name.c_str(), tier);
 	}
 	return 1;
 }

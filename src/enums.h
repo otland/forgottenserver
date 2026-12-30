@@ -93,6 +93,7 @@ enum itemAttrTypes : uint32_t
 	ITEM_ATTRIBUTE_OPENCONTAINER = 1 << 27,
 	ITEM_ATTRIBUTE_DURATION_MIN = ITEM_ATTRIBUTE_DURATION,
 	ITEM_ATTRIBUTE_DURATION_MAX = 1 << 28,
+	ITEM_ATTRIBUTE_TIER = 1 << 29,
 
 	ITEM_ATTRIBUTE_CUSTOM = 1U << 31
 };
@@ -671,6 +672,7 @@ struct CombatDamage
 	CombatOrigin origin = ORIGIN_NONE;
 	BlockType_t blockType = BLOCK_NONE;
 	bool critical = false;
+	bool fatal = false; // onslaught, from the tier of a weapon
 	bool leeched = false;
 };
 

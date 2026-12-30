@@ -174,7 +174,8 @@ void Connection::parseHeader(const boost::system::error_code& error)
 	}
 
 	uint32_t timePassed = std::max<uint32_t>(1, (time(nullptr) - timeConnected) + 1);
-	if ((++packetsSent / timePassed) > static_cast<uint32_t>(getNumber(ConfigManager::MAX_PACKETS_PER_SECOND))) {
+	const auto packetLimit = static_cast<uint32_t>(getNumber(ConfigManager::MAX_PACKETS_PER_SECOND));
+	if (++packetsSent > static_cast<uint64_t>(packetLimit) * timePassed) {
 		std::cout << getIP() << " disconnected for exceeding packet per second limit." << std::endl;
 		close();
 		return;

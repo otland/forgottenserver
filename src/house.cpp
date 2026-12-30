@@ -28,7 +28,7 @@ void House::setOwner(uint32_t guid, bool updateDatabase /* = true*/, Player* pla
 	if (updateDatabase && owner != guid) {
 		Database& db = Database::getInstance();
 		db.executeQuery(fmt::format(
-		    "UPDATE `houses` SET `owner` = {:d}, `bid` = 0, `bid_end` = 0, `last_bid` = 0, `highest_bidder` = 0  WHERE `id` = {:d}",
+		    "UPDATE `houses` SET `owner` = {:d}, `bid` = 0, `bid_end` = 0, `last_bid` = 0, `highest_bidder` = 0, `move_out` = 0, `transfer_to` = 0, `transfer_price` = 0, `transfer_end` = 0, `transfer_accepted` = 0 WHERE `id` = {:d}",
 		    guid, id));
 	}
 
@@ -592,6 +592,7 @@ bool Houses::loadHousesXML(const std::string& filename)
 		}
 
 		house->setName(houseNode.attribute("name").as_string());
+		house->setClientId(houseNode.attribute("clientid").as_uint(houseId));
 
 		Position entryPos(pugi::cast<uint16_t>(houseNode.attribute("entryx").value()),
 		                  pugi::cast<uint16_t>(houseNode.attribute("entryy").value()),

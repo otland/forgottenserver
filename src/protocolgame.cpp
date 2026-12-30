@@ -18,6 +18,7 @@
 #include "npc.h"
 #include "outfit.h"
 #include "outputmessage.h"
+#include "party.h"
 #include "player.h"
 #include "podium.h"
 #include "scheduler.h"
@@ -142,6 +143,24 @@ ClientDamageType getClientDamageType(CombatType_t combatType)
 		default:
 			return CLIENT_DAMAGETYPE_UNDEFINED;
 	}
+}
+
+// the depot locker and the containers in it offer the depot search
+bool isInDepotLocker(const Container* container)
+{
+	for (const Thing* thing = container; thing;) {
+		const Item* item = thing->getItem();
+		const Container* current = item ? item->getContainer() : nullptr;
+		if (!current) {
+			return false;
+		}
+		if (current->getDepotLocker()) {
+			return true;
+		}
+		// the inbox and the depot chest skip the locker in getParent
+		thing = thing->getRealParent();
+	}
+	return false;
 }
 
 } // namespace
@@ -540,6 +559,9 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0x1E:
 			g_dispatcher.addTask([playerID = player->getID()]() { g_game.playerReceivePing(playerID); });
 			break;
+		case 0x2B:
+			parsePartyAnalyzerAction(msg);
+			break;
 		// case 0x2C: break; // team finder (leader)
 		// case 0x2D: break; // team finder (member)
 		// case 0x28: break; // stash withdraw
@@ -770,7 +792,6 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0xE8:
 			parseDebugAssert(msg);
 			break;
-		// case 0xEF: break; // request store coins transfer
 		case 0xF2:
 			parseRuleViolationReport(msg);
 			break;
@@ -794,12 +815,6 @@ void ProtocolGame::parsePacket(NetworkMessage& msg)
 		case 0xF9:
 			parseModalWindowAnswer(msg);
 			break;
-			// case 0xFA: break; // store window open
-			// case 0xFB: break; // store window click
-			// case 0xFC: break; // store window buy
-			// case 0xFD: break; // store window history 1
-			// case 0xFE: break; // store window history 2
-
 		default:
 			parseScriptedPacket(recvbyte, msg);
 			break;
@@ -1522,6 +1537,27 @@ void ProtocolGame::parseJoinParty(NetworkMessage& msg)
 	g_dispatcher.addTask([=, playerID = player->getID()]() { g_game.playerJoinParty(playerID, targetID); });
 }
 
+void ProtocolGame::parsePartyAnalyzerAction(NetworkMessage& msg)
+{
+	auto action = static_cast<PartyAnalyzerAction_t>(msg.getByte());
+	std::map<uint16_t, uint64_t> prices;
+	if (action == PARTYANALYZER_ACTION_PRICEVALUE) {
+		uint16_t count = msg.get<uint16_t>();
+		for (uint16_t i = 0; i < count; ++i) {
+			uint16_t clientId = msg.get<uint16_t>();
+			uint64_t price = msg.get<uint64_t>();
+			if (msg.isOverrun()) {
+				break;
+			}
+			prices[clientId] = price;
+		}
+	}
+
+	g_dispatcher.addTask([=, playerID = player->getID(), prices = std::move(prices)]() {
+		g_game.playerPartyAnalyzerAction(playerID, action, prices);
+	});
+}
+
 void ProtocolGame::parseRevokePartyInvite(NetworkMessage& msg)
 {
 	uint32_t targetID = msg.get<uint32_t>();
@@ -1787,8 +1823,8 @@ void ProtocolGame::sendClientFeatures()
 	msg.addByte(0x00); // can change pvp framing option
 	msg.addByte(0x00); // expert mode button enabled
 
-	msg.add<uint16_t>(0x00); // store images url (string or u16 0x00)
-	msg.add<uint16_t>(25);   // premium coin package size
+	msg.addString(getString(ConfigManager::STORE_IMAGES_URL)); // store images url
+	msg.add<uint16_t>(25);                                     // premium coin package size
 
 	msg.addByte(getBoolean(ConfigManager::EXIVA_RESTRICTIONS) ? 0x01 : 0x00); // exiva button enabled
 	msg.addByte(0x00);                                                        // Tournament button (bool)
@@ -1999,7 +2035,7 @@ void ProtocolGame::sendContainer(uint8_t cid, const Container* container, uint16
 
 	msg.addByte(container->capacity());
 	msg.addByte(container->hasContainerParent() ? 0x01 : 0x00);
-	msg.addByte(0x00);                                     // show search icon (boolean)
+	msg.addByte(isInDepotLocker(container) ? 0x01 : 0x00); // show search icon (boolean)
 	msg.addByte(canAddItems ? 0x01 : 0x00);                // Drag and drop
 	msg.addByte(container->hasPagination() ? 0x01 : 0x00); // Pagination
 
@@ -2139,11 +2175,11 @@ void ProtocolGame::sendStoreBalance()
 	msg.addByte(0xDF);
 	msg.addByte(0x01);
 
-	// placeholder packet / to do
-	msg.add<uint32_t>(0); // total store coins (transferable + non-t)
-	msg.add<uint32_t>(0); // transferable store coins
-	msg.add<uint32_t>(0); // reserved auction coins
-	msg.add<uint32_t>(0); // tournament coins
+	const uint32_t coins = IOLoginData::getCoins(player->getAccount());
+	msg.add<uint32_t>(coins); // total store coins (transferable + non-t)
+	msg.add<uint32_t>(coins); // transferable store coins
+	msg.add<uint32_t>(0);     // reserved auction coins
+	msg.add<uint32_t>(0);     // tournament coins
 	writeToOutputBuffer(msg);
 }
 
@@ -3376,35 +3412,6 @@ void ProtocolGame::sendVIPGroups()
 	writeToOutputBuffer(msg);
 }
 
-void ProtocolGame::sendItemClasses()
-{
-	NetworkMessage msg;
-	msg.addByte(0x86);
-
-	uint8_t classSize = 4;
-	uint8_t tiersSize = 10;
-
-	// item classes
-	msg.addByte(classSize);
-	for (uint8_t i = 0; i < classSize; i++) {
-		msg.addByte(i + 1); // class id
-
-		// item tiers
-		msg.addByte(tiersSize); // tiers size
-		for (uint8_t j = 0; j < tiersSize; j++) {
-			msg.addByte(j);           // tier id
-			msg.add<uint64_t>(10000); // upgrade cost
-		}
-	}
-
-	// unknown
-	for (uint8_t i = 0; i < tiersSize + 1; i++) {
-		msg.addByte(0);
-	}
-
-	writeToOutputBuffer(msg);
-}
-
 void ProtocolGame::sendSpellCooldown(uint8_t spellId, uint32_t time)
 {
 	NetworkMessage msg;
@@ -3437,6 +3444,58 @@ void ProtocolGame::sendSupplyUsed(const uint16_t clientId)
 	msg.addByte(0xCE);
 	msg.add<uint16_t>(clientId);
 
+	writeToOutputBuffer(msg);
+}
+
+void ProtocolGame::sendLootStats(uint16_t itemId, uint32_t count)
+{
+	const ItemType& it = Item::items[itemId];
+	NetworkMessage msg;
+	msg.addByte(0xCF);
+	msg.addItem(itemId, static_cast<uint8_t>(std::min<uint32_t>(count, std::numeric_limits<uint8_t>::max())));
+	msg.addString(count > 1 && it.stackable ? it.getPluralName() : it.name);
+	writeToOutputBuffer(msg);
+}
+
+void ProtocolGame::sendPartyAnalyzer(const Party& party)
+{
+	Player* leader = party.getLeader();
+	if (!leader) {
+		return;
+	}
+
+	std::vector<const Player*> players{leader};
+	for (const Player* member : party.getMembers()) {
+		players.push_back(member);
+	}
+	if (players.size() > std::numeric_limits<uint8_t>::max()) {
+		players.resize(std::numeric_limits<uint8_t>::max());
+	}
+
+	NetworkMessage msg;
+	msg.addByte(0x2B);
+	msg.add<uint32_t>(static_cast<uint32_t>(std::max<time_t>(0, time(nullptr) - party.getAnalyzerStart())));
+	msg.add<uint32_t>(leader->getID());
+	msg.addByte(party.getAnalyzerPriceType());
+
+	msg.addByte(players.size());
+	for (const Player* member : players) {
+		const PartyAnalyzerMember& data = party.getAnalyzerMember(member);
+		msg.add<uint32_t>(member->getID());
+		msg.addByte(party.getMemberSharedExperienceStatus(member) == SHAREDEXP_OK ? 0x01 : 0x00);
+		msg.add<uint64_t>(party.getAnalyzerValue(data.loot));
+		msg.add<uint64_t>(party.getAnalyzerValue(data.supplies));
+		msg.add<uint64_t>(data.damage);
+		msg.add<uint64_t>(data.healing);
+	}
+
+	// the names, in the same order
+	msg.addByte(0x01);
+	msg.addByte(players.size());
+	for (const Player* member : players) {
+		msg.add<uint32_t>(member->getID());
+		msg.addString(member->getName());
+	}
 	writeToOutputBuffer(msg);
 }
 
@@ -3603,7 +3662,7 @@ void ProtocolGame::AddPlayerStats(NetworkMessage& msg)
 
 	msg.add<uint16_t>(player->getClientExpDisplay());
 	msg.add<uint16_t>(player->getClientLowLevelBonusDisplay());
-	msg.add<uint16_t>(0); // store exp bonus
+	msg.add<uint16_t>(player->getXpBoostTime() > 0 ? player->getXpBoostPercent() : 0); // store exp bonus
 	msg.add<uint16_t>(player->getClientStaminaBonusDisplay());
 
 	msg.add<uint32_t>(static_cast<uint32_t>(player->getMana()));
@@ -3618,8 +3677,8 @@ void ProtocolGame::AddPlayerStats(NetworkMessage& msg)
 
 	msg.add<uint16_t>(player->getOfflineTrainingTime() / 60 / 1000);
 
-	msg.add<uint16_t>(0); // xp boost time (seconds)
-	msg.addByte(0x00);    // enables exp boost in the store
+	msg.add<uint16_t>(player->getXpBoostTime());             // xp boost time (seconds)
+	msg.addByte(player->getXpBoostTime() > 0 ? 0x00 : 0x01); // enables exp boost in the store
 
 	if (ConditionManaShield* conditionManaShield =
 	        dynamic_cast<ConditionManaShield*>(player->getCondition(CONDITION_MANASHIELD_BREAKABLE))) {
@@ -3656,16 +3715,17 @@ void ProtocolGame::AddPlayerSkills(NetworkMessage& msg)
 	// u8 client element id
 	// u16 bonus element ml
 
-	// fatal, dodge, momentum
-	for (int i = 0; i < 3; ++i) {
-		msg.add<uint16_t>(0);
-		msg.add<uint16_t>(0);
+	// fatal, dodge, momentum: the chances of onslaught, ruse and momentum in hundredths of a percent
+	for (auto effect : {TIER_EFFECT_ONSLAUGHT, TIER_EFFECT_RUSE, TIER_EFFECT_MOMENTUM}) {
+		const auto chance =
+		    static_cast<uint16_t>(std::min<double>(10000, std::round(player->getTierChance(effect) * 100)));
+		msg.add<uint16_t>(chance);
+		msg.add<uint16_t>(chance);
 	}
 
-	// to do: bonus cap
-	uint32_t capacityValue = player->hasFlag(PlayerFlag_HasInfiniteCapacity) ? 1000000 : player->getCapacity();
-	msg.add<uint32_t>(capacityValue); // base + bonus capacity
-	msg.add<uint32_t>(capacityValue); // base capacity
+	bool infinite = player->hasFlag(PlayerFlag_HasInfiniteCapacity);
+	msg.add<uint32_t>(infinite ? 1000000 : player->getCapacity());     // base + bonus capacity
+	msg.add<uint32_t>(infinite ? 1000000 : player->getBaseCapacity()); // base capacity
 }
 
 void ProtocolGame::AddOutfit(NetworkMessage& msg, const Outfit_t& outfit)

@@ -583,23 +583,37 @@ do
 			end
 		end
 
-		--[[
-		-- imbuements (to do)
-		-- \nImbuements: (Basic Strike 2:30h, Basic Void 2:30h, Empty Slot).
+		-- imbuements
+		if not isVirtual and Imbuing then
+			local imbuements = Imbuing.getDescription(item)
+			if imbuements then
+				response[#response + 1] = "\n" .. imbuements
+			end
+		end
 
-		
-		-- item class (placeholder)
-		-- Classification: x.
-		-- Disabled until classification system is implemented.
-
+		-- item class and tier
 		do
 			local classification = itemType:getClassification()
-			if classification == 0 then
-				classification = "other"
+			if classification > 0 then
+				local tier = isVirtual and 0 or item:getTier()
+				local effect, chance = TIER_EFFECT_NONE, 0
+				if tier > 0 then
+					effect, chance = item:getTierEffect()
+				end
+
+				local effectNames = {
+					[TIER_EFFECT_ONSLAUGHT] = "Onslaught",
+					[TIER_EFFECT_RUSE] = "Ruse",
+					[TIER_EFFECT_MOMENTUM] = "Momentum",
+					[TIER_EFFECT_AMPLIFICATION] = "Amplification",
+				}
+				if effectNames[effect] then
+					response[#response + 1] = string.format("\nClassification: %d Tier: %d (%0.2f%% %s).", classification, tier, chance, effectNames[effect])
+				else
+					response[#response + 1] = string.format("\nClassification: %d Tier: %d.", classification, tier)
+				end
 			end
-			response[#response + 1] = string.format("\nClassification: %s.", classification)
 		end
-		]]
 
 		-- item count (will be reused later)
 		local count = isVirtual and 1 or item:getCount()

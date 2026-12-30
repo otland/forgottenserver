@@ -282,6 +282,10 @@ public:
 	uint8_t getProtectingBlessings() const;
 	// Low level characters are protected as if they had all blessings.
 	bool hasAdventurersBlessing() const;
+
+	// how much less experience, skill and magic level the next death costs, in percent
+	uint8_t getDeathLossReduction() const { return deathLossReduction; }
+	void setDeathLossReduction(uint8_t percent) { deathLossReduction = std::min<uint8_t>(percent, 100); }
 	static std::string_view getBlessingName(uint8_t blessing);
 
 	bool isOffline() const { return (getID() == 0); }
@@ -399,7 +403,18 @@ public:
 		} else if (hasFlag(PlayerFlag_HasInfiniteCapacity)) {
 			return std::numeric_limits<uint32_t>::max();
 		}
-		return capacity;
+		return capacity + static_cast<uint64_t>(capacity) * capacityBonus / 100;
+	}
+	uint32_t getBaseCapacity() const { return capacity; }
+	uint16_t getCapacityBonus() const { return capacityBonus; }
+	void setCapacityBonus(uint16_t percent) { capacityBonus = percent; }
+
+	// the part of the player's physical weapon hits that becomes an element
+	std::pair<CombatType_t, uint8_t> getWeaponConversion() const { return {conversionType, conversionPercent}; }
+	void setWeaponConversion(CombatType_t combatType, uint8_t percent)
+	{
+		conversionType = combatType;
+		conversionPercent = percent;
 	}
 
 	uint32_t getFreeCapacity() const
@@ -409,7 +424,7 @@ public:
 		} else if (hasFlag(PlayerFlag_HasInfiniteCapacity)) {
 			return std::numeric_limits<uint32_t>::max();
 		}
-		return std::max<int32_t>(0, capacity - inventoryWeight);
+		return std::max<int32_t>(0, getCapacity() - inventoryWeight);
 	}
 
 	int32_t getMaxHealth() const override { return std::max<int32_t>(1, healthMax + varStats[STAT_MAXHITPOINTS]); }
@@ -561,6 +576,12 @@ public:
 
 	Item* getWeapon(slots_t slot, bool ignoreAmmo) const;
 	Item* getWeapon(bool ignoreAmmo = false) const;
+
+	// the chance in percent of the effect of the tier of an equipped item, raised by tiered boots
+	double getTierChance(TierEffect_t effect) const;
+	bool rollTierEffect(TierEffect_t effect) const;
+	// shortens the cooldowns of spells, from the tier of a helmet
+	bool triggerMomentum();
 	WeaponType_t getWeaponType() const;
 	int32_t getWeaponSkill(const Item* item) const;
 	void getShieldAndWeapon(const Item*& shield, const Item*& weapon) const;
@@ -817,10 +838,13 @@ public:
 			client->sendUseItemCooldown(time);
 		}
 	}
-	void sendSupplyUsed(const uint16_t clientId) const
+	// for the hunt analysers: a supply (by item id) used up, and loot taken from a corpse
+	void sendSupplyUsed(uint16_t itemId) const;
+	void sendLootStats(uint16_t itemId, uint32_t count) const;
+	void sendPartyAnalyzer(const Party& party) const
 	{
 		if (client) {
-			client->sendSupplyUsed(clientId);
+			client->sendPartyAnalyzer(party);
 		}
 	}
 	void sendModalWindow(const ModalWindow& modalWindow);
@@ -914,12 +938,6 @@ public:
 	{
 		if (client) {
 			client->sendVIPGroups();
-		}
-	}
-	void sendItemClasses() const
-	{
-		if (client) {
-			client->sendItemClasses();
 		}
 	}
 	void sendClientFeatures() const
@@ -1255,7 +1273,9 @@ public:
 	uint32_t getNextActionTime() const;
 
 	Item* getWriteItem(uint32_t& windowTextId, uint16_t& maxWriteLen);
-	void setWriteItem(Item* item, uint16_t maxWriteLen = 0);
+	// canWrite false: the text window only shows the item, and edits from the client are ignored
+	void setWriteItem(Item* item, uint16_t maxWriteLen = 0, bool canWrite = true);
+	bool canEditWriteItem() const { return writeItemEditable; }
 
 	House* getEditHouse(uint32_t& windowTextId, uint32_t& listId);
 	void setEditHouse(House* house, uint32_t listId = 0);
@@ -1276,6 +1296,21 @@ public:
 
 	uint16_t getClientLowLevelBonusDisplay() const { return clientLowLevelBonusDisplay; }
 	void setClientLowLevelBonusDisplay(uint16_t value) { clientLowLevelBonusDisplay = value; }
+
+	uint16_t getXpBoostPercent() const { return xpBoostPercent; }
+	void setXpBoostPercent(uint16_t value) { xpBoostPercent = value; }
+
+	uint16_t getXpBoostTime() const { return xpBoostTime; }
+	void setXpBoostTime(uint16_t value) { xpBoostTime = value; }
+
+	// how many times the regeneration of health and mana in a protection zone, 0 for none
+	uint8_t getRestingHealthRegeneration() const { return restingHealthRegeneration; }
+	uint8_t getRestingManaRegeneration() const { return restingManaRegeneration; }
+	void setRestingRegeneration(uint8_t health, uint8_t mana)
+	{
+		restingHealthRegeneration = health;
+		restingManaRegeneration = mana;
+	}
 
 private:
 	std::forward_list<std::shared_ptr<Condition>> getMuteConditions() const;
@@ -1362,6 +1397,7 @@ private:
 	uint64_t manaSpent = 0;
 	uint64_t lastAttack = 0;
 	uint64_t bankBalance = 0;
+	uint8_t deathLossReduction = 0;
 	int64_t lastFailedFollow = 0;
 	int64_t skullTicks = 0;
 	int64_t lastWalkthroughAttempt = 0;
@@ -1394,6 +1430,9 @@ private:
 
 	uint32_t inventoryWeight = 0;
 	uint32_t capacity = 40000;
+	uint16_t capacityBonus = 0;
+	CombatType_t conversionType = COMBAT_NONE;
+	uint8_t conversionPercent = 0;
 	uint32_t damageImmunities = 0;
 	uint32_t conditionImmunities = 0;
 	uint32_t conditionSuppressions = 0;
@@ -1403,6 +1442,7 @@ private:
 	uint32_t walkTaskEvent = 0;
 	uint32_t classicAttackEvent = 0;
 	uint32_t MessageBufferTicks = 0;
+	uint32_t momentumTicks = 0;
 	uint32_t accountNumber = 0;
 	uint32_t guid = 0;
 	uint32_t windowTextId = 0;
@@ -1427,9 +1467,14 @@ private:
 	uint16_t lastStatsTrainingTime = 0;
 	uint16_t staminaMinutes = 2520;
 	uint16_t maxWriteLen = 0;
+	bool writeItemEditable = false;
 	uint16_t clientExpDisplay = 100;
 	uint16_t clientStaminaBonusDisplay = 100;
 	uint16_t clientLowLevelBonusDisplay = 0;
+	uint16_t xpBoostPercent = 0;
+	uint16_t xpBoostTime = 0;
+	uint8_t restingHealthRegeneration = 0;
+	uint8_t restingManaRegeneration = 0;
 
 	uint8_t soul = 0;
 	std::array<uint8_t, BLESSING_LAST> blessings = {};

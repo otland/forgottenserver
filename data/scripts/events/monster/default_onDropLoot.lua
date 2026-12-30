@@ -19,13 +19,23 @@ event.onDropLoot = function(self, corpse)
 	end
 
 	if doCreateLoot then
-		-- a prey loot bonus is the chance of a second loot roll
-		local rolls = 1
+		-- the bosstiary's loot bonus gives more rolls, and a prey loot bonus is the chance of one more
+		local rolls = Bosstiary.getLootRolls(player, mType)
 		if player and Prey.isEnabled() and math.random(100) <= Prey.getBonus(player, self, PREY_BONUS_LOOT) then
-			rolls = 2
+			rolls = rolls + 1
 		end
 
 		local monsterLoot = mType:getLoot()
+		-- the Gut charm makes creature products likelier
+		local gut = player and Charms.getGutBonus(player, self) or 0
+		if gut > 0 then
+			for _, loot in ipairs(monsterLoot) do
+				if Charms.isCreatureProduct(ItemType(loot.itemId)) then
+					loot.chance = math.min(MAX_LOOTCHANCE, math.floor(loot.chance * (1 + gut / 100)))
+				end
+			end
+		end
+
 		for _ = 1, rolls do
 			for i = 1, #monsterLoot do
 				local item = corpse:createLootItem(monsterLoot[i])

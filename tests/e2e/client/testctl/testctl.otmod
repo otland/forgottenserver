@@ -1,0 +1,8 @@
+Module
+  name: testctl
+  description: Remote control for the end-to-end tests. Runs any Lua it is sent, never ship it.
+  autoload: true
+  autoload-priority: 990
+  scripts: [ testctl ]
+  @onLoad: TestCtl.init()
+  @onUnload: TestCtl.terminate()

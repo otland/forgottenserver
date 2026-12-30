@@ -72,6 +72,11 @@ function default.onGainExperience(player, source, exp, rawExp, sendText)
 		Prey.onHunt(player)
 		exp = exp * (1 + Prey.getBonus(player, source, PREY_BONUS_EXPERIENCE) / 100)
 	end
+
+	-- XP boost from the store: hunting spends its time
+	if source:isMonster() then
+		exp = exp * XpBoost.onHunt(player)
+	end
 	return exp
 end
 

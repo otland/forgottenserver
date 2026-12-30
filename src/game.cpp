@@ -1071,6 +1071,31 @@ void Game::playerMoveItem(Player* player, const Position& fromPos, uint16_t spri
 	}
 }
 
+namespace {
+
+// whether a thing is a corpse on the map, or inside one
+bool isInCorpse(const Thing* thing)
+{
+	const Item* topItem = nullptr;
+	while (thing && thing->getItem()) {
+		topItem = thing->getItem();
+		thing = thing->getParent();
+	}
+	return topItem && thing && !thing->getCreature() && thing->getTile() &&
+	       Item::items[topItem->getID()].corpseType != RACE_NONE;
+}
+
+// whether a thing is the player, or an item the player carries
+bool isCarriedBy(const Thing* thing, const Player* player)
+{
+	while (thing && thing->getItem()) {
+		thing = thing->getParent();
+	}
+	return thing && thing->getCreature() == player;
+}
+
+} // namespace
+
 ReturnValue Game::internalMoveItem(Thing* fromThing, Thing* toThing, int32_t index, Item* item, uint32_t count,
                                    Item** _moveItem, uint32_t flags /*= 0*/, Creature* actor /* = nullptr*/,
                                    Item* tradeItem /* = nullptr*/, const Position* fromPos /*= nullptr*/,
@@ -1203,6 +1228,11 @@ ReturnValue Game::internalMoveItem(Thing* fromThing, Thing* toThing, int32_t ind
 	int32_t itemIndex = fromThing->getThingIndex(item);
 	Item* updateItem = nullptr;
 
+	// loot the player takes from a corpse, for the hunt analysers
+	const bool looted = actorPlayer && isInCorpse(fromThing) && isCarriedBy(toThing, actorPlayer);
+	const uint16_t lootId = item->getID();
+	const uint32_t lootCount = item->isStackable() ? moveCount : 1;
+
 	if (item->isStackable()) {
 		// lets find out how much we need to move
 		uint32_t allowedCount = 0;
@@ -1270,6 +1300,10 @@ ReturnValue Game::internalMoveItem(Thing* fromThing, Thing* toThing, int32_t ind
 	// update quiver
 	if (actorPlayer) {
 		actorPlayer->sendQuiverUpdate(getBoolean(ConfigManager::CLASSIC_EQUIPMENT_SLOTS));
+	}
+
+	if (looted) {
+		actorPlayer->sendLootStats(lootId, lootCount);
 	}
 
 	// we could not move all, inform the player
@@ -2445,7 +2479,7 @@ void Game::playerWriteItem(uint32_t playerId, uint32_t windowTextId, std::string
 	uint32_t internalWindowTextId = 0;
 
 	Item* writeItem = player->getWriteItem(internalWindowTextId, maxTextLength);
-	if (text.length() > maxTextLength || windowTextId != internalWindowTextId) {
+	if (text.length() > maxTextLength || windowTextId != internalWindowTextId || !player->canEditWriteItem()) {
 		return;
 	}
 
@@ -4039,6 +4073,22 @@ bool Game::combatBlockHit(CombatDamage& damage, Creature* attacker, Creature* ta
 		return true;
 	}
 
+	// ruse, from the tier of an armor
+	if (Player* targetPlayer = target->getPlayer();
+	    targetPlayer && attacker && attacker != target && damage.origin != ORIGIN_CONDITION &&
+	    damage.primary.type != COMBAT_HEALING && targetPlayer->rollTierEffect(TIER_EFFECT_RUSE)) {
+		// a dodged attack is still an attack, as in Creature::blockHit
+		attacker->onAttackedCreature(target);
+		if (Creature* master = attacker->getMaster(); master && master->getPlayer()) {
+			master->getPlayer()->onAttackedCreature(target);
+		}
+		target->onAttacked();
+
+		addMagicEffect(target->getPosition(), CONST_ME_DODGE);
+		targetPlayer->sendTextMessage(MESSAGE_STATUS_SMALL, "You dodged an attack.");
+		return true;
+	}
+
 	static const auto sendBlockEffect = [this](BlockType_t blockType, CombatType_t combatType,
 	                                           const Position& targetPos) {
 		if (blockType == BLOCK_DEFENSE) {
@@ -4256,6 +4306,13 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 		target->gainHealth(attacker, damage.primary.value);
 		realHealthChange = target->getHealth() - realHealthChange;
 
+		// the healer, or the player healing without a source
+		if (Player* healer = attacker ? attackerPlayer : targetPlayer; healer && realHealthChange > 0) {
+			if (Party* party = healer->getParty()) {
+				party->addAnalyzerHealing(healer, realHealthChange);
+			}
+		}
+
 		if (attackerPlayer && attackerPlayer != targetPlayer) {
 			attackerPlayer->sendCombatAnalyzer(damage.primary.type, damage.primary.value,
 			                                   DamageAnalyzerImpactType::DEALT, target ? target->getName() : "(other)");
@@ -4470,6 +4527,9 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 				}
 
 				if (attackerPlayer) {
+					if (Party* party = attackerPlayer->getParty(); party && attackerPlayer != targetPlayer) {
+						party->addAnalyzerDamage(attackerPlayer, manaDamage);
+					}
 					attackerPlayer->sendCombatAnalyzer(damage.primary.type, damage.primary.value,
 					                                   DamageAnalyzerImpactType::DEALT, target->getName());
 					if (damage.secondary.type != COMBAT_NONE) {
@@ -4548,6 +4608,9 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 		}
 
 		if (attackerPlayer) {
+			if (Party* party = attackerPlayer->getParty(); party && attackerPlayer != targetPlayer) {
+				party->addAnalyzerDamage(attackerPlayer, realDamage);
+			}
 			attackerPlayer->sendCombatAnalyzer(damage.primary.type, damage.primary.value,
 			                                   DamageAnalyzerImpactType::DEALT, target->getName());
 			if (damage.secondary.type != COMBAT_NONE) {
@@ -4621,6 +4684,10 @@ bool Game::combatChangeHealth(Creature* attacker, Creature* target, CombatDamage
 		if (realDamage >= targetHealth) {
 			for (CreatureEvent* creatureEvent : target->getCreatureEvents(CREATURE_EVENT_PREPAREDEATH)) {
 				if (!creatureEvent->executeOnPrepareDeath(target, attacker)) {
+					// the death is called off: what the events set up for it does not carry over
+					if (targetPlayer) {
+						targetPlayer->setDeathLossReduction(0);
+					}
 					return false;
 				}
 			}
@@ -4864,8 +4931,7 @@ void Game::internalDecayItem(Item* item)
 	} else {
 		if (const Player* player = item->getHoldingPlayer()) {
 			const ItemType& it = Item::items[item->getID()];
-			player->sendSupplyUsed(it.transformDeEquipTo != 0 ? Item::items[it.transformDeEquipTo].clientId
-			                                                  : item->getClientID());
+			player->sendSupplyUsed(it.transformDeEquipTo != 0 ? it.transformDeEquipTo : item->getID());
 		}
 		ReturnValue ret = internalRemoveItem(item);
 		if (ret != RETURNVALUE_NOERROR) {
@@ -5126,6 +5192,35 @@ void Game::playerJoinParty(uint32_t playerId, uint32_t leaderId)
 	}
 
 	party->joinParty(*player);
+}
+
+void Game::playerPartyAnalyzerAction(uint32_t playerId, PartyAnalyzerAction_t action,
+                                     const std::map<uint16_t, uint64_t>& prices)
+{
+	Player* player = getPlayerByID(playerId);
+	if (!player) {
+		return;
+	}
+
+	// only the leader changes the analyser
+	Party* party = player->getParty();
+	if (!party || party->getLeader() != player) {
+		return;
+	}
+
+	switch (action) {
+		case PARTYANALYZER_ACTION_RESET:
+			party->resetAnalyzer();
+			break;
+		case PARTYANALYZER_ACTION_PRICETYPE:
+			party->switchAnalyzerPriceType();
+			break;
+		case PARTYANALYZER_ACTION_PRICEVALUE:
+			party->setAnalyzerPrices(prices);
+			break;
+		default:
+			break;
+	}
 }
 
 void Game::playerRevokePartyInvitation(uint32_t playerId, uint32_t invitedId)

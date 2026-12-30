@@ -1011,7 +1011,7 @@ Item* Player::getWriteItem(uint32_t& windowTextId, uint16_t& maxWriteLen)
 	return writeItem.get();
 }
 
-void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/)
+void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/, bool canWrite /*= true*/)
 {
 	windowTextId++;
 
@@ -1023,9 +1023,11 @@ void Player::setWriteItem(Item* item, uint16_t maxWriteLen /*= 0*/)
 	if (item) {
 		writeItem = item->shared_from_this();
 		this->maxWriteLen = maxWriteLen;
+		writeItemEditable = canWrite;
 	} else {
 		writeItem = nullptr;
 		this->maxWriteLen = 0;
+		writeItemEditable = false;
 	}
 }
 
@@ -1285,7 +1287,6 @@ void Player::onCreatureAppear(Creature* creature, bool isLogin, MagicEffectClass
 	sendLight();
 	sendVIPGroups();
 	sendVIPEntries();
-	sendItemClasses();
 	sendClientFeatures();
 	sendBasicData();
 	sendBlessStatus();
@@ -1684,6 +1685,38 @@ void Player::onThink(uint32_t interval)
 	if (lastStatsTrainingTime != getOfflineTrainingTime() / 60 / 1000) {
 		sendStats();
 	}
+
+	momentumTicks += interval;
+	if (momentumTicks >= MOMENTUM_INTERVAL) {
+		momentumTicks = 0;
+		if (hasCondition(CONDITION_INFIGHT) && !getTile()->hasFlag(TILESTATE_PROTECTIONZONE) &&
+		    rollTierEffect(TIER_EFFECT_MOMENTUM)) {
+			triggerMomentum();
+		}
+	}
+}
+
+bool Player::triggerMomentum()
+{
+	const int64_t now = OTSYS_TIME();
+	bool shortened = false;
+	for (const auto& condition : conditions) {
+		if (condition->getType() != CONDITION_SPELLCOOLDOWN || condition->getEndTime() <= now) {
+			continue;
+		}
+
+		const auto remaining =
+		    static_cast<int32_t>(std::max<int64_t>(0, condition->getEndTime() - now - MOMENTUM_INTERVAL));
+		condition->setTicks(remaining);
+		sendSpellCooldown(static_cast<uint8_t>(condition->getSubId()), remaining);
+		shortened = true;
+	}
+
+	if (shortened) {
+		g_game.addMagicEffect(getPosition(), CONST_ME_HOURGLASS);
+		sendTextMessage(MESSAGE_STATUS_SMALL, "Momentum was triggered.");
+	}
+	return shortened;
 }
 
 uint32_t Player::isMuted() const
@@ -2177,6 +2210,10 @@ void Player::death(Creature* lastHitCreature)
 {
 	loginPosition = town->templePosition;
 
+	// only for this death
+	uint8_t lossReduction = deathLossReduction;
+	deathLossReduction = 0;
+
 	if (skillLoss) {
 		uint8_t unfairFightReduction = 100;
 		bool lastHitPlayer = Player::lastHitIsPlayer(lastHitCreature);
@@ -2208,7 +2245,7 @@ void Player::death(Creature* lastHitCreature)
 			sumMana += vocation->getReqMana(i);
 		}
 
-		double deathLossPercent = getLostPercent() * (unfairFightReduction / 100.);
+		double deathLossPercent = getLostPercent() * (unfairFightReduction / 100.) * ((100 - lossReduction) / 100.);
 		removeManaSpent(static_cast<uint64_t>((sumMana + manaSpent) * deathLossPercent), false);
 
 		// Skill loss
@@ -3359,6 +3396,46 @@ Thing* Player::getThing(size_t index) const
 	return nullptr;
 }
 
+double Player::getTierChance(TierEffect_t effect) const
+{
+	Item* item = nullptr;
+	switch (effect) {
+		case TIER_EFFECT_ONSLAUGHT:
+			item = getWeapon(true);
+			break;
+		case TIER_EFFECT_RUSE:
+			item = getInventoryItem(CONST_SLOT_ARMOR);
+			break;
+		case TIER_EFFECT_MOMENTUM:
+			item = getInventoryItem(CONST_SLOT_HEAD);
+			break;
+		case TIER_EFFECT_TRANSCENDENCE:
+			item = getInventoryItem(CONST_SLOT_LEGS);
+			break;
+		case TIER_EFFECT_AMPLIFICATION:
+			item = getInventoryItem(CONST_SLOT_FEET);
+			break;
+		default:
+			return 0;
+	}
+
+	if (!item || item->getTier() == 0 || Item::getTierEffect(Item::items[item->getID()]) != effect) {
+		return 0;
+	}
+
+	double chance = Item::getTierChance(effect, item->getTier());
+	if (effect != TIER_EFFECT_AMPLIFICATION) {
+		chance *= 1 + getTierChance(TIER_EFFECT_AMPLIFICATION) / 100;
+	}
+	return chance;
+}
+
+bool Player::rollTierEffect(TierEffect_t effect) const
+{
+	const double chance = getTierChance(effect);
+	return chance > 0 && uniform_random(1, 10000) <= std::round(chance * 100);
+}
+
 void Player::postAddNotification(Thing* thing, const Thing* oldParent, int32_t index,
                                  ReceiverLink_t link /*= LINK_OWNER*/)
 {
@@ -3366,6 +3443,9 @@ void Player::postAddNotification(Thing* thing, const Thing* oldParent, int32_t i
 		// calling movement scripts
 		g_moveEvents->onPlayerEquip(this, thing->getItem(), static_cast<slots_t>(index), false);
 		tfs::events::player::onInventoryUpdate(this, thing->getItem(), static_cast<slots_t>(index), true);
+		if (const Item* item = thing->getItem(); item && item->getTier() > 0) {
+			sendSkills();
+		}
 	}
 
 	bool requireListUpdate = false;
@@ -3423,6 +3503,9 @@ void Player::postRemoveNotification(Thing* thing, const Thing* newParent, int32_
 		// calling movement scripts
 		g_moveEvents->onPlayerDeEquip(this, thing->getItem(), static_cast<slots_t>(index));
 		tfs::events::player::onInventoryUpdate(this, thing->getItem(), static_cast<slots_t>(index), false);
+		if (const Item* item = thing->getItem(); item && item->getTier() > 0) {
+			sendSkills();
+		}
 	}
 
 	bool requireListUpdate = false;
@@ -3449,7 +3532,7 @@ void Player::postRemoveNotification(Thing* thing, const Thing* newParent, int32_
 	if (const Item* item = thing->getItem()) {
 		if (item->isSupply()) {
 			if (const Player* player = item->getHoldingPlayer()) {
-				player->sendSupplyUsed(item->getClientID());
+				player->sendSupplyUsed(item->getID());
 			}
 		}
 
@@ -4744,13 +4827,10 @@ bool Player::toggleMount(bool mount)
 
 bool Player::tameMount(uint16_t mountId)
 {
-	Mount* mount = g_game.mounts.getMountByID(mountId);
-	if (!mount || hasMount(mount)) {
+	if (!g_game.mounts.getMountByID(mountId)) {
 		return false;
 	}
-
-	mounts.insert(mountId);
-	return true;
+	return mounts.insert(mountId).second;
 }
 
 bool Player::untameMount(uint16_t mountId)
@@ -5090,5 +5170,25 @@ void Player::updateRegeneration()
 		condition->setParam(CONDITION_PARAM_HEALTHTICKS, vocation->getHealthGainTicks() * 1000);
 		condition->setParam(CONDITION_PARAM_MANAGAIN, vocation->getManaGainAmount());
 		condition->setParam(CONDITION_PARAM_MANATICKS, vocation->getManaGainTicks() * 1000);
+	}
+}
+
+void Player::sendSupplyUsed(uint16_t itemId) const
+{
+	if (client) {
+		client->sendSupplyUsed(Item::items[itemId].clientId);
+	}
+	if (party) {
+		party->addAnalyzerSupply(this, itemId);
+	}
+}
+
+void Player::sendLootStats(uint16_t itemId, uint32_t count) const
+{
+	if (client) {
+		client->sendLootStats(itemId, count);
+	}
+	if (party) {
+		party->addAnalyzerLoot(this, itemId, count);
 	}
 }

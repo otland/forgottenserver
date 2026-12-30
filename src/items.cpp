@@ -198,6 +198,7 @@ const std::unordered_map<std::string, ItemParseAttributes_t> ItemParseAttributes
     {"storeitem", ITEM_PARSE_STOREITEM},
     {"worth", ITEM_PARSE_WORTH},
     {"supply", ITEM_PARSE_SUPPLY},
+    {"imbuementslots", ITEM_PARSE_IMBUEMENTSLOTS},
 };
 
 const std::unordered_map<std::string, ItemTypes_t> ItemTypesMap = {{"key", ITEM_TYPE_KEY},
@@ -712,6 +713,19 @@ void Items::parseItemNode(const pugi::xml_node& itemNode, uint16_t id)
 
 				case ITEM_PARSE_SUPPLY: {
 					it.supply = valueAttribute.as_bool();
+					break;
+				}
+
+				case ITEM_PARSE_IMBUEMENTSLOTS: {
+					it.imbuementSlots = pugi::cast<uint16_t>(valueAttribute.value());
+					for (auto typeNode : attributeNode.children()) {
+						pugi::xml_attribute typeKey = typeNode.attribute("key");
+						pugi::xml_attribute typeValue = typeNode.attribute("value");
+						if (typeKey && typeValue) {
+							it.imbuementTypes[boost::algorithm::to_lower_copy<std::string>(typeKey.as_string())] =
+							    pugi::cast<uint16_t>(typeValue.value());
+						}
+					}
 					break;
 				}
 

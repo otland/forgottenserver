@@ -157,7 +157,10 @@ function Reward.share(boss, corpse)
 		local player = Player(guid)
 		-- as with other loot, players without stamina left get none
 		if not player or not staminaSystem or player:getStamina() > 840 then
-			createLoot(reward, monsterType, Reward.getLootFactor(score, participants))
+			-- the bosstiary's loot bonus gives more rolls
+			for _ = 1, Bosstiary.getLootRolls(player, monsterType) do
+				createLoot(reward, monsterType, Reward.getLootFactor(score, participants))
+			end
 		end
 
 		local text = reward:getSize() > 0 and reward:getContentDescription() or "nothing"

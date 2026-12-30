@@ -469,6 +469,9 @@ private:
 
 	static int luaItemGetCount(lua_State* L);
 	static int luaItemGetCharges(lua_State* L);
+	static int luaItemGetTier(lua_State* L);
+	static int luaItemSetTier(lua_State* L);
+	static int luaItemGetTierEffect(lua_State* L);
 	static int luaItemGetFluidType(lua_State* L);
 	static int luaItemGetWeight(lua_State* L);
 	static int luaItemGetWorth(lua_State* L);
@@ -649,6 +652,11 @@ private:
 
 	static int luaPlayerGetCapacity(lua_State* L);
 	static int luaPlayerSetCapacity(lua_State* L);
+	static int luaPlayerGetBaseCapacity(lua_State* L);
+	static int luaPlayerGetCapacityBonus(lua_State* L);
+	static int luaPlayerSetCapacityBonus(lua_State* L);
+	static int luaPlayerGetWeaponConversion(lua_State* L);
+	static int luaPlayerSetWeaponConversion(lua_State* L);
 
 	static int luaPlayerGetFreeCapacity(lua_State* L);
 
@@ -736,12 +744,15 @@ private:
 	static int luaPlayerGetMaxSoul(lua_State* L);
 
 	static int luaPlayerGetBankBalance(lua_State* L);
+	static int luaPlayerGetDeathLossReduction(lua_State* L);
+	static int luaPlayerSetDeathLossReduction(lua_State* L);
 	static int luaPlayerSetBankBalance(lua_State* L);
 
 	static int luaPlayerAddItem(lua_State* L);
 	static int luaPlayerAddItemEx(lua_State* L);
 	static int luaPlayerRemoveItem(lua_State* L);
 	static int luaPlayerSendSupplyUsed(lua_State* L);
+	static int luaPlayerSendLootStats(lua_State* L);
 
 	static int luaPlayerGetMoney(lua_State* L);
 	static int luaPlayerAddMoney(lua_State* L);
@@ -852,6 +863,15 @@ private:
 	static int luaPlayerGetClientLowLevelBonusDisplay(lua_State* L);
 	static int luaPlayerSetClientLowLevelBonusDisplay(lua_State* L);
 
+	static int luaPlayerGetXpBoostPercent(lua_State* L);
+	static int luaPlayerSetXpBoostPercent(lua_State* L);
+
+	static int luaPlayerGetXpBoostTime(lua_State* L);
+	static int luaPlayerSetXpBoostTime(lua_State* L);
+
+	static int luaPlayerGetRestingRegeneration(lua_State* L);
+	static int luaPlayerSetRestingRegeneration(lua_State* L);
+
 	static int luaPlayerSendResourceBalance(lua_State* L);
 	static int luaPlayerSendEnterMarket(lua_State* L);
 
@@ -889,6 +909,7 @@ private:
 	static int luaMonsterSearchTarget(lua_State* L);
 
 	static int luaMonsterIsWalkingToSpawn(lua_State* L);
+	static int luaMonsterPreventFleeing(lua_State* L);
 	static int luaMonsterWalkToSpawn(lua_State* L);
 
 	static int luaMonsterHasIcon(lua_State* L);
@@ -972,6 +993,7 @@ private:
 
 	static int luaHouseGetId(lua_State* L);
 	static int luaHouseGetName(lua_State* L);
+	static int luaHouseGetClientId(lua_State* L);
 	static int luaHouseGetTown(lua_State* L);
 	static int luaHouseGetExitPosition(lua_State* L);
 
@@ -1038,6 +1060,8 @@ private:
 	static int luaItemTypeGetArticle(lua_State* L);
 	static int luaItemTypeGetDescription(lua_State* L);
 	static int luaItemTypeGetSlotPosition(lua_State* L);
+	static int luaItemTypeGetImbuementSlots(lua_State* L);
+	static int luaItemTypeGetImbuementTypes(lua_State* L);
 
 	static int luaItemTypeGetCharges(lua_State* L);
 	static int luaItemTypeGetFluidSource(lua_State* L);
