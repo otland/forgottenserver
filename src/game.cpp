@@ -5625,6 +5625,8 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 
 	uint64_t totalPrice = offer.price * amount;
 
+	Player* onlineBuyer = nullptr;
+	Player* onlineSeller = nullptr;
 	if (offer.type == MARKETACTION_BUY) {
 		const auto& itemList = getMarketItemList(it.wareId, amount, *player);
 		if (itemList.empty()) {
@@ -5692,6 +5694,7 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 		if (offlinePlayer) {
 			IOLoginData::savePlayer(buyerPlayer);
 		} else {
+			onlineBuyer = buyerPlayer;
 			buyerPlayer->onReceiveMail();
 		}
 	} else {
@@ -5737,6 +5740,7 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 		Player* sellerPlayer = getPlayerByGUID(offer.playerId);
 		if (sellerPlayer) {
 			sellerPlayer->bankBalance += totalPrice;
+			onlineSeller = sellerPlayer;
 		} else {
 			IOLoginData::increaseBankBalance(offer.playerId, totalPrice);
 		}
@@ -5759,6 +5763,18 @@ void Game::playerAcceptMarketOffer(uint32_t playerId, uint32_t timestamp, uint16
 		tfs::iomarket::deleteOffer(offer.id);
 	} else {
 		tfs::iomarket::acceptOffer(offer.id, amount);
+	}
+
+	if (onlineBuyer && onlineBuyer->isInMarket()) {
+		onlineBuyer->sendMarketEnter();
+	}
+
+	if (onlineSeller) {
+		if (onlineSeller->isInMarket()) {
+			onlineSeller->sendMarketEnter();
+		} else {
+			onlineSeller->sendResourceBalance(RESOURCE_BANK_BALANCE, onlineSeller->getBankBalance());
+		}
 	}
 
 	player->sendMarketEnter();
