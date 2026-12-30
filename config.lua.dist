@@ -115,6 +115,10 @@ mysqlSock = ""
 -- NOTE: forceMonsterTypesOnLoad loads all monster types on startup to validate them.
 -- You can disable it to save some memory if you don't see any errors at startup.
 -- checkDuplicateStorageKeys checks the values stored in the variables for duplicates.
+-- NOTE: allowLuaShellAccess = false removes os.execute, os.exit, io.popen, package.loadlib,
+-- native modules (package.cpath) and the LuaJIT ffi library from the scripts, so they can
+-- no longer start other programs or load native code; they can still read and write files
+-- with io.open. A config without this key keeps them. Restart the server after changing it.
 allowChangeOutfit = true
 freePremium = false
 kickIdlePlayerAfterMinutes = 15
@@ -123,6 +127,7 @@ emoteSpells = false
 classicEquipmentSlots = false
 classicAttackSpeed = false
 showScriptsLogInConsole = false
+allowLuaShellAccess = false
 showOnlineStatusInCharlist = false
 yellMinimumLevel = 2
 yellAlwaysAllowPremium = false

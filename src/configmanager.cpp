@@ -258,6 +258,7 @@ bool ConfigManager::load()
 	boolean[EXIVA_RESTRICTIONS] = getGlobalBoolean(L, "exivaRestrictions", false);
 	boolean[REWARD_CHEST] = getGlobalBoolean(L, "rewardChest", false);
 	boolean[PREY_SYSTEM] = getGlobalBoolean(L, "preySystem", true);
+	boolean[ALLOW_LUA_SHELL_ACCESS] = getGlobalBoolean(L, "allowLuaShellAccess", true);
 
 	string[DEFAULT_PRIORITY] = getGlobalString(L, "defaultPriority", "high");
 	string[SERVER_NAME] = getGlobalString(L, "serverName", "");

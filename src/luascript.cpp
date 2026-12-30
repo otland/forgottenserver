@@ -3754,6 +3754,61 @@ void tfs::lua::resetScriptEnv()
 }
 
 // Get
+namespace {
+
+void removeField(lua_State* L, const char* library, const char* name)
+{
+	lua_getglobal(L, library);
+	if (lua_istable(L, -1)) {
+		lua_pushnil(L);
+		lua_setfield(L, -2, name);
+	}
+	lua_pop(L, 1);
+}
+
+} // namespace
+
+void tfs::lua::closeShellAccess(lua_State* L)
+{
+	removeField(L, "os", "execute");
+	removeField(L, "os", "exit");
+	removeField(L, "io", "popen");
+	removeField(L, "package", "loadlib");
+
+	lua_getglobal(L, "package");
+	if (lua_istable(L, -1)) {
+		lua_pushliteral(L, "");
+		lua_setfield(L, -2, "cpath");
+		// Scripts could set cpath again, so drop the C and all-in-one searchers (entries 3 and 4,
+		// package.searchers in Lua 5.2+, package.loaders in 5.1/LuaJIT); preload and Lua files stay.
+		for (const char* searchers : {"searchers", "loaders"}) {
+			lua_getfield(L, -1, searchers);
+			if (lua_istable(L, -1)) {
+				lua_rawgeti(L, -1, 4);
+				const bool hasNativeSearchers = !lua_isnil(L, -1);
+				lua_pop(L, 1);
+				if (hasNativeSearchers) {
+					lua_pushnil(L);
+					lua_rawseti(L, -2, 4);
+					lua_pushnil(L);
+					lua_rawseti(L, -2, 3);
+				}
+			}
+			lua_pop(L, 1);
+		}
+		// LuaJIT registers ffi in package.preload; ffi.C would reach every C function.
+		for (const char* registry : {"preload", "loaded"}) {
+			lua_getfield(L, -1, registry);
+			if (lua_istable(L, -1)) {
+				lua_pushnil(L);
+				lua_setfield(L, -2, "ffi");
+			}
+			lua_pop(L, 1);
+		}
+	}
+	lua_pop(L, 1);
+}
+
 bool tfs::lua::getBoolean(lua_State* L, int32_t arg) { return lua_toboolean(L, arg) != 0; }
 bool tfs::lua::getBoolean(lua_State* L, int32_t arg, bool defaultValue)
 {
@@ -19786,6 +19841,13 @@ bool LuaEnvironment::initState()
 	}
 
 	luaL_openlibs(L);
+	if (ConfigManager::getBoolean(ConfigManager::ALLOW_LUA_SHELL_ACCESS)) {
+		std::cout << "[Warning - LuaEnvironment::initState] Lua scripts can start programs and load native code; set "
+		             "allowLuaShellAccess = false in config.lua to stop that"
+		          << std::endl;
+	} else {
+		tfs::lua::closeShellAccess(L);
+	}
 	registerFunctions();
 
 	runningEventId = EVENT_ID_USER;
