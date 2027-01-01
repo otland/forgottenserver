@@ -76,7 +76,15 @@ local EVENTS = {
   'onAddVip', 'onVipStateChange', 'onOpenOutfitWindow', 'onMarketEnter', 'onMarketLeave', 'onMarketBrowse',
   'onSpellCooldown', 'onSpellGroupCooldown', 'onReceiveExivaOptions', 'onParseItemDetail',
   'onParseCyclopediaCharacterInspection', 'onPreyLocked', 'onPreyInactive', 'onPreyActive', 'onPreySelection',
-  'onPreySelectionChangeMonster', 'onPreyListSelection', 'onPreyTimeLeft', 'onPreyRerollPrice',
+  'onPreySelectionChangeMonster', 'onPreyListSelection', 'onPreyTimeLeft', 'onPreyRerollPrice', 'onUpdateBestiaryCharmsData',
+  'onImbuementItem', 'onCloseImbuementWindow', 'onParseStoreGetCategories',
+  'onParseStoreCreateProducts', 'onParseStoreCreateHome', 'onParseStoreGetCoin', 'onParseStoreGetPurchaseStatus',
+  'onParseStoreError', 'onParseStoreGetHistory', 'onResourcesBalanceChange',
+  'onOpenRewardWall', 'onDailyReward', 'onRewardHistory', 'onRestingAreaState', 'onDailyRewardCollectionState',
+  'onServerError', 'onParseSendBosstiary', 'onParseBosstiarySlots',
+  'onLootStats', 'onKillTracker', 'onPartyAnalyzer', 'onSupplyTracker',
+  'forgeData', 'onOpenForge', 'forgeResultData', 'onBrowseForgeHistory', 'onCloseForgeCloseWindows',
+  'onDepotSearchResults', 'onDepotSearchDetail', 'onCloseDepotSearch', 'onContainerSearchIcon',
 }
 
 -- Helpers for the chunks the tests send ------------------------------------------------------------------------------

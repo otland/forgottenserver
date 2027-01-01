@@ -106,6 +106,16 @@ function health.onHealthChange(creature, attacker, ...)
 end
 health:register()
 
+-- the death goes ahead unless the hook returns false
+local prepareDeath = CreatureEvent("E2EPrepareDeath")
+function prepareDeath.onPrepareDeath(creature, killer)
+	if E2E.hooks.onPrepareDeath then
+		return E2E.hooks.onPrepareDeath(creature, killer) ~= false
+	end
+	return true
+end
+prepareDeath:register()
+
 local textEdit = CreatureEvent("E2ETextEdit")
 function textEdit.onTextEdit(player, item, text, windowTextId)
 	if E2E.hooks.onTextEdit then
